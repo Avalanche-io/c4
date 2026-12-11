@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -299,6 +300,10 @@ func TestPlanBuildsAFolderCarriedByReference(t *testing.T) {
 			for _, op := range plan.Operations {
 				out = append(out, fmt.Sprintf("%d %s", op.Type, op.Path))
 			}
+			// Compared as a set: Plan lists operations of one kind in the
+			// order it ranges over the target's paths, a map, so two plans
+			// of one input can list them in different orders.
+			sort.Strings(out)
 			return out
 		}
 		if a, b := strings.Join(ops(byref), "\n"), strings.Join(ops(full), "\n"); a != b {
