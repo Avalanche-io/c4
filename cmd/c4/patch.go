@@ -208,6 +208,15 @@ func runPatchC4mToDir(target, dirPath string, mode scan.ScanMode, dryRun, noStor
 
 	s := reconcileStore(noStore)
 
+	// A folder carried by reference (its line with its C4 ID, no children
+	// listed) is built from its listing, fetched from the store by that ID
+	// through expandRecursive, as `c4 patch -r` and `c4 cat -r` fetch it,
+	// at any depth. A listing no store holds is missing content: refused
+	// before anything is written, as a file's missing content is. Through
+	// 1.0.26 such a folder was built empty, exit 0, while the printed
+	// changeset still stated it full.
+	targetManifest = expandFolders(targetManifest, s)
+
 	// A folded range is written as its frames, from its ID list (inline,
 	// or from the store by the range's C4 ID). Expanded before the prior
 	// state is captured and the changeset printed, so a range that cannot
@@ -821,6 +830,23 @@ func exitIfIncomplete(plan *reconcile.Plan) {
 		fmt.Fprintf(os.Stderr, "  %s\n", id)
 	}
 	os.Exit(1)
+}
+
+// expandFolders returns target with every folder carried by reference
+// built from its listing (expandRecursive). When a listing is in no store,
+// it reports each such folder, as missing content, and exits 1 before
+// anything is written. The target's inline range ID lists are kept.
+func expandFolders(target *c4m.Manifest, s store.Store) *c4m.Manifest {
+	expanded, missing := expandRecursive(target, s)
+	if len(missing) > 0 {
+		fmt.Fprintf(os.Stderr, "Missing content for %d entries:\n", len(missing))
+		for _, mr := range missing {
+			fmt.Fprintf(os.Stderr, "  the listing of %s (%s): %s\n", mr.path, mr.id, mr.why)
+		}
+		os.Exit(1)
+	}
+	expanded.RangeData = target.RangeData
+	return expanded
 }
 
 // refuseRanges reports the folded ranges a patch cannot write and exits 1,
