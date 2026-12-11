@@ -337,7 +337,7 @@ Ten commands dispatched from `main.go`:
 | File | Command | Category |
 |------|---------|----------|
 | `id.go` | `c4 id` | Observer |
-| `derive.go` | (shared) | `rederiveDirectory`: the one derivation of a folder's size and C4 ID from its listed children (PropagateMetadata over its subtree, `directoryRecord` for the ID; its time is never touched), deepest first by `directorySpans`; the store pass (`rederiveAbove`) and the normaliser call it |
+| `derive.go` | (shared) | `rederiveDirectory`: the one derivation of a folder's size and C4 ID from its listed children (PropagateMetadata over its subtree, `directoryRecord` for the ID; its time is never touched), deepest first by `directorySpans`; the store pass (`rederiveAbove`), the normaliser and `intersection` (`intersect.go`, both intersect verbs) call it |
 | `id_normalize.go` | `c4 id FILE.c4m` | Observer: the tree walk (`normaliseManifest`), stderr narration of each stated value replaced |
 | `cat.go` | `c4 cat` | Observer |
 | `diff.go` | `c4 diff` | Observer |

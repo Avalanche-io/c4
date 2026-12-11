@@ -450,7 +450,20 @@ c4 id -m s ./project/ | c4 paths
 ## `c4 intersect` — Find Common Entries
 
 Finds entries that appear in both of two c4m files (or directories).
-Output is a valid c4m from the second argument's perspective.
+Output is the c4m of the new filesystem: the one holding exactly the
+matched entries, as the second argument has them. A scan of a real folder
+holding those files gives the same c4m. What such an output states for its
+folders (mode, size, C4 ID and time) is set out in `c4m/SPECIFICATION.md`,
+"A C4M Made From Others", which awaits the maintainer's approval; the time
+of a folder the operation makes or changes is pending his ruling.
+
+- For `path`, the first argument names each file, link or range it lists,
+  and each folder it lists with nothing under it. A folder named that way
+  is kept as an empty folder; to take a folder's contents, name their
+  paths (`c4 paths` turns a path list into a names-only c4m).
+- A folded range is matched by its own name, and kept with its ID list.
+- A name the second argument lacks is not in the output; matching nothing
+  gives the empty c4m.
 
 ### Subcommands
 
@@ -476,6 +489,9 @@ c4 intersect path monday.c4m friday.c4m
 
 # Pipe to paths for a plain file list
 c4 intersect id old.c4m new.c4m | c4 paths
+
+# The part of a tree a path list names, as its own c4m
+c4 paths FULL.c4m | grep '^shots/s010/' | c4 paths | c4 intersect path - FULL.c4m
 ```
 
 ## `c4 version`
