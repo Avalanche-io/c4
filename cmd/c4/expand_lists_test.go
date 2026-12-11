@@ -1,10 +1,13 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Avalanche-io/c4/c4m"
 )
 
 // A folded range's ID list through the expansion `c4 cat -r`, `c4 patch -r`
@@ -40,6 +43,50 @@ func framesTree(t *testing.T, root string) string {
 		return nil
 	})
 	return root
+}
+
+// withoutLists is text with its inline range lists removed, through the
+// c4m package: the same entries, each range carried without its list.
+func withoutLists(t *testing.T, text string) string {
+	t.Helper()
+	m := mustUnmarshal(t, text)
+	m.RangeData = nil
+	out, err := c4m.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+// copyStoreWithout copies the store at src to dst, leaving out the object
+// whose name is id.
+func copyStoreWithout(t *testing.T, src, dst, id string) {
+	t.Helper()
+	filepath.Walk(src, func(p string, fi os.FileInfo, err error) error {
+		if err != nil {
+			t.Fatal(err)
+		}
+		rel, _ := filepath.Rel(src, p)
+		to := filepath.Join(dst, rel)
+		if fi.IsDir() {
+			return os.MkdirAll(to, 0o755)
+		}
+		if fi.Name() == id {
+			return nil
+		}
+		in, err := os.Open(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer in.Close()
+		out, err := os.Create(to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer out.Close()
+		_, err = io.Copy(out, in)
+		return err
+	})
 }
 
 // (a) A list the input holds inline stays with its range, whether or not
@@ -94,6 +141,56 @@ func TestExpandKeepsAnInlineRangeList(t *testing.T) {
 		out, stderr2, code := runC4WithEnv(t, bin, env, "cat", "-r", storedID(t, stderr))
 		if code != 0 || out != scan {
 			t.Errorf("c4 cat -r <root>: exit %d, stderr %q:\ngot:\n%s\nwant (the scan):\n%s", code, stderr2, out, scan)
+		}
+	})
+}
+
+// (b) A folder's stored listing holds its ranges by reference: the range
+// line, with the list stored apart under the range's C4 ID. Expanding the
+// folder inlines that list from the store, as the folder's own listing is
+// inlined. Where neither the input nor the store holds it, the range stays
+// one folded line: nothing refused, nothing made up.
+func TestExpandInlinesAStoredRangeList(t *testing.T) {
+	bin := buildC4(t)
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	os.MkdirAll(home, 0o755)
+	store := filepath.Join(root, "store")
+	env := map[string]string{"HOME": home, "C4_STORE": store}
+	tree := framesTree(t, filepath.Join(root, "tree"))
+	scan, stderr, code := runC4WithEnv(t, bin, env, "id", "-S", "-s", tree)
+	if code != 0 {
+		t.Fatalf("c4 id -S -s: exit %d\n%s", code, stderr)
+	}
+	in := filepath.Join(root, "byref.c4m")
+	os.WriteFile(in, []byte(dropBelow(t, scan, "plates/")), 0o644)
+
+	t.Run("the list in the store", func(t *testing.T) {
+		out, stderr, code := runC4WithEnv(t, bin, env, "cat", "-r", in)
+		if code != 0 || out != scan {
+			t.Errorf("c4 cat -r: exit %d, stderr %q:\ngot:\n%s\nwant (the scan):\n%s", code, stderr, out, scan)
+		}
+	})
+
+	t.Run("the list nowhere", func(t *testing.T) {
+		var rangeID string
+		for _, e := range mustUnmarshal(t, scan).Entries {
+			if e.IsSequence {
+				rangeID = e.C4ID.String()
+			}
+		}
+		if rangeID == "" {
+			t.Fatalf("fixture: no folded range:\n%s", scan)
+		}
+		noList := filepath.Join(root, "store-without-list")
+		copyStoreWithout(t, store, noList, rangeID)
+		env2 := map[string]string{"HOME": home, "C4_STORE": noList}
+		if _, _, code := runC4WithEnv(t, bin, env2, "cat", rangeID); code == 0 {
+			t.Fatalf("fixture: the list is still in the store copy")
+		}
+		out, stderr, code := runC4WithEnv(t, bin, env2, "cat", "-r", in)
+		if want := withoutLists(t, scan); code != 0 || out != want {
+			t.Errorf("c4 cat -r: exit %d, stderr %q; want plates/ expanded and its range one folded line:\ngot:\n%s\nwant:\n%s", code, stderr, out, want)
 		}
 	})
 }

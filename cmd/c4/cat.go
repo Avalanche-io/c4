@@ -207,10 +207,19 @@ var emptyListingID = c4.Identify(bytes.NewReader(nil))
 // the result (keepLists): the frame IDs
 // are never dropped ("it is an error to drop the frame IDs in any context",
 // the maintainer, 2026-11-13). Through 1.0.26 the result was a new
-// manifest without them.
+// manifest without them. A range whose list is held by reference, as a
+// folder's stored listing holds its ranges, has its list inlined from the
+// store, as the folder's listing is (inlineStoredLists): "Everything that
+// you would expect of the creation and retention of that subdirectory c4m
+// file you would also expect of the frame id list" (the same day). The
+// input's own list comes first, then the store; with neither, the range
+// stays one folded line, and nothing is refused.
 func expandRecursive(m *c4m.Manifest, s store.Store) (*c4m.Manifest, []missingRecord) {
 	result := c4m.NewManifest()
-	defer func() { keepLists(result, m.RangeData) }()
+	defer func() {
+		keepLists(result, m.RangeData)
+		inlineStoredLists(result, s)
+	}()
 	var missing []missingRecord
 	var dirs []string // recorded directory names by depth, for paths
 	for i, entry := range m.Entries {
@@ -267,6 +276,36 @@ func keepLists(m *c4m.Manifest, lists map[c4.ID]string) {
 			}
 			m.RangeData[e.C4ID] = list
 		}
+	}
+}
+
+// inlineStoredLists sets, for each folded range m holds with no inline ID
+// list, the list the store holds under the range's C4 ID, read through the
+// verifying reader as a listing is. A list the store lacks leaves the range
+// as it is; one whose bytes do not hash to its ID is fatal, as a damaged
+// listing is.
+func inlineStoredLists(m *c4m.Manifest, s store.Store) {
+	if s == nil {
+		return
+	}
+	for _, e := range m.Entries {
+		if !e.IsSequence || e.C4ID.IsNil() {
+			continue
+		}
+		if _, ok := m.RangeData[e.C4ID]; ok {
+			continue
+		}
+		data, err := readVerified(s, e.C4ID)
+		if _, bad := err.(storeMismatchError); bad {
+			fatalf("Error: %v", err)
+		}
+		if err != nil || len(data) == 0 || len(data)%90 != 0 {
+			continue
+		}
+		if m.RangeData == nil {
+			m.RangeData = make(map[c4.ID]string)
+		}
+		m.RangeData[e.C4ID] = string(data)
 	}
 }
 

@@ -63,6 +63,19 @@ func dropBelow(t *testing.T, text, path string) string {
 	}
 	m.Entries = kept
 	m.InvalidateIndex()
+	// A dropped range's inline list goes with it: the folder carries its
+	// contents only by its C4 ID.
+	for id := range m.RangeData {
+		found := false
+		for _, e := range kept {
+			if e.IsSequence && e.C4ID == id {
+				found = true
+			}
+		}
+		if !found {
+			delete(m.RangeData, id)
+		}
+	}
 	out, err := c4m.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
