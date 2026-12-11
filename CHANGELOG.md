@@ -41,6 +41,27 @@ the c4m it came from. Before, the rescan wrote the newest file's time.
 A folded range's timestamp ("most recent modification time among all
 members") is not a folder's and is unchanged.
 
+### ⚠ `c4 id -s` to an S3 store claimed content it never stored
+
+The S3 store's HTTP client followed redirects. A store, proxy or
+endpoint that answered a PUT with 302 turned it into a body-less GET,
+whose 200 was taken as the upload. A 307 sent the bytes to whatever host
+the Location named. Either way `Put` returned nil, and `c4 id -s`
+printed `stored: <ID>` and exited 0 while the store held nothing; `c4
+cat` of that ID then said "content not found". A HEAD, GET or DELETE
+answered with a redirect was followed too: `Has` and `Open` could answer
+from another host, and `Remove` could report a delete that didn't happen.
+Now the client follows no redirect. A 3xx is the store's answer, and
+every operation that checks the status refuses it with an error naming
+it, so nothing is claimed.
+
+With no endpoint, a request now goes only to its bucket's own AWS host,
+`BUCKET.s3.REGION.amazonaws.com`, or isn't sent. Before, a region such as
+`x@HOST:PORT/`, or a bucket given to `NewS3Store` such as `evil.example/`
+or `evil@bkt`, could move the request to another host or to another
+bucket, signed for it. Stores with their own endpoint (`endpoint=` or
+`C4_S3_ENDPOINT`) are untouched. **No C4 ID changes.**
+
 ### `c4 patch` writes folded ranges as their frames ⚠
 
 A description scanned with `-S` holds folded ranges, and `c4 patch` of it

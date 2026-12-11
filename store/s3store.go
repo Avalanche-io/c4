@@ -65,6 +65,11 @@ func NewS3Store(bucket, prefix, region, endpoint, accessKey, secretKey string) *
 		client: &http.Client{
 			Transport: transport,
 			Timeout:   5 * time.Minute,
+			// A redirect is never followed: a 3xx is the answer, which
+			// every status check refuses. Following one turned a PUT into
+			// a body-less GET whose 200 read as a store, or sent the body
+			// to whatever host the Location named.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 		bucket:    bucket,
 		prefix:    prefix,
@@ -438,6 +443,9 @@ func (s *S3Store) abortMultipart(key, uploadID string) {
 	}
 	s.signRequest(req, "UNSIGNED-PAYLOAD")
 
+	if s.checkHost(req) != nil {
+		return
+	}
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return
@@ -445,9 +453,30 @@ func (s *S3Store) abortMultipart(key, uploadID string) {
 	resp.Body.Close()
 }
 
+// checkHost refuses a request that would not go where the store's bucket
+// and region say. With no endpoint every request goes to exactly
+// BUCKET.s3.REGION.amazonaws.com; a bucket or region holding a delimiter
+// ('@', '/', '?', '#') parses into a different host, chosen by its text.
+// A parsed host can hold no delimiter, so comparing it with the name that
+// was meant catches either, whatever its alphabet. With an endpoint the
+// host is the endpoint's, and the region is only in the signature. Every
+// request the store sends is checked here, before it is sent.
+func (s *S3Store) checkHost(req *http.Request) error {
+	if s.endpoint != "" {
+		return nil
+	}
+	if want := s.bucket + ".s3." + s.region + ".amazonaws.com"; req.URL.Host != want {
+		return fmt.Errorf("s3: bucket %q and region %q would send the request to %q, not %q; nothing sent", s.bucket, s.region, req.URL.Host, want)
+	}
+	return nil
+}
+
 // doWithRetry executes an HTTP request with exponential backoff retry
 // on transient errors (503 SlowDown, 500 InternalError).
 func (s *S3Store) doWithRetry(req *http.Request) (*http.Response, error) {
+	if err := s.checkHost(req); err != nil {
+		return nil, err
+	}
 	backoff := initialBackoff
 	var lastErr error
 
