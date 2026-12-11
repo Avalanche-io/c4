@@ -2,6 +2,25 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ `reconcile`'s planner built a folder carried by reference empty
+
+`reconcile.Plan`, which every materialiser calls (among them `c4sh cp
+x.c4m: DIR`), left a folder carried by reference (its line with its C4 ID,
+no children listed) as it found it. Into a new destination such a folder
+was built empty, and an existing one kept whatever it held, with the apply
+reporting success. `c4sh cp` of `c4 cat <folder ID>` output wrote only the
+top-level files, exit 0, whether or not the store held the listings. The
+fix for `c4 patch FILE DIR` (below) was in the CLI alone. Now `Plan` builds
+such a folder through the same expansion `c4 patch`, `c4 patch -r` and
+`c4 cat -r` use, the only one in core. It tries, in order: the
+destination's own folder, when the C4 ID derived from what is under it is
+the line's (it needs no change); the store, whose object must hash to that
+C4 ID; otherwise the listing is missing content, its C4 ID is in
+`Plan.Missing`, and nothing is planned. To match the destination, `Plan`
+scans the folder there, hashing every file under it. A stored listing
+whose bytes are not its C4 ID is now an error before it is parsed. Nothing
+new is exported, and `c4sh` needs no change. **No C4 ID changes.**
+
 ### ⚠ Renumbering a frame sequence could lose frames' contents, and the printed revert could not restore them
 
 Renumbering a sequence with `c4 patch` (100 frames `shot.0001`–`0100`
