@@ -10,6 +10,8 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/listings"
+	"github.com/Avalanche-io/c4/scan"
 )
 
 // Plan compares a target manifest against the directory at dirPath and returns
@@ -19,6 +21,25 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 	dirPath, err := filepath.Abs(dirPath)
 	if err != nil {
 		return nil, err
+	}
+
+	// A folder carried by reference (its line and C4 ID, no children
+	// listed) is built from its listing (internal/listings): the
+	// destination's own folder when it already derives to that C4 ID,
+	// else a source, checked against the C4 ID. A listing found nowhere is
+	// missing content: nothing is planned. Through 1.0.26 such a folder
+	// was left opaque, so a new destination got it empty and an existing
+	// one kept whatever it held, and the apply reported success.
+	target, unlisted, err := listings.Expand(target, sourcesOpener{r}, heldIn(dirPath))
+	if err != nil {
+		return nil, err
+	}
+	if len(unlisted) > 0 {
+		missing := make([]c4.ID, len(unlisted))
+		for i, u := range unlisted {
+			missing[i] = u.ID
+		}
+		return &Plan{Missing: missing}, nil
 	}
 
 	// A folded range is written as its frames: its ID list, inline or
@@ -550,4 +571,22 @@ func opaqueDirs(targetPaths map[string]*c4m.Entry) map[string]bool {
 // depthOf counts path separators to determine nesting depth.
 func depthOf(path string) int {
 	return strings.Count(path, string(filepath.Separator))
+}
+
+// heldIn finds a folder carried by reference in the destination at
+// dirPath: the folder at that path is scanned, every file hashed, and when
+// the C4 ID derived from what is under it is the line's, everything under
+// it is returned. That folder is already in the described state.
+func heldIn(dirPath string) listings.Held {
+	return func(path string, id c4.ID) *c4m.Manifest {
+		p := filepath.Join(dirPath, filepath.FromSlash(strings.TrimSuffix(path, "/")))
+		if info, err := os.Lstat(p); err != nil || !info.IsDir() {
+			return nil
+		}
+		m, err := scan.NewGenerator().GenerateFromPath(p)
+		if err != nil || m.ComputeC4ID() != id {
+			return nil
+		}
+		return m
+	}
 }
