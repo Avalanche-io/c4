@@ -12,6 +12,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/listings"
 )
 
 // normFixture builds a settled nested tree, docs/readme.txt and
@@ -180,7 +181,7 @@ func TestNormaliserTreeWalk(t *testing.T) {
 			}
 			for _, d := range []string{"shots/s010/", "shots/"} {
 				e := entryAt(t, om, d)
-				listing, id := directoryRecord(om, e)
+				listing, id := listings.Record(om, e)
 				if e.C4ID != id {
 					t.Errorf("%s C4 ID is not its listing's as written (stale hash)", d)
 				}

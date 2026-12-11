@@ -188,14 +188,14 @@ func fatalMismatch(id c4.ID) {
 // holds inline or s holds (internal/listings, the one expander core has:
 // reconcile.Plan calls it too). Each folder whose listing s cannot supply
 // is returned; a stored object whose bytes do not hash to its C4 ID is
-// fatal, before anything is written. held finds a folder already in the
-// destination; nil finds none.
-func expandListings(m *c4m.Manifest, s store.Store, held listings.Held) (*c4m.Manifest, []listings.Missing) {
+// fatal, before anything is written. dest observes the destination; nil
+// observes none.
+func expandListings(m *c4m.Manifest, s store.Store, dest listings.Dest) (*c4m.Manifest, []listings.Missing) {
 	var src store.Source
 	if s != nil {
 		src = s
 	}
-	out, missing, err := listings.Expand(m, src, held)
+	out, missing, err := listings.Expand(m, src, dest)
 	if err != nil {
 		fatalf("Error: %v", err)
 	}

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/listings"
 )
 
 // A dirChange is a stated, non-null directory value the normaliser
@@ -16,7 +17,7 @@ type dirChange struct {
 }
 
 // normaliseManifest is the tree walk `c4 id FILE.c4m` does: every
-// directory whose children are listed is re-derived by rederiveDirectory,
+// directory whose children are listed is re-derived by listings.Rederive,
 // deepest first, so a null size or C4 ID its children determine is
 // filled and a stale size or ID is corrected. A directory's timestamp is
 // never derived from its contents (the maintainer, 2026-11-24: "the mod
@@ -31,7 +32,7 @@ type dirChange struct {
 // ruled. It returns each stated value it replaced, in entry order; filled
 // nulls are not changes.
 func normaliseManifest(m *c4m.Manifest) []dirChange {
-	spans := directorySpans(m, func(_ int, sp dirSpan) bool { return sp.end > sp.start+1 })
+	spans := listings.Spans(m, func(_ int, sp listings.Span) bool { return sp.End > sp.Start+1 })
 	if len(spans) == 0 {
 		return nil
 	}
@@ -45,18 +46,18 @@ func normaliseManifest(m *c4m.Manifest) []dirChange {
 	}
 	var all []found
 	for _, sp := range spans {
-		dir := m.Entries[sp.start]
+		dir := m.Entries[sp.Start]
 		stated := *dir
-		rederiveDirectory(m, sp)
+		listings.Rederive(m, sp)
 		if hasNullIDChild(m, dir) {
 			dir.C4ID = stated.C4ID
 		}
 		p := paths[dir]
 		if stated.Size >= 0 && dir.Size != stated.Size {
-			all = append(all, found{sp.start, dirChange{p, "size", sizeText(stated.Size), sizeText(dir.Size)}})
+			all = append(all, found{sp.Start, dirChange{p, "size", sizeText(stated.Size), sizeText(dir.Size)}})
 		}
 		if !stated.C4ID.IsNil() && dir.C4ID != stated.C4ID {
-			all = append(all, found{sp.start, dirChange{p, "id", stated.C4ID.String(), idText(dir)}})
+			all = append(all, found{sp.Start, dirChange{p, "id", stated.C4ID.String(), idText(dir)}})
 		}
 	}
 	sort.SliceStable(all, func(a, b int) bool { return all[a].at < all[b].at })

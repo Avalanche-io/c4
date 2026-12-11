@@ -16,6 +16,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/listings"
 	"github.com/Avalanche-io/c4/internal/racy"
 	"github.com/Avalanche-io/c4/scan"
 	"github.com/Avalanche-io/c4/store"
@@ -542,7 +543,7 @@ func unfoldRange(m *c4m.Manifest, rangeEntry *c4m.Entry, names []string, ids []c
 }
 
 // rederiveAbove re-derives the size and C4 ID of every directory above an
-// entry the store pass changed, deepest first, by rederiveDirectory. A
+// entry the store pass changed, deepest first, by listings.Rederive. A
 // directory's timestamp is kept as it is, null included: it is never
 // derived from its contents.
 func rederiveAbove(m *c4m.Manifest, changed map[*c4m.Entry]string) {
@@ -561,8 +562,8 @@ func rederiveAbove(m *c4m.Manifest, changed map[*c4m.Entry]string) {
 			stack = append(stack, i)
 		}
 	}
-	for _, sp := range directorySpans(m, func(i int, _ dirSpan) bool { return above[i] }) {
-		rederiveDirectory(m, sp)
+	for _, sp := range listings.Spans(m, func(i int, _ listings.Span) bool { return above[i] }) {
+		listings.Rederive(m, sp)
 	}
 }
 
@@ -733,38 +734,11 @@ func storeDirectoryC4m(manifest *c4m.Manifest, dirEntry *c4m.Entry, s store.Stor
 	// option A). Through 2026-11-16 it was returned unstored, and a tree
 	// with an empty directory and no empty file named the empty-content ID
 	// without the store holding it.
-	canonical, id := directoryRecord(manifest, dirEntry)
+	canonical, id := listings.Record(manifest, dirEntry)
 	if id.IsNil() {
 		return id
 	}
 	return mustPut(s, strings.NewReader(canonical), "the listing of "+dirEntry.Name)
-}
-
-// directoryRecord returns a directory's one-level canonical record from its
-// direct children in manifest, and the record's C4 ID, the directory's own.
-// No children gives the empty record and the empty-content ID.
-func directoryRecord(manifest *c4m.Manifest, dirEntry *c4m.Entry) (string, c4.ID) {
-	children := manifest.Children(dirEntry)
-	if len(children) == 0 {
-		return "", c4.Identify(bytes.NewReader(nil))
-	}
-
-	sub := c4m.NewManifest()
-	for _, child := range children {
-		entryCopy := *child
-		entryCopy.Depth = 0 // Direct children at root level
-		sub.AddEntry(&entryCopy)
-	}
-
-	// Match how ComputeC4ID() works: canonicalize (derive sizes)
-	// then produce canonical text.
-	sub.Canonicalize()
-	sub.SortEntries()
-	canonical := sub.Canonical()
-	if canonical == "" {
-		return "", c4.ID{}
-	}
-	return canonical, c4.Identify(strings.NewReader(canonical))
 }
 
 // ingestStore memoizes the store handle for ingest: every Put in a

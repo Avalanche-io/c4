@@ -24,13 +24,15 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 	}
 
 	// A folder carried by reference (its line and C4 ID, no children
-	// listed) is built from its listing (internal/listings): the
-	// destination's own folder when it already derives to that C4 ID,
-	// else a source, checked against the C4 ID. A listing found nowhere is
-	// missing content: nothing is planned. Through 1.0.26 such a folder
+	// listed) is built from its listing (internal/listings), trying in
+	// order: the destination's own folder, when the C4 ID derived from what
+	// is under it is the line's (it needs no change); a source, checked
+	// against the C4 ID; otherwise the listing is missing content, and
+	// nothing is planned. The destination folder is scanned with every
+	// file under it hashed. Through 1.0.26 such a folder
 	// was left opaque, so a new destination got it empty and an existing
 	// one kept whatever it held, and the apply reported success.
-	target, unlisted, err := listings.Expand(target, sourcesOpener{r}, heldIn(dirPath))
+	target, unlisted, err := listings.Expand(target, sourcesOpener{r}, destIn(dirPath))
 	if err != nil {
 		return nil, err
 	}
@@ -573,18 +575,18 @@ func depthOf(path string) int {
 	return strings.Count(path, string(filepath.Separator))
 }
 
-// heldIn finds a folder carried by reference in the destination at
-// dirPath: the folder at that path is scanned, every file hashed, and when
-// the C4 ID derived from what is under it is the line's, everything under
-// it is returned. That folder is already in the described state.
-func heldIn(dirPath string) listings.Held {
-	return func(path string, id c4.ID) *c4m.Manifest {
+// destIn observes the destination at dirPath for listings.Expand: the
+// folder at path, scanned with every file hashed (the trust rule of a
+// patch without -c). Expand derives the folder's C4 ID from what is under
+// it and compares it with the line's.
+func destIn(dirPath string) listings.Dest {
+	return func(path string) *c4m.Manifest {
 		p := filepath.Join(dirPath, filepath.FromSlash(strings.TrimSuffix(path, "/")))
 		if info, err := os.Lstat(p); err != nil || !info.IsDir() {
 			return nil
 		}
 		m, err := scan.NewGenerator().GenerateFromPath(p)
-		if err != nil || m.ComputeC4ID() != id {
+		if err != nil {
 			return nil
 		}
 		return m

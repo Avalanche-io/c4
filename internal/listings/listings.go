@@ -1,17 +1,25 @@
 // Package listings builds the folders a c4m carries by reference: a folder
 // line with its C4 ID and no children listed under it. Its listing is
-// content, found where its C4 ID is: in the destination, when the folder
-// there already derives to that C4 ID, or in a source, read and checked
-// against the C4 ID. A listing found in neither is missing content.
+// content, found where its C4 ID is. Expand tries, in this order:
 //
-// This is the one place core expands a listing. reconcile.Plan calls it,
-// so every materialiser does, and so do c4 cat -r and c4 patch.
+//  1. the destination: the folder already there, when the C4 ID derived
+//     (Rederive) from what is observed under it is the line's. It is
+//     already in the described state and needs no change;
+//  2. the source (a store): the object under that C4 ID, used only when
+//     its bytes hash to it;
+//  3. otherwise the listing is missing content, named with its path.
+//
+// This is the one place core expands a listing, and the one place it
+// derives a folder's C4 ID from its children. reconcile.Plan calls Expand,
+// so every materialiser does, and so do c4 cat -r and c4 patch; whichever
+// calls it, the same input gives the same answer.
 package listings
 
 import (
 	"bytes"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/Avalanche-io/c4"
@@ -39,11 +47,11 @@ func (e MismatchError) Error() string {
 	return fmt.Sprintf("store content for %s does not match its ID", e.ID)
 }
 
-// Held looks in the destination for the folder at path (as recorded,
-// ending in "/") with the given C4 ID. When the folder there derives to
-// that C4 ID from what is under it, Held returns everything under it, its
-// children at depth 0; otherwise nil. A nil Held finds nothing.
-type Held func(path string, id c4.ID) *c4m.Manifest
+// Dest returns what is observed in the destination under the folder at path
+// (as recorded, ending in "/"): everything under it, its children at depth
+// 0, or nil when there is no folder there. Expand derives the folder's C4
+// ID from it; Dest only observes. A nil Dest observes nothing.
+type Dest func(path string) *c4m.Manifest
 
 // ByReference reports whether entry i of m is a folder carried by
 // reference: a folder with a C4 ID other than the empty listing's, and no
@@ -57,17 +65,18 @@ func ByReference(m *c4m.Manifest, i int) bool {
 }
 
 // Expand returns m with every folder it carries by reference built from
-// its listing, at any depth: first from the destination (held), then from
-// src. Each folder found nowhere is returned as Missing and stays one line.
-// A listing whose bytes do not hash to its C4 ID is an error.
+// its listing, at any depth: from the destination (dest) when the folder
+// there derives to the line's C4 ID, else from src, else it is returned as
+// Missing and stays one line. A listing whose bytes do not hash to its C4
+// ID is an error, before anything is parsed.
 //
 // A folded range's ID list is content too, kept as a listing is ("it is
 // an error to drop the frame IDs in any context", the maintainer,
 // 2026-11-13): every list m holds inline stays with its range, and a
 // range whose list is held by reference has it read from src. With
 // neither, the range stays one folded line; that is not an error here.
-func Expand(m *c4m.Manifest, src store.Source, held Held) (*c4m.Manifest, []Missing, error) {
-	out, missing, err := expand(m, "", src, held)
+func Expand(m *c4m.Manifest, src store.Source, dest Dest) (*c4m.Manifest, []Missing, error) {
+	out, missing, err := expand(m, "", src, dest)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -77,7 +86,7 @@ func Expand(m *c4m.Manifest, src store.Source, held Held) (*c4m.Manifest, []Miss
 	return out, missing, nil
 }
 
-func expand(m *c4m.Manifest, prefix string, src store.Source, held Held) (*c4m.Manifest, []Missing, error) {
+func expand(m *c4m.Manifest, prefix string, src store.Source, dest Dest) (*c4m.Manifest, []Missing, error) {
 	out := c4m.NewManifest()
 	var missing []Missing
 	var dirs []string // folder names by depth, for paths
@@ -95,8 +104,8 @@ func expand(m *c4m.Manifest, prefix string, src store.Source, held Held) (*c4m.M
 			continue
 		}
 		var sub *c4m.Manifest
-		if held != nil {
-			sub = held(path, e.C4ID)
+		if dest != nil {
+			sub = held(dest(path), e.C4ID)
 		}
 		if sub == nil {
 			var why string
@@ -110,7 +119,7 @@ func expand(m *c4m.Manifest, prefix string, src store.Source, held Held) (*c4m.M
 				continue
 			}
 			var more []Missing
-			sub, more, err = expand(sub, path, src, held)
+			sub, more, err = expand(sub, path, src, dest)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -123,6 +132,37 @@ func expand(m *c4m.Manifest, prefix string, src store.Source, held Held) (*c4m.M
 		}
 	}
 	return out, missing, nil
+}
+
+// held returns observed, everything under a destination folder (its
+// children at depth 0), with every folder in it re-derived, when the
+// folder's own C4 ID derived from it is id; otherwise nil. A folder line the
+// observation copied from elsewhere (a guide) is never trusted: each is
+// derived from its children, deepest first.
+func held(observed *c4m.Manifest, id c4.ID) *c4m.Manifest {
+	if observed == nil || len(observed.Entries) == 0 {
+		return nil
+	}
+	m := c4m.NewManifest()
+	root := &c4m.Entry{Name: "./", Mode: os.ModeDir | 0o755}
+	m.AddEntry(root)
+	for _, e := range observed.Entries {
+		cp := *e
+		cp.Depth++
+		m.AddEntry(&cp)
+	}
+	for _, sp := range Spans(m, func(int, Span) bool { return true }) {
+		Rederive(m, sp)
+	}
+	if root.C4ID != id {
+		return nil
+	}
+	sub := c4m.NewManifest()
+	for _, e := range m.Entries[1:] {
+		e.Depth--
+		sub.AddEntry(e)
+	}
+	return sub
 }
 
 // fetch reads a listing from src, checks it against id, and parses it.
