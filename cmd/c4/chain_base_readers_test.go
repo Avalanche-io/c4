@@ -151,6 +151,24 @@ func TestChainOverAStoredBaseThroughEveryReader(t *testing.T) {
 			}
 		}
 
+		// The chain stored by its bytes and named by ID: c4 patch -r builds
+		// the whole tree from it. Through 1.0.26 it built the sections
+		// alone, so reverting a folder to it deleted the base's files.
+		idOut, stderr, code := run(mustRead(t, chain), "id", "-s")
+		if code != 0 {
+			t.Fatalf("%d sections: c4 id -s < chain: exit %d: %s", n, code, stderr)
+		}
+		dest := filepath.Join(t.TempDir(), "rev")
+		if err := os.MkdirAll(dest, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, stderr, code := run("", "patch", "-r", strings.TrimSpace(idOut), dest); code != 0 {
+			t.Fatalf("%d sections: c4 patch -r: exit %d: %s", n, code, stderr)
+		}
+		if _, err := os.Stat(filepath.Join(dest, "in.txt")); err != nil {
+			t.Errorf("%d sections: c4 patch -r of the stored chain left out the base's in.txt: %v", n, err)
+		}
+
 		// cat -e shows the tree the chain describes.
 		out, stderr, code = run("", "cat", "-e", chain)
 		if code != 0 || descID(t, out) != want {
@@ -209,4 +227,14 @@ func TestChainOverAMissingBaseIsRefusedByEveryReader(t *testing.T) {
 			}
 		}
 	}
+}
+
+// mustRead returns a file's text.
+func mustRead(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
