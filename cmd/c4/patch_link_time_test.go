@@ -21,7 +21,15 @@ func TestPatchRoundTripsLinks(t *testing.T) {
 	src := filepath.Join(root, "src")
 	writeTree(t, src, map[string]string{"target.txt": "target\n", "sub/f.txt": "f\n"})
 	for link, target := range map[string]string{"link-file": "target.txt", "link-dir": "sub"} {
-		if err := os.Symlink(target, filepath.Join(src, link)); err != nil {
+		// On GitHub Actions a failure is fatal, not a skip: CI runs go test
+		// without -v, so a skip there would be invisible, and a green
+		// windows leg must mean the windows route ran.
+		err := os.Symlink(target, filepath.Join(src, link))
+		switch {
+		case err == nil:
+		case os.Getenv("GITHUB_ACTIONS") == "true":
+			t.Fatalf("CI can't create a symbolic link, so the link-time route is untested: %v", err)
+		default:
 			t.Skipf("this platform can't create a symbolic link here, so a link's time can't be tested: %v", err)
 		}
 	}

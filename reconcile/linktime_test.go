@@ -25,7 +25,8 @@ var (
 // target.txt and root/link-dir -> sub, with the files and folders dated
 // targetTime and the links' own times set apart from their targets'. It
 // returns the time the links were given. On a platform that can't create
-// a link (Windows without the privilege) the test is skipped, saying so.
+// a link (Windows without the privilege) the test is skipped, saying so,
+// except on CI (see linkOrSkip).
 func linkTree(t *testing.T, root string) time.Time {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(root, "sub"), 0o755); err != nil {
@@ -37,9 +38,7 @@ func linkTree(t *testing.T, root string) time.Time {
 		}
 	}
 	for link, target := range map[string]string{"link-file": "target.txt", "link-dir": "sub"} {
-		if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
-			t.Skipf("this platform can't create a symbolic link here, so a link's time can't be tested: %v", err)
-		}
+		linkOrSkip(t, target, filepath.Join(root, link))
 	}
 	for _, p := range []string{"target.txt", "sub/f.txt", "sub", "."} {
 		os.Chtimes(filepath.Join(root, filepath.FromSlash(p)), targetTime, targetTime)
@@ -66,6 +65,22 @@ func linkTree(t *testing.T, root string) time.Time {
 	}
 	time.Sleep(1100 * time.Millisecond)
 	return fi.ModTime().UTC().Truncate(time.Second)
+}
+
+// linkOrSkip makes a symbolic link, or skips the test where the platform
+// can't. On GitHub Actions a failure is fatal instead: CI runs go test
+// without -v, so a skip there would be invisible, and a green windows leg
+// must mean the windows route ran.
+func linkOrSkip(t *testing.T, target, link string) {
+	t.Helper()
+	err := os.Symlink(target, link)
+	switch {
+	case err == nil:
+	case os.Getenv("GITHUB_ACTIONS") == "true":
+		t.Fatalf("CI can't create a symbolic link, so the link-time route is untested: %v", err)
+	default:
+		t.Skipf("this platform can't create a symbolic link here, so a link's time can't be tested: %v", err)
+	}
 }
 
 func scanTree(t *testing.T, root string) *c4m.Manifest {
