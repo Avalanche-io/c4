@@ -2,6 +2,46 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ `c4 patch FILE DIR` built a folder carried by reference empty, and reported success
+
+A c4m may carry a folder by reference: its line with its C4 ID, and no
+children listed under it. `c4 cat <folder ID>` writes this form, and so
+does `c4sh cp` from that output. `c4 patch FILE DIR` built such a folder
+empty and exited 0. The changeset it printed still stated the folder full,
+and a rescan of what it built gave a different description. Into an
+existing folder it reported success and left that folder's contents as
+they were. It did this whether or not the store held the folder's
+listing, and at any depth. Now the listing is found where its C4 ID is. A
+folder the destination already holds, by the C4 ID derived from what the
+destination scan lists under it, needs no change. Any other folder is
+built from its listing in the store, fetched as `c4 patch -r` and
+`c4 cat -r` fetch it, nested folders included. A listing found in neither
+place is missing content: `c4 patch` exits 1 before writing anything, with
+"Missing content for N entries:" and "the listing of PATH (C4 ID)", as for
+a file's missing content (ruled 2026-11-13: "You can't expand a sequence
+if you don't have a description of its contents, this is the same for any
+content."). **No C4 ID changes.**
+
+### ⚠ `c4 cat -r` and `c4 patch -r` dropped folded ranges' ID lists
+
+The expansion `c4 cat -r`, `c4 patch -r` and `c4 patch FILE DIR` share
+rebuilt the description without the inline ID lists of its folded ranges.
+`c4 cat -r` of an `-S` scan wrote each range without its list, and where
+no store held the list, its frame IDs were lost (ruled 2026-11-13: "it is
+an error to drop the frame IDs in any context"). Now a list the input holds
+inline stays with its range. A folder's stored listing holds its ranges by
+reference, with each list stored apart under the range's C4 ID; expanding
+the folder now inlines that list from the store, as the folder's own
+listing is inlined (ruled the same day: "Everything that you would expect
+of the creation and retention of that subdirectory c4m file you would also
+expect of the frame id list"). The input's list comes first, then the
+store. A list in neither place leaves the range one folded line, with
+nothing refused. So `c4 cat -r` and `c4 patch -r` output gains a list line
+per folded range whose list is held. `c4 cat -r <root>` of a stored `-S`
+scan is now the scan's own text. **No C4 ID changes**: a list line is not
+part of a description's identity (measured: the same description ID with
+and without the lines).
+
 ### ⚠ A folder's time is never filled from its contents
 
 A folder's (directory's) timestamp is its own, and a null one now stays
