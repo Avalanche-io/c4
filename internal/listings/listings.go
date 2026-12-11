@@ -27,9 +27,9 @@ import (
 	"github.com/Avalanche-io/c4/store"
 )
 
-// EmptyID is the C4 ID of an empty folder's listing (zero bytes): such a
+// emptyID is the C4 ID of an empty folder's listing (zero bytes): such a
 // folder has no children to find and is complete as a line.
-var EmptyID = c4.Identify(bytes.NewReader(nil))
+var emptyID = c4.Identify(bytes.NewReader(nil))
 
 // Missing names a folder whose listing was found nowhere: its path as
 // recorded (slash-separated, ending in "/"), its listing's C4 ID, and why.
@@ -39,11 +39,11 @@ type Missing struct {
 	Why  string
 }
 
-// MismatchError is a source's answer to a C4 ID whose bytes do not hash to
+// mismatchError is a source's answer to a C4 ID whose bytes do not hash to
 // it: the object is damaged or altered, and it is never used.
-type MismatchError struct{ ID c4.ID }
+type mismatchError struct{ ID c4.ID }
 
-func (e MismatchError) Error() string {
+func (e mismatchError) Error() string {
 	return fmt.Sprintf("store content for %s does not match its ID", e.ID)
 }
 
@@ -53,12 +53,12 @@ func (e MismatchError) Error() string {
 // ID from it; Dest only observes. A nil Dest observes nothing.
 type Dest func(path string) *c4m.Manifest
 
-// ByReference reports whether entry i of m is a folder carried by
+// carriedByReference reports whether entry i of m is a folder carried by
 // reference: a folder with a C4 ID other than the empty listing's, and no
 // children listed under it.
-func ByReference(m *c4m.Manifest, i int) bool {
+func carriedByReference(m *c4m.Manifest, i int) bool {
 	e := m.Entries[i]
-	if !e.IsDir() || e.C4ID.IsNil() || e.C4ID == EmptyID {
+	if !e.IsDir() || e.C4ID.IsNil() || e.C4ID == emptyID {
 		return false
 	}
 	return i+1 >= len(m.Entries) || m.Entries[i+1].Depth <= e.Depth
@@ -100,7 +100,7 @@ func expand(m *c4m.Manifest, prefix string, src store.Source, dest Dest) (*c4m.M
 		}
 		path := prefix + strings.Join(dirs, "") + e.Name
 		dirs = append(dirs, e.Name)
-		if !ByReference(m, i) {
+		if !carriedByReference(m, i) {
 			continue
 		}
 		var sub *c4m.Manifest
@@ -173,7 +173,7 @@ func fetch(src store.Source, id c4.ID) (*c4m.Manifest, string, error) {
 	}
 	data, err := read(src, id)
 	if err != nil {
-		if _, bad := err.(MismatchError); bad {
+		if _, bad := err.(mismatchError); bad {
 			return nil, "", err
 		}
 		return nil, "not in store", nil
@@ -198,7 +198,7 @@ func read(src store.Source, id c4.ID) ([]byte, error) {
 		return nil, err
 	}
 	if c4.Identify(bytes.NewReader(data)) != id {
-		return nil, MismatchError{id}
+		return nil, mismatchError{id}
 	}
 	return data, nil
 }
@@ -216,7 +216,7 @@ func keepLists(m *c4m.Manifest, inline map[c4.ID]string, src store.Source) error
 		list, ok := inline[e.C4ID]
 		if !ok && src != nil {
 			data, err := read(src, e.C4ID)
-			if _, bad := err.(MismatchError); bad {
+			if _, bad := err.(mismatchError); bad {
 				return err
 			}
 			if err == nil && len(data) > 0 && len(data)%90 == 0 {

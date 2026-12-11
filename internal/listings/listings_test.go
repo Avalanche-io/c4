@@ -180,7 +180,7 @@ func TestExpandRefusesAListingThatIsNotItsID(t *testing.T) {
 	deepText, _ := Record(full, deep) // parses as a listing; not mid's
 	src := lying{listingStore(t, full), mid.C4ID, deepText}
 	got, missing, err := Expand(byref, src, nil)
-	var mm MismatchError
+	var mm mismatchError
 	if !errors.As(err, &mm) || mm.ID != mid.C4ID {
 		t.Fatalf("err %v, missing %v, got %v: want a mismatch naming %s", err, missing, got, mid.C4ID)
 	}
