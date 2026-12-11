@@ -204,7 +204,11 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 			if exists && curInfo.Mode()&os.ModeSymlink != 0 {
 				// Check if symlink target matches.
 				curTarget, lerr := os.Readlink(filepath.Join(dirPath, filepath.FromSlash(relPath)))
-				if lerr == nil && curTarget == entry.Target {
+				// Right target: only the link's own time (curInfo is the
+				// link's, from the walk's lstat) can differ, and a null
+				// never overwrites it.
+				if lerr == nil && curTarget == entry.Target &&
+					(entry.TimestampIsNull() || curInfo.ModTime().UTC().Truncate(time.Second).Equal(entry.Timestamp.UTC().Truncate(time.Second))) {
 					continue // already correct
 				}
 			}

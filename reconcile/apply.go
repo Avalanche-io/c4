@@ -389,7 +389,20 @@ func (r *Reconciler) applySymlink(op Operation, res *Result) error {
 	}
 	target, err := os.Readlink(op.Path)
 	if err == nil && target == op.Entry.Target {
-		res.Skipped++
+		// The link is right; the plan schedules it only when its own time
+		// differs from a stated one. A null never overwrites.
+		if op.Entry.TimestampIsNull() {
+			res.Skipped++
+			return nil
+		}
+		if r.dryRun {
+			res.Updated++
+			return nil
+		}
+		if err := setLinkTime(op.Path, op.Entry.Timestamp); err != nil {
+			return err
+		}
+		res.Updated++
 		return nil
 	}
 	if r.dryRun {
@@ -404,6 +417,18 @@ func (r *Reconciler) applySymlink(op Operation, res *Result) error {
 		return err
 	}
 	if err := os.Symlink(op.Entry.Target, op.Path); err != nil {
+		return err
+	}
+	// A link takes its own recorded time, set on the link without
+	// following it (setLinkTime). From a null time, a created link takes
+	// the epoch, which scans back as null, as a created file does. Through
+	// 1.0.26 a link kept the time it was written at, so no tree holding
+	// one read back as its description.
+	ts := op.Entry.Timestamp
+	if op.Entry.TimestampIsNull() {
+		ts = c4m.NullTimestamp()
+	}
+	if err := setLinkTime(op.Path, ts); err != nil {
 		return err
 	}
 	res.Created++
