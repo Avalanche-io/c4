@@ -18,7 +18,8 @@ import (
 // again: the same description ID. Run on every tree of the shared vector
 // (c4m/testdata/range-roundtrip-vector), with the list inline (the
 // vector's c4m file) and with the list only in the store (the stored
-// description, c4 cat -r, which carries no inline list).
+// description, c4 cat -r, with its inline lists taken out through the c4m
+// package).
 //
 // On Windows a file's mode cannot hold the vector's permission bits, so
 // the round trip is measured from the platform's own scan of the tree;
@@ -78,15 +79,27 @@ func TestPatchRoundTripsFoldedRanges(t *testing.T) {
 			}
 
 			// The list only in the store: the stored description, expanded
-			// level by level from the store (c4 cat -r), which carries no
-			// inline list.
-			listing, stderr, code := runC4WithEnv(t, bin, env, "cat", "-r", id)
+			// level by level from the store (c4 cat -r), with its inline
+			// lists taken out, so patch must find each list in the store.
+			// (c4 cat -r carries a range's list since it stopped dropping
+			// them; through 1.0.26 its output had none.)
+			expanded, stderr, code := runC4WithEnv(t, bin, env, "cat", "-r", id)
 			if code != 0 {
 				t.Fatalf("c4 cat %s: exit %d: %s", id, code, stderr)
 			}
+			em, err := c4m.Unmarshal([]byte(expanded))
+			if err != nil {
+				t.Fatal(err)
+			}
+			em.RangeData = nil
+			stripped, err := c4m.Marshal(em)
+			if err != nil {
+				t.Fatal(err)
+			}
+			listing := string(stripped)
 			for _, line := range strings.Split(listing, "\n") {
 				if len(line) >= 270 && strings.HasPrefix(line, "c4") {
-					t.Fatalf("the stored description carries an inline list:\n%s", listing)
+					t.Fatalf("fixture: an inline list is left:\n%s", listing)
 				}
 			}
 			oneLevel := filepath.Join(dir, "one-level.c4m")

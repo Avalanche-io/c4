@@ -202,8 +202,15 @@ var emptyListingID = c4.Identify(bytes.NewReader(nil))
 // every directory it could not expand. Until 2026-11-08 a missing listing
 // was skipped silently and the caller exited 0 on a partial tree; that
 // hid a real bug in a c4d prototype whose check read only the exit status.
+//
+// A folded range's ID list the input holds inline stays with the range in
+// the result (keepLists): the frame IDs
+// are never dropped ("it is an error to drop the frame IDs in any context",
+// the maintainer, 2026-11-13). Through 1.0.26 the result was a new
+// manifest without them.
 func expandRecursive(m *c4m.Manifest, s store.Store) (*c4m.Manifest, []missingRecord) {
 	result := c4m.NewManifest()
+	defer func() { keepLists(result, m.RangeData) }()
 	var missing []missingRecord
 	var dirs []string // recorded directory names by depth, for paths
 	for i, entry := range m.Entries {
@@ -242,6 +249,25 @@ func expandRecursive(m *c4m.Manifest, s store.Store) (*c4m.Manifest, []missingRe
 		}
 	}
 	return result, missing
+}
+
+// keepLists sets m.RangeData to the inline ID list, from lists, of each
+// folded range m holds; a range lists does not carry has none. (A listing
+// fetched by its C4 ID can hold no list: the ID is its canonical one-level
+// text's, which has no list lines.)
+func keepLists(m *c4m.Manifest, lists map[c4.ID]string) {
+	m.RangeData = nil
+	for _, e := range m.Entries {
+		if !e.IsSequence || e.C4ID.IsNil() {
+			continue
+		}
+		if list, ok := lists[e.C4ID]; ok {
+			if m.RangeData == nil {
+				m.RangeData = make(map[c4.ID]string)
+			}
+			m.RangeData[e.C4ID] = list
+		}
+	}
 }
 
 // expandIfRecord turns a one-level directory record (all entries at

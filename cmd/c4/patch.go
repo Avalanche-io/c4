@@ -902,7 +902,7 @@ func derivedSubtree(m *c4m.Manifest, dir *c4m.Entry) *c4m.Manifest {
 // expandFolders returns target with every folder carried by reference
 // built from its listing (expandRecursive). When a listing is in no store,
 // it reports each such folder, as missing content, and exits 1 before
-// anything is written. The target's inline range ID lists are kept.
+// anything is written.
 func expandFolders(target *c4m.Manifest, s store.Store) *c4m.Manifest {
 	expanded, missing := expandRecursive(target, s)
 	if len(missing) > 0 {
@@ -912,7 +912,6 @@ func expandFolders(target *c4m.Manifest, s store.Store) *c4m.Manifest {
 		}
 		os.Exit(1)
 	}
-	expanded.RangeData = target.RangeData
 	return expanded
 }
 
