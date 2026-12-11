@@ -1,6 +1,7 @@
 package reconcile
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -278,8 +279,30 @@ func TestPlanBuildsAFolderCarriedByReference(t *testing.T) {
 		bad := &lyingStore{RAM: s, id: mid.C4ID, body: deepListing}
 		r := New(WithSource(bad))
 		plan, err := r.Plan(byref, filepath.Join(root, "lying"))
-		if err == nil && plan.IsComplete() {
-			t.Error("a listing whose bytes don't hash to its C4 ID was used")
+		if err == nil || !strings.Contains(err.Error(), mid.C4ID.String()) {
+			t.Errorf("plan %v, err %v: want an error naming %s, whose stored bytes are not its own", plan, err, mid.C4ID)
+		}
+	})
+
+	t.Run("a folder in both the destination and the store gives the plan of the full description", func(t *testing.T) {
+		dest := filepath.Join(root, "both")
+		planApplyByRef(t, full, storeContent(t, src), dest)
+		s := storeContent(t, src)
+		put(t, s, midListing)
+		put(t, s, deepListing)
+		ops := func(m *c4m.Manifest) []string {
+			plan, err := New(WithSource(s)).Plan(m, dest)
+			if err != nil || !plan.IsComplete() {
+				t.Fatalf("err %v, missing %v", err, plan.Missing)
+			}
+			var out []string
+			for _, op := range plan.Operations {
+				out = append(out, fmt.Sprintf("%d %s", op.Type, op.Path))
+			}
+			return out
+		}
+		if a, b := strings.Join(ops(byref), "\n"), strings.Join(ops(full), "\n"); a != b {
+			t.Errorf("by reference plans:\n%s\nthe full description plans:\n%s", a, b)
 		}
 	})
 }
