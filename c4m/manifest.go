@@ -27,10 +27,6 @@ type Manifest struct {
 	Entries   []*Entry
 	RangeData map[c4.ID]string // Inline ID lists keyed by sequence C4 ID (bare concatenation)
 	index     *treeIndex       // Lazily-built tree index for O(1) navigation
-	// sections holds, for a description decoded with a Base, each section
-	// as written, in order: what ResolveBase applies onto the base. Nil
-	// otherwise.
-	sections [][]*Entry
 }
 
 // NewManifest creates a new empty manifest
@@ -220,8 +216,6 @@ func (m *Manifest) Copy() *Manifest {
 		Version: m.Version,
 		Base:    m.Base,
 		Entries: make([]*Entry, len(m.Entries)),
-		// Read-only once decoded, so shared, not copied.
-		sections: m.sections,
 	}
 
 	for i, e := range m.Entries {

@@ -161,8 +161,9 @@ Now the base and each section in turn are applied, the way `c4 patch`
 resolves a chain:
 - **The library** resolves the base from the source, then applies every
   section onto the state the ones before it made, by the same C4 ID as
-  `c4 patch`. This covers `ResolveBaseID`, `ResolveBase` and
-  `DecodeResolved`. `Decode` keeps the base however many sections follow.
+  `c4 patch`. This covers `ResolveBaseID` and `DecodeResolved`.
+  `Decode` alone refuses two or more sections after a
+  base, naming the base, rather than return them without it.
   Before, folding the sections into one patch would also have turned a
   section that puts back an earlier change into a removal.
 - **`c4 log`** lists the base as layer 0 and each section as a state over

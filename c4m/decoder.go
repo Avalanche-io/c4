@@ -35,14 +35,13 @@ func NewDecoder(r io.Reader) *Decoder {
 //   - Subsequent lines: must match the canonical C4 ID of all content above.
 //     Entries after the boundary are applied as a patch (add/modify/delete).
 //
-// A description whose first line names a base keeps that reference however
-// many sections follow, and keeps each section as written, so ResolveBase
-// can apply them one by one onto the base, as c4 patch does. The entries
-// Decode returns for it are the sections alone, without the base: never a
-// complete tree. Through 1.0.26 the reference was dropped as soon as a
-// second section was applied, so a chain of two or more sections over a
-// base decoded to a partial tree with no base named, and every reader took
-// it as complete.
+// A description whose first line names a base and that holds more than one
+// section after it is refused, naming the base: each section is a patch
+// over the state the ones before it made, starting from the base, and a
+// Manifest can't hold that without the base. DecodeResolved and
+// ResolveBaseID resolve it. Through 1.0.26 Decode dropped the base once a
+// second section was applied and returned the sections alone, with no
+// base named, so every reader took them for the whole tree.
 func (d *Decoder) Decode() (*Manifest, error) {
 	m := &Manifest{
 		Version: "1.0",
@@ -53,19 +52,8 @@ func (d *Decoder) Decode() (*Manifest, error) {
 	var section []*Entry
 	firstLine := true
 	patchMode := false
-	// keep records a section as written, when the description names a
-	// base: the base must be applied first, then each section in turn.
-	keep := func() {
-		if m.Base.IsNil() {
-			return
-		}
-		written := make([]*Entry, len(section))
-		for i, e := range section {
-			c := *e
-			written[i] = &c
-		}
-		m.sections = append(m.sections, written)
-	}
+	// pastBoundary: a bare ID after entries has been read.
+	pastBoundary := false
 
 	for {
 		line, err := d.readLine()
@@ -113,20 +101,18 @@ func (d *Decoder) Decode() (*Manifest, error) {
 				// Bare C4 ID = block link to the previous section.
 				// Flush current section. The bare ID is the previous
 				// block's identity (O(1), no accumulated state check).
-				keep()
 				if !patchMode {
 					m.Entries = append(m.Entries, section...)
 				} else {
 					patch := &Manifest{Version: "1.0", Entries: section}
-					next, err := applyPatchChecked(m, patch)
+					m, err = applyPatchChecked(m, patch)
 					if err != nil {
 						return nil, err
 					}
-					next.Base, next.sections = m.Base, m.sections
-					m = next
 				}
 				section = nil
 				patchMode = true
+				pastBoundary = true
 			}
 			firstLine = false
 			continue
@@ -135,6 +121,13 @@ func (d *Decoder) Decode() (*Manifest, error) {
 		// Reject directive lines.
 		if strings.HasPrefix(trimmed, "@") {
 			return nil, fmt.Errorf("%w: directives not supported (line %d): %s", ErrInvalidEntry, d.lineNum, line)
+		}
+
+		// A second section over an external base resolves only onto the
+		// base: see Decode's doc comment.
+		if pastBoundary && !m.Base.IsNil() {
+			return nil, fmt.Errorf("%w %s: more than one section follows it, and they resolve only onto the base (DecodeResolved, ResolveBaseID)",
+				ErrUnresolvedBase, m.Base)
 		}
 
 		// Parse as a normal entry.
@@ -150,17 +143,14 @@ func (d *Decoder) Decode() (*Manifest, error) {
 
 	// Flush remaining section.
 	if !patchMode {
-		keep()
 		m.Entries = append(m.Entries, section...)
 	} else if len(section) > 0 {
-		keep()
 		patch := &Manifest{Version: "1.0", Entries: section}
-		next, err := applyPatchChecked(m, patch)
+		var err error
+		m, err = applyPatchChecked(m, patch)
 		if err != nil {
 			return nil, err
 		}
-		next.Base, next.sections = m.Base, m.sections
-		m = next
 	} else if patchMode {
 		// Patch mode was entered but no entries followed — empty patch.
 		return nil, fmt.Errorf("%w (at end of input)", ErrEmptyPatch)

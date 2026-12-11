@@ -113,13 +113,19 @@ func TestChainOfSectionsOverAStoredBaseResolves(t *testing.T) {
 			chain := basedChain(t, src, states[:n+1])
 			want := states[n].ComputeC4ID()
 
-			// Decode keeps the base, however many sections follow.
+			// Decode alone gives one section and its base, or refuses more,
+			// naming the base; it never returns sections without the base.
+			base := states[0].ComputeC4ID()
 			m, err := NewDecoder(bytes.NewReader(chain)).Decode()
-			if err != nil {
+			switch {
+			case n == 1 && err != nil:
 				t.Fatal(err)
-			}
-			if base := states[0].ComputeC4ID(); m.Base != base {
+			case n == 1 && m.Base != base:
 				t.Errorf("Decode names the base %s, want %s", m.Base, base)
+			case n > 1 && err == nil:
+				t.Errorf("Decode gives %v with the base %s, no error", entryNames(m), m.Base)
+			case n > 1 && (!errors.Is(err, ErrUnresolvedBase) || !strings.Contains(err.Error(), base.String())):
+				t.Errorf("Decode's error does not name the base %s: %v", base, err)
 			}
 
 			got, err := DecodeResolved(bytes.NewReader(chain), src)
@@ -206,5 +212,28 @@ func TestChainSectionThatRevertsResolvesInOrder(t *testing.T) {
 	}
 	if id, want := got.ComputeC4ID(), states[2].ComputeC4ID(); id != want {
 		t.Fatalf("the chain resolves to %s (%v), want %s", id, entryNames(got), want)
+	}
+}
+
+// A manifest decoded from one section over a base and then edited resolves
+// with the edit: ResolveBase works from what the manifest holds, nothing
+// recorded beside it.
+func TestResolveBaseSeesAnEditAfterDecode(t *testing.T) {
+	states := []*Manifest{chainState(t), chainState(t, "f000.txt")}
+	src := newBlockSource()
+	chain := basedChain(t, src, states)
+	m, err := NewDecoder(bytes.NewReader(chain)).Decode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.AddEntry(&Entry{Name: "extra.txt", Mode: 0o644, Size: 5,
+		Timestamp: time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC),
+		C4ID:      c4.Identify(strings.NewReader("extra"))})
+	got, err := ResolveBase(m, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !entryNames(got)["extra.txt"] {
+		t.Fatalf("the edit is lost: %v", entryNames(got))
 	}
 }

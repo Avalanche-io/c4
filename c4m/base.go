@@ -1,6 +1,8 @@
 package c4m
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"io"
 
@@ -13,8 +15,9 @@ import (
 // it from src and folding this description on top of it. Bases are followed
 // transitively: a fetched base may name its own base, so an accreting chain
 // of blocks reconstructs by backfilling all priors from the newest block's
-// ID alone. A description holding several sections after its base applies
-// each in turn onto the state the ones before it made.
+// ID alone. A manifest from Decode holds at most one section over its base
+// (Decode refuses more); a description of several sections over a base is
+// resolved from its text, by DecodeResolved or ResolveBaseID.
 //
 // A manifest with no base is returned unchanged, and src is never consulted.
 // A manifest WITH a base and no way to read it is an error: partial knowledge
@@ -55,10 +58,48 @@ func resolveBlock(id c4.ID, src store.Source, seen map[c4.ID]bool) (*Manifest, e
 		return nil, fmt.Errorf("%w %s: %v", ErrUnresolvedBase, id, err)
 	}
 	defer rc.Close()
-
-	m, err := NewDecoder(rc).Decode()
+	data, err := io.ReadAll(rc)
 	if err != nil {
 		return nil, fmt.Errorf("%w %s: %v", ErrUnresolvedBase, id, err)
+	}
+
+	m, err := resolveText(data, src, seen)
+	var bad undecodable
+	if errors.As(err, &bad) {
+		return nil, fmt.Errorf("%w %s: %v", ErrUnresolvedBase, id, bad.err)
+	}
+	return m, err
+}
+
+// undecodable marks an error from decoding a description's own text, as
+// distinct from an error resolving its base.
+type undecodable struct{ err error }
+
+func (u undecodable) Error() string { return u.err.Error() }
+func (u undecodable) Unwrap() error { return u.err }
+
+// resolveText resolves description text against src. Two or more sections
+// over an external base resolve as c4 patch resolves them: the base, read
+// from src and resolved in turn, then each section applied onto the state
+// the ones before it made (ResolvePatchChain over the parsed sections).
+// Anything else decodes as before and folds onto its base, if it has one.
+func resolveText(data []byte, src store.Source, seen map[c4.ID]bool) (*Manifest, error) {
+	if sections, err := DecodePatchChain(bytes.NewReader(data)); err == nil && len(sections) > 1 && !sections[0].BaseID.IsNil() {
+		base := sections[0].BaseID
+		if src == nil {
+			return nil, fmt.Errorf("%w %s: no content source to read it from",
+				ErrUnresolvedBase, base)
+		}
+		prior, err := resolveBlock(base, src, seen)
+		if err != nil {
+			return nil, err
+		}
+		chain := append([]*PatchSection{{Entries: prior.Entries, RangeData: prior.RangeData}}, sections...)
+		return resolvePatchChainChecked(chain, 0)
+	}
+	m, err := NewDecoder(bytes.NewReader(data)).Decode()
+	if err != nil {
+		return nil, undecodable{err}
 	}
 	if m.Base.IsNil() {
 		return m, nil
@@ -66,13 +107,7 @@ func resolveBlock(id c4.ID, src store.Source, seen map[c4.ID]bool) (*Manifest, e
 	return foldOntoBase(m, src, seen)
 }
 
-// foldOntoBase resolves m.Base and applies m's sections onto it, one by
-// one, in order: the base is the first section of the chain and each of
-// m's sections a patch over the state before it, as c4 patch resolves a
-// chain (its backfillBase, then ResolvePatchChain). A manifest decoded from
-// text carries its sections as written; one built in memory is one section,
-// its entries. Through 1.0.26 a chain of two or more sections over a base
-// lost the base in Decode and resolved without it.
+// foldOntoBase resolves m.Base and folds m on top of it.
 func foldOntoBase(m *Manifest, src store.Source, seen map[c4.ID]bool) (*Manifest, error) {
 	if src == nil {
 		return nil, fmt.Errorf("%w %s: no content source to read it from",
@@ -83,18 +118,10 @@ func foldOntoBase(m *Manifest, src store.Source, seen map[c4.ID]bool) (*Manifest
 		return nil, err
 	}
 
-	written := m.sections
-	if len(written) == 0 {
-		written = [][]*Entry{m.Entries}
-	}
-	chain := []*PatchSection{{Entries: prior.Entries, RangeData: prior.RangeData}}
-	for _, entries := range written {
-		chain = append(chain, &PatchSection{Entries: entries})
-	}
-	resolved, err := resolvePatchChainChecked(chain, 0)
-	if err != nil {
-		return nil, err
-	}
+	resolved := ResolvePatchChain([]*PatchSection{
+		{Entries: prior.Entries},
+		{Entries: m.Entries},
+	}, 0)
 
 	// The lists of the ranges the resolved state holds, from the prior
 	// block or this one; a range this block removed takes its list with it.
@@ -107,9 +134,14 @@ func foldOntoBase(m *Manifest, src store.Source, seen map[c4.ID]bool) (*Manifest
 // the store should use. With a nil src it is Decode plus a loud failure on
 // an unresolved base, never a silently truncated manifest.
 func DecodeResolved(r io.Reader, src store.Source) (*Manifest, error) {
-	m, err := NewDecoder(r).Decode()
+	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
 	}
-	return ResolveBase(m, src)
+	m, err := resolveText(data, src, map[c4.ID]bool{})
+	var bad undecodable
+	if errors.As(err, &bad) {
+		return nil, bad.err
+	}
+	return m, err
 }
