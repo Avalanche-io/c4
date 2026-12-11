@@ -11,6 +11,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/listings"
 	"github.com/Avalanche-io/c4/store"
 )
 
@@ -81,11 +82,11 @@ func catFile(path string, ergonomic, recursive bool) {
 		return
 	}
 
-	var missing []missingRecord
+	var missing []listings.Missing
 	if recursive {
 		// A nil store expands nothing and names every collapsed directory
 		// as missing: -r without a store is a partial answer, not a quiet one.
-		m, missing = expandRecursive(m, openStoreOrNil())
+		m, missing = expandListings(m, openStoreOrNil(), nil)
 	}
 
 	outputManifest(m, ergonomic)
@@ -128,9 +129,9 @@ func catFromStore(s store.Store, id c4.ID, ergonomic, recursive bool) {
 		return
 	}
 
-	var missing []missingRecord
+	var missing []listings.Missing
 	if recursive {
-		m, missing = expandRecursive(m, s)
+		m, missing = expandListings(m, s, nil)
 	}
 
 	// The tree goes out as far as the store can supply it, then every
@@ -182,139 +183,30 @@ func fatalMismatch(id c4.ID) {
 	fatalf("Error: stored content for %s does not match its ID (object is damaged or altered)", id)
 }
 
-// missingRecord names a directory whose listing could not be inlined: the
-// path as recorded, the listing's ID, and why the store could not supply
-// it. A partial tree is a valid answer (partial knowledge is first-class),
-// but it is never a silent one.
-type missingRecord struct {
-	path string
-	id   c4.ID
-	why  string
-}
-
-// emptyListingID is the ID of an empty directory's listing (zero bytes):
-// such a directory has no children to fetch and is complete as a line.
-var emptyListingID = c4.Identify(bytes.NewReader(nil))
-
-// expandRecursive walks a manifest and expands every collapsed directory
-// entry (one that carries a listing ID and lists no children) by fetching
-// the listing from the store, verifying it, and inlining the children at
-// the right depth, recursively. It returns the expanded manifest and
-// every directory it could not expand. Until 2026-11-08 a missing listing
-// was skipped silently and the caller exited 0 on a partial tree; that
-// hid a real bug in a c4d prototype whose check read only the exit status.
-//
-// A folded range's ID list the input holds inline stays with the range in
-// the result (keepLists): the frame IDs
-// are never dropped ("it is an error to drop the frame IDs in any context",
-// the maintainer, 2026-11-13). Through 1.0.26 the result was a new
-// manifest without them. A range whose list is held by reference, as a
-// folder's stored listing holds its ranges, has its list inlined from the
-// store, as the folder's listing is (inlineStoredLists): "Everything that
-// you would expect of the creation and retention of that subdirectory c4m
-// file you would also expect of the frame id list" (the same day). The
-// input's own list comes first, then the store; with neither, the range
-// stays one folded line, and nothing is refused.
-func expandRecursive(m *c4m.Manifest, s store.Store) (*c4m.Manifest, []missingRecord) {
-	result := c4m.NewManifest()
-	defer func() {
-		keepLists(result, m.RangeData)
-		inlineStoredLists(result, s)
-	}()
-	var missing []missingRecord
-	var dirs []string // recorded directory names by depth, for paths
-	for i, entry := range m.Entries {
-		result.AddEntry(entry)
-		if entry.Depth < len(dirs) {
-			dirs = dirs[:entry.Depth]
-		}
-		if !entry.IsDir() {
-			continue
-		}
-		path := strings.Join(dirs, "") + entry.Name
-		dirs = append(dirs, entry.Name)
-		collapsed := i+1 >= len(m.Entries) || m.Entries[i+1].Depth <= entry.Depth
-		if !collapsed || entry.C4ID.IsNil() || entry.C4ID == emptyListingID {
-			continue
-		}
-		if s == nil {
-			missing = append(missing, missingRecord{path, entry.C4ID, "no store configured"})
-			continue
-		}
-		sub, why := fetchListing(s, entry.C4ID)
-		if sub == nil {
-			missing = append(missing, missingRecord{path, entry.C4ID, why})
-			continue
-		}
-		sub, more := expandRecursive(sub, s)
-		for _, mr := range more {
-			mr.path = path + mr.path
-			missing = append(missing, mr)
-		}
-		// Inline children at depth = entry.Depth + 1.
-		for _, child := range sub.Entries {
-			childCopy := *child
-			childCopy.Depth += entry.Depth + 1
-			result.AddEntry(&childCopy)
-		}
+// expandListings returns m with every folder it carries by reference built
+// from its listing in s, at any depth, and every folded range's ID list it
+// holds inline or s holds (internal/listings, the one expander core has:
+// reconcile.Plan calls it too). Each folder whose listing s cannot supply
+// is returned; a stored object whose bytes do not hash to its C4 ID is
+// fatal, before anything is written. held finds a folder already in the
+// destination; nil finds none.
+func expandListings(m *c4m.Manifest, s store.Store, held listings.Held) (*c4m.Manifest, []listings.Missing) {
+	var src store.Source
+	if s != nil {
+		src = s
 	}
-	return result, missing
-}
-
-// keepLists sets m.RangeData to the inline ID list, from lists, of each
-// folded range m holds; a range lists does not carry has none. (A listing
-// fetched by its C4 ID can hold no list: the ID is its canonical one-level
-// text's, which has no list lines.)
-func keepLists(m *c4m.Manifest, lists map[c4.ID]string) {
-	m.RangeData = nil
-	for _, e := range m.Entries {
-		if !e.IsSequence || e.C4ID.IsNil() {
-			continue
-		}
-		if list, ok := lists[e.C4ID]; ok {
-			if m.RangeData == nil {
-				m.RangeData = make(map[c4.ID]string)
-			}
-			m.RangeData[e.C4ID] = list
-		}
+	out, missing, err := listings.Expand(m, src, held)
+	if err != nil {
+		fatalf("Error: %v", err)
 	}
-}
-
-// inlineStoredLists sets, for each folded range m holds with no inline ID
-// list, the list the store holds under the range's C4 ID, read through the
-// verifying reader as a listing is. A list the store lacks leaves the range
-// as it is; one whose bytes do not hash to its ID is fatal, as a damaged
-// listing is.
-func inlineStoredLists(m *c4m.Manifest, s store.Store) {
-	if s == nil {
-		return
-	}
-	for _, e := range m.Entries {
-		if !e.IsSequence || e.C4ID.IsNil() {
-			continue
-		}
-		if _, ok := m.RangeData[e.C4ID]; ok {
-			continue
-		}
-		data, err := readVerified(s, e.C4ID)
-		if _, bad := err.(storeMismatchError); bad {
-			fatalf("Error: %v", err)
-		}
-		if err != nil || len(data) == 0 || len(data)%90 != 0 {
-			continue
-		}
-		if m.RangeData == nil {
-			m.RangeData = make(map[c4.ID]string)
-		}
-		m.RangeData[e.C4ID] = string(data)
-	}
+	return out, missing
 }
 
 // expandIfRecord turns a one-level directory record (all entries at
 // depth 0) into the full tree by inlining stored per-directory records,
 // reporting every listing the store could not supply. Full manifests —
 // anything with nested entries — pass through unchanged.
-func expandIfRecord(m *c4m.Manifest, s store.Store) (*c4m.Manifest, []missingRecord) {
+func expandIfRecord(m *c4m.Manifest, s store.Store) (*c4m.Manifest, []listings.Missing) {
 	hasDir := false
 	for _, e := range m.Entries {
 		if e.Depth > 0 {
@@ -327,48 +219,27 @@ func expandIfRecord(m *c4m.Manifest, s store.Store) (*c4m.Manifest, []missingRec
 	if !hasDir {
 		return m, nil
 	}
-	return expandRecursive(m, s)
+	return expandListings(m, s, nil)
 }
 
 // reportPartialTree narrates every missing listing on stderr, one line
 // each, and returns true when there were any. Callers that have printed
 // a partial tree exit 2, as a partial scan does (c4 id's rule since
 // 1.0.23); callers that need the whole tree exit 1.
-func reportPartialTree(missing []missingRecord) bool {
+func reportPartialTree(missing []listings.Missing) bool {
 	for _, mr := range missing {
-		fmt.Fprintf(os.Stderr, "partial: %s listing %s %s\n", mr.path, mr.id, mr.why)
+		fmt.Fprintf(os.Stderr, "partial: %s listing %s %s\n", mr.Path, mr.ID, mr.Why)
 	}
 	return len(missing) > 0
 }
 
 // requireCompleteTree exits 1 when a tree the verb must have in full has
 // missing listings, naming each of them.
-func requireCompleteTree(what string, missing []missingRecord) {
+func requireCompleteTree(what string, missing []listings.Missing) {
 	if !reportPartialTree(missing) {
 		return
 	}
 	fatalf("Error: %s is incomplete in the store: %d listing(s) missing (see partial: lines above)", what, len(missing))
-}
-
-// fetchListing fetches a C4 ID from the store through the verifying
-// reader and parses the bytes as a listing. A listing that is absent or
-// does not parse returns nil and the reason, for the partial: narration;
-// one whose bytes do not hash to its ID is a verification failure, and
-// like every other failed verification in cat it is fatal (exit 1) before
-// anything is written: a damaged record is never narrated as "partial".
-func fetchListing(s store.Store, id c4.ID) (*c4m.Manifest, string) {
-	data, err := readVerified(s, id)
-	if _, ok := err.(storeMismatchError); ok {
-		fatalf("Error: %v", err)
-	}
-	if err != nil {
-		return nil, "not in store"
-	}
-	m := tryParseC4m(data)
-	if m == nil {
-		return nil, "does not parse as a listing"
-	}
-	return m, ""
 }
 
 // parseShown parses data as cat -e and -r show it, or returns nil when it
@@ -422,4 +293,3 @@ func isBase58(b byte) bool {
 		(b >= 'a' && b <= 'k') ||
 		(b >= 'm' && b <= 'z')
 }
-

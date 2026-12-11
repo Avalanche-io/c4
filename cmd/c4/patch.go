@@ -11,6 +11,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/listings"
 	"github.com/Avalanche-io/c4/reconcile"
 	"github.com/Avalanche-io/c4/scan"
 	"github.com/Avalanche-io/c4/store"
@@ -211,13 +212,16 @@ func runPatchC4mToDir(target, dirPath string, mode scan.ScanMode, dryRun, noStor
 	s := reconcileStore(noStore)
 
 	// A folder carried by reference (its line with its C4 ID, no children
-	// listed) is built from its listing, fetched from the store by that ID
-	// through expandRecursive, as `c4 patch -r` and `c4 cat -r` fetch it,
-	// at any depth. A listing no store holds is missing content: refused
-	// before anything is written, as a file's missing content is. Through
-	// 1.0.26 such a folder was built empty, exit 0, while the printed
-	// changeset still stated it full.
-	targetManifest = expandFolders(listingsFromDestination(targetManifest, currentManifest), s)
+	// listed) is built from its listing, at any depth, by core's one
+	// expander (expandListings), which `c4 cat -r`, `c4 patch -r` and
+	// reconcile.Plan also call: from the destination when the folder there
+	// already derives to that C4 ID, else from the store. Expanded here,
+	// before the prior state is captured and the changeset printed, so both
+	// name what is built; Plan then finds nothing left to expand. A listing
+	// in neither place is missing content: refused before anything is
+	// written, as a file's missing content is. Through 1.0.26 such a folder
+	// was built empty, exit 0, while the printed changeset stated it full.
+	targetManifest = expandFolders(targetManifest, currentManifest, s)
 
 	// A folded range is written as its frames, from its ID list (inline,
 	// or from the store by the range's C4 ID). Expanded before the prior
@@ -938,48 +942,32 @@ func exitIfIncomplete(plan *reconcile.Plan) {
 	os.Exit(1)
 }
 
-// listingsFromDestination returns target with each folder it carries by
-// reference filled in from the destination, where the destination already
-// holds that folder: a listing is content, found wherever its C4 ID is. The
+// heldBy finds a folder carried by reference in the destination's scan,
+// current: a listing is content, found wherever its C4 ID is. The
 // destination folder's C4 ID is derived here from what the scan lists under
 // it (rederiveDirectory, deepest first), never read from a folder line the
 // scan copied from a guide or the description. Under -c a file's C4 ID is
 // the guide's when its size and mtime match, so a folder derived from such
 // files is trusted exactly as far as they are. A folder found this way
-// needs no change; the rest are left for expandFolders.
-func listingsFromDestination(target, current *c4m.Manifest) *c4m.Manifest {
+// needs no change.
+func heldBy(current *c4m.Manifest) listings.Held {
 	paths := c4m.EntryPaths(current.Entries)
-	var out []*c4m.Entry
-	filled := false
-	for i, e := range target.Entries {
-		out = append(out, e)
-		collapsed := i+1 >= len(target.Entries) || target.Entries[i+1].Depth <= e.Depth
-		if !e.IsDir() || !collapsed || e.C4ID.IsNil() || e.C4ID == emptyListingID {
-			continue
-		}
-		d := paths[target.EntryPath(e)]
+	return func(path string, id c4.ID) *c4m.Manifest {
+		d := paths[path]
 		if d == nil || !d.IsDir() {
-			continue
+			return nil
 		}
 		sub := derivedSubtree(current, d)
-		if len(sub.Entries) < 2 || sub.Entries[0].C4ID != e.C4ID {
-			continue
+		if len(sub.Entries) < 2 || sub.Entries[0].C4ID != id {
+			return nil
 		}
+		m := c4m.NewManifest()
 		for _, c := range sub.Entries[1:] {
-			c.Depth += e.Depth
-			out = append(out, c)
+			c.Depth--
+			m.AddEntry(c)
 		}
-		filled = true
+		return m
 	}
-	if !filled {
-		return target
-	}
-	m := c4m.NewManifest()
-	for _, e := range out {
-		m.AddEntry(e)
-	}
-	m.RangeData = target.RangeData
-	return m
 }
 
 // derivedSubtree is a copy of dir and everything m lists under it, dir at
@@ -1006,15 +994,16 @@ func derivedSubtree(m *c4m.Manifest, dir *c4m.Entry) *c4m.Manifest {
 }
 
 // expandFolders returns target with every folder carried by reference
-// built from its listing (expandRecursive). When a listing is in no store,
-// it reports each such folder, as missing content, and exits 1 before
-// anything is written.
-func expandFolders(target *c4m.Manifest, s store.Store) *c4m.Manifest {
-	expanded, missing := expandRecursive(target, s)
+// built from its listing (expandListings): the destination's own folder
+// when it already derives to that C4 ID (heldBy), else the store. When a
+// listing is in neither, it reports each such folder, as missing content,
+// and exits 1 before anything is written.
+func expandFolders(target, current *c4m.Manifest, s store.Store) *c4m.Manifest {
+	expanded, missing := expandListings(target, s, heldBy(current))
 	if len(missing) > 0 {
 		fmt.Fprintf(os.Stderr, "Missing content for %d entries:\n", len(missing))
 		for _, mr := range missing {
-			fmt.Fprintf(os.Stderr, "  the listing of %s (%s): %s\n", mr.path, mr.id, mr.why)
+			fmt.Fprintf(os.Stderr, "  the listing of %s (%s): %s\n", mr.Path, mr.ID, mr.Why)
 		}
 		os.Exit(1)
 	}
