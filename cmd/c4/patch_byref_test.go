@@ -255,3 +255,92 @@ func mustUnmarshal(t *testing.T, text string) *c4m.Manifest {
 	}
 	return m
 }
+
+// A listing is content, found wherever its C4 ID is: a folder the
+// destination already holds, with the C4 ID derived from what the
+// destination scan lists under it, is that folder and needs no change, so
+// no store is needed for it. Its C4 ID is derived from the scanned
+// children: every file is hashed, or under -c taken from the guide when its
+// size and mtime match, and the folder's own line is never trusted.
+func TestPatchFindsAFolderListingInTheDestination(t *testing.T) {
+	bin := buildC4(t)
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	os.MkdirAll(home, 0o755)
+	noStore := map[string]string{"HOME": home, "C4_STORE": ""}
+	at := time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)
+	settle := func(dir string) {
+		filepath.Walk(dir, func(p string, _ os.FileInfo, err error) error {
+			if err == nil {
+				os.Chtimes(p, at, at)
+			}
+			return nil
+		})
+	}
+	files := map[string]string{
+		"top/a.txt": "top a\n", "top/mid/m.txt": "mid file\n",
+		"top/mid/deep/d.txt": "deep\n", "other/o.txt": "other\n",
+	}
+	src := filepath.Join(root, "src")
+	writeTree(t, src, files)
+	settle(src)
+	full, stderr, code := runC4WithEnv(t, bin, noStore, "id", src)
+	if code != 0 {
+		t.Fatalf("c4 id: exit %d\n%s", code, stderr)
+	}
+	fullPath := filepath.Join(root, "full.c4m")
+	os.WriteFile(fullPath, []byte(full), 0o644)
+	byref := filepath.Join(root, "byref.c4m")
+	os.WriteFile(byref, []byte(dropBelow(t, full, "top/mid/")), 0o644)
+	midID := c4m.EntryPaths(mustUnmarshal(t, full).Entries)["top/mid/"].C4ID.String()
+
+	t.Run("the destination holds the folder", func(t *testing.T) {
+		dest := filepath.Join(root, "same")
+		writeTree(t, dest, files)
+		settle(dest)
+		before := snapshot(t, dest)
+		if _, stderr, code := runC4WithEnv(t, bin, noStore, "patch", byref, dest+"/"); code != 0 {
+			t.Fatalf("c4 patch: exit %d\n%s", code, stderr)
+		}
+		if after := snapshot(t, dest); after != before {
+			t.Errorf("the destination changed:\nbefore:\n%s\nafter:\n%s", before, after)
+		}
+	})
+
+	// Every file is hashed, so a folder whose bytes differ is not the one
+	// described, whatever its sizes and times say; with no store it is
+	// refused.
+	t.Run("the destination's folder differs only in bytes", func(t *testing.T) {
+		dest := filepath.Join(root, "bytes")
+		writeTree(t, dest, files)
+		os.WriteFile(filepath.Join(dest, "top", "mid", "m.txt"), []byte("MID FILE\n"), 0o644)
+		settle(dest)
+		before := snapshot(t, dest)
+		_, stderr, code := runC4WithEnv(t, bin, noStore, "patch", byref, dest+"/")
+		if code == 0 || !strings.Contains(stderr, midID) {
+			t.Errorf("c4 patch: exit %d, want a refusal naming %s\n%s", code, midID, stderr)
+		}
+		if after := snapshot(t, dest); after != before {
+			t.Errorf("the destination changed:\nbefore:\n%s\nafter:\n%s", before, after)
+		}
+	})
+
+	// Under -c with a change elsewhere, the guided scan lists the files and
+	// states no folder C4 ID; the folder's ID is derived from its children,
+	// and it is found.
+	t.Run("under -c, a change elsewhere", func(t *testing.T) {
+		dest := filepath.Join(root, "guided")
+		writeTree(t, dest, files)
+		os.WriteFile(filepath.Join(dest, "other", "extra.txt"), []byte("extra\n"), 0o644)
+		settle(dest)
+		if _, stderr, code := runC4WithEnv(t, bin, noStore, "patch", "-c", fullPath, byref, dest+"/"); code != 0 {
+			t.Fatalf("c4 patch -c: exit %d\n%s", code, stderr)
+		}
+		if _, err := os.Stat(filepath.Join(dest, "other", "extra.txt")); err == nil {
+			t.Errorf("other/extra.txt, which the description lacks, is still there")
+		}
+		if b, _ := os.ReadFile(filepath.Join(dest, "top", "mid", "m.txt")); string(b) != "mid file\n" {
+			t.Errorf("top/mid/m.txt is %q", b)
+		}
+	})
+}

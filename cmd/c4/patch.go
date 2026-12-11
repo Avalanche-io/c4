@@ -215,7 +215,7 @@ func runPatchC4mToDir(target, dirPath string, mode scan.ScanMode, dryRun, noStor
 	// before anything is written, as a file's missing content is. Through
 	// 1.0.26 such a folder was built empty, exit 0, while the printed
 	// changeset still stated it full.
-	targetManifest = expandFolders(targetManifest, s)
+	targetManifest = expandFolders(listingsFromDestination(targetManifest, currentManifest), s)
 
 	// A folded range is written as its frames, from its ID list (inline,
 	// or from the store by the range's C4 ID). Expanded before the prior
@@ -830,6 +830,73 @@ func exitIfIncomplete(plan *reconcile.Plan) {
 		fmt.Fprintf(os.Stderr, "  %s\n", id)
 	}
 	os.Exit(1)
+}
+
+// listingsFromDestination returns target with each folder it carries by
+// reference filled in from the destination, where the destination already
+// holds that folder: a listing is content, found wherever its C4 ID is. The
+// destination folder's C4 ID is derived here from what the scan lists under
+// it (rederiveDirectory, deepest first), never read from a folder line the
+// scan copied from a guide or the description. Under -c a file's C4 ID is
+// the guide's when its size and mtime match, so a folder derived from such
+// files is trusted exactly as far as they are. A folder found this way
+// needs no change; the rest are left for expandFolders.
+func listingsFromDestination(target, current *c4m.Manifest) *c4m.Manifest {
+	paths := c4m.EntryPaths(current.Entries)
+	var out []*c4m.Entry
+	filled := false
+	for i, e := range target.Entries {
+		out = append(out, e)
+		collapsed := i+1 >= len(target.Entries) || target.Entries[i+1].Depth <= e.Depth
+		if !e.IsDir() || !collapsed || e.C4ID.IsNil() || e.C4ID == emptyListingID {
+			continue
+		}
+		d := paths[target.EntryPath(e)]
+		if d == nil || !d.IsDir() {
+			continue
+		}
+		sub := derivedSubtree(current, d)
+		if len(sub.Entries) < 2 || sub.Entries[0].C4ID != e.C4ID {
+			continue
+		}
+		for _, c := range sub.Entries[1:] {
+			c.Depth += e.Depth
+			out = append(out, c)
+		}
+		filled = true
+	}
+	if !filled {
+		return target
+	}
+	m := c4m.NewManifest()
+	for _, e := range out {
+		m.AddEntry(e)
+	}
+	m.RangeData = target.RangeData
+	return m
+}
+
+// derivedSubtree is a copy of dir and everything m lists under it, dir at
+// depth 0, with every folder's size and C4 ID derived from its listed
+// children, deepest first.
+func derivedSubtree(m *c4m.Manifest, dir *c4m.Entry) *c4m.Manifest {
+	sub := c4m.NewManifest()
+	at := -1
+	for i, e := range m.Entries {
+		if e == dir {
+			at = i
+			break
+		}
+	}
+	for i := at; i < len(m.Entries) && (i == at || m.Entries[i].Depth > dir.Depth); i++ {
+		c := *m.Entries[i]
+		c.Depth -= dir.Depth
+		sub.AddEntry(&c)
+	}
+	for _, sp := range directorySpans(sub, func(int, dirSpan) bool { return true }) {
+		rederiveDirectory(sub, sp)
+	}
+	return sub
 }
 
 // expandFolders returns target with every folder carried by reference
