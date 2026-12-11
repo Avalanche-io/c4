@@ -2,6 +2,26 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ A tree holding a symbolic link didn't round-trip: a link's own time is now set
+
+`c4 patch FILE DIR` (and so `c4sh cp x.c4m: DIR`, which materialises
+through the same code) created each symbolic link and never set the
+link's own time, which a c4m records like any entry's. So no tree holding
+a link read back as its description: the rescan carried each link at the
+time it was written, with exit 0 and "Reconciled … created". Now a link
+takes its recorded time, set on the link itself without following it, so
+the target's time is left as it is. On darwin this uses `O_SYMLINK` with
+`futimes`, on linux `utimensat` with `AT_SYMLINK_NOFOLLOW`, and on Windows
+`CreateFile` with `FILE_FLAG_OPEN_REPARSE_POINT` and `SetFileTime`, all
+through the standard library, with no new dependency. As for a file, a link
+created from a null time takes the epoch, which scans back as null, and an
+existing link keeps its time where the description's is null. On a
+platform outside the release targets, where the standard library offers no
+such call, the link is written and the apply names it as an error instead
+of reporting success. A link's mode is left as before: it is recorded as
+read, and not set. The maintainer asked on 2026-07-29 that this be resolved
+with priority, and chose on 2026-10-03 to keep a link's time and set it.
+**No C4 ID changes.**
 ### ⚠ `c4 patch FILE DIR` built a folder carried by reference empty, and reported success
 
 A c4m may carry a folder by reference: its line with its C4 ID, and no
