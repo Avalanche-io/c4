@@ -219,15 +219,26 @@ MUST accept commas in size fields and strip them before parsing.
 file content sizes within it, plus the byte length of the canonical one-level
 listing of the directory and of each subdirectory in it. This excludes filesystem metadata overhead.
 
+A directory's size MUST be derived from what is listed under it. A directory
+whose listing is empty (its C4 ID is the empty listing's) has size `0`. A
+directory whose listing the c4m does not hold (collapsed, its listing stored
+under its C4 ID, or never listed) has nothing to derive a size from, and a
+null size MUST stay null.
+
 #### 4.3.1 Nil-Infectious Propagation
 
 If any child entry has null size (-1), the parent directory's size MUST be
 null. This rule applies recursively: a null anywhere in a subtree propagates
 to the root.
 
-The same rule applies to timestamps only where the directory's own timestamp
-is null: if any child has a null timestamp, it stays null. A stated directory
-timestamp is the directory's own modification time and MUST NOT be replaced.
+Size is the only field that propagates. A directory's timestamp is the
+directory's own modification time and MUST NOT be derived from its contents:
+not from its children's timestamps, and not to fill a null. A null directory
+timestamp MUST stay null. A null timestamp is valid and SHOULD be rare: it
+belongs where a time is deliberately left unstated (no preference in a filter
+or an ID computation), or in a fast walk that has recorded an entry's type
+but not yet its other metadata. A c4m made by an ordinary operation states
+its times.
 
 ### 4.4 Name
 
@@ -526,8 +537,9 @@ A manifest in canonical form conforms to ALL of the following:
 To produce canonical form from an arbitrary manifest:
 
 1. Copy the manifest (to avoid mutating the original)
-2. Propagate metadata: resolve null directory sizes and timestamps from
-   children (nil-infectious propagation)
+2. Propagate metadata: resolve null directory sizes from children
+   (nil-infectious propagation, 4.3.1); a directory's timestamp is left
+   as stated, null included
 3. Collect only top-level entries (minimum depth)
 4. Sort: files before directories, then natural sort by name
 5. Format each entry using canonical field representations

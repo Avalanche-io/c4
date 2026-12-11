@@ -142,7 +142,10 @@ patch cost what a full restatement cost. Measured at 40k entries /
 ### Metadata propagation
 
 `c4m.PropagateMetadata([]*Entry)` is the **One True Implementation** for
-resolving null directory `Size` and `Timestamp` from descendants. Producers
+resolving null directory `Size` from descendants. It never touches a
+directory's `Timestamp`: that is the directory's own, never derived from its
+contents, and a null one stays null (ruled 2026-11-24; through 1.0.26 a null
+directory time was filled with the newest descendant's). Producers
 of `*c4m.Manifest` — including `scan` and `cmd/c4/internal/scan` — call it
 directly rather than maintaining parallel copies (the duplicates were
 removed in v1.0.13 along with the underlying O(D × N) algorithm).
@@ -150,14 +153,13 @@ removed in v1.0.13 along with the underlying O(D × N) algorithm).
 Properties:
 
 - Single-pass depth-stack accumulator: O(N) work, O(max-depth) memory.
-- Nil-infectious per `c4m/SPECIFICATION.md` for a directory whose own Size /
-  Timestamp is null: a null descendant leaves it null, recursively to root; a
-  stated value is never overwritten.
+- Nil-infectious per `c4m/SPECIFICATION.md` for a directory whose own Size
+  is null: a null descendant size leaves it null, recursively to root; a
+  stated size is never overwritten.
 - A directory with no listed children resolves to Size 0 only when its C4 ID
-  is the empty listing's; otherwise a null Size stays null. A null Timestamp
-  stays null.
-- Whole-manifest early-out: returns immediately if no directory has any
-  null values (fast path for repeated `Canonicalize`).
+  is the empty listing's; otherwise a null Size stays null.
+- Whole-manifest early-out: returns immediately if no directory has a null
+  Size (fast path for repeated `Canonicalize`).
 - **Precondition**: entries must be in filesystem-walk order. `SortEntries`
   produces this; `scan.GenerateFromPath` emits it directly.
 
@@ -199,7 +201,7 @@ Directory identity (ModeFull): computed **bottom-up** during the walk —
 each directory's C4 ID is the hash of the canonical one-level listing of
 its already-scanned direct children (spec: files before dirs, natural
 sort, one canonical line each; empty dir hashes the empty string), and its
-null Size/Timestamp are resolved via `c4m.PropagateMetadata` over
+null Size is resolved via `c4m.PropagateMetadata` over
 `[self, direct children]`. Directories are therefore never re-scanned
 (O(N) total, previously O(2^depth)) and guided scans stay root-anchored
 (guide paths are only matched against the single main walk). The private

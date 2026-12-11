@@ -2,6 +2,45 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ A folder's time is never filled from its contents
+
+A folder's (directory's) timestamp is its own, and a null one now stays
+null. Through 1.0.26 a null folder time was filled with the newest time
+among the files and folders under it (`c4m.PropagateMetadata`), and that
+fill reached the scanner, `c4 id -s`'s store pass, `Manifest.ComputeC4ID`
+and `reconcile.Distribute`. Ruled by the maintainer, 2026-11-24: "do not
+fill null with content times. I suppose we simply have to leave it null,
+but it shouldn't really come up like that." Sizes are still derived from
+children and still nil-infectious; C4 IDs are still derived from listings.
+
+**C4 IDs change** for any tree where a folder's time reads null and has
+children listed under it. Measured on this line before and after:
+- **A scanned folder whose own mtime is inside the epoch second** (for
+  example after `TZ=UTC touch -t 197001010000 dir`): `c4 id` and `c4 id -m m`
+  used to write it with its newest file's time; now they write `-`. Its own
+  C4 ID is unchanged. Its parent's size drops by 19 bytes, the difference
+  between a written time and `-` in its listing line, and the parent's C4 ID
+  changes, and so on up to the description ID.
+- **A c4m with a null folder time over listed children**, made with the
+  c4m API or by another tool: its description ID used to be computed as if
+  the folder carried its newest child's time, so it equalled the ID of a
+  different c4m that states that time, and `c4 id -s FILE.c4m` stored
+  that other listing under it. Now the ID is the listing as written.
+- **`reconcile.Distribute`** wrote the filled time onto every copy of such
+  a folder; now the copy takes its source folder's own time, the epoch.
+
+**Unchanged:** a scan of a tree whose folders have ordinary times gives
+byte-identical output, in every mode and with `-S`, because no fill
+happened there. A structure scan (`-m s`) is unchanged.
+
+The round trip now holds for a null folder time: `c4 patch FILE DIR` of a
+c4m with a null folder time creates the folder at the epoch, as it already
+did, and a rescan now reads it back as `-`, so the text and the C4 ID match
+the c4m it came from. Before, the rescan wrote the newest file's time.
+
+A folded range's timestamp ("most recent modification time among all
+members") is not a folder's and is unchanged.
+
 ### `c4 patch` writes folded ranges as their frames ⚠
 
 A description scanned with `-S` holds folded ranges, and `c4 patch` of it

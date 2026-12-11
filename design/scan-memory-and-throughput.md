@@ -8,6 +8,14 @@ the bug, and the path the fix took. Kept for posterity and as a reference
 for sibling-language implementations (libc4, c4-python, c4m-swift, c4git)
 that may carry the same quadratic shape.
 
+**Superseded in part, 2026-11-24.** The timestamp half of the algorithm
+below (the `ts` and `nullTs` frame fields, and filling a null directory
+Timestamp with the most recent time among its children) is removed: a
+directory's timestamp is its own and is never derived from its contents,
+and a null one stays null (`c4m/SPECIFICATION.md`, "Directory
+Timestamps"; ruled by the maintainer). The size half is unchanged. The
+text below records the algorithm as it was built.
+
 ## TL;DR
 
 `scan.Dir` on a 5.14M-entry tree took 16–20 minutes single-core, 100% CPU,

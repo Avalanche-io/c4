@@ -75,7 +75,7 @@ That is a complete description of the project. Every file, every directory, ever
 
 **Timestamp** is the file's modification time in UTC, formatted as RFC 3339 with second precision. UTC is the only canonical representation; local times may be displayed for human readability but are stored as UTC internally.
 
-**Size** is the file size in bytes. For directories, the size is the recursive sum of all contained file sizes plus the bytes of the c4m listings that describe it and its subdirectories -- a useful at-a-glance measure of how much content a directory holds.
+**Size** is the file size in bytes. For directories, the size is the recursive sum of all contained file sizes plus the bytes of the c4m listings that describe it and its subdirectories -- a useful at-a-glance measure of how much content a directory holds. A directory's timestamp, by contrast, is its own modification time, never derived from what it holds; see [What a folder's time and size mean](folder-time-and-size.md).
 
 **Name** is the bare filename -- no path components. Directory hierarchy is expressed entirely through indentation: two spaces per level. Directory names end with a trailing slash. This means every entry's name is a simple string, never a path that requires parsing or interpretation.
 

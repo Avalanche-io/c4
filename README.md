@@ -247,6 +247,7 @@ Zero external dependencies. Go 1.16+.
 - [C4 ID Whitepaper](./docs/c4id-whitepaper.md)
 - [CLI Reference](./docs/cli-reference.md)
 - [Getting Started](./docs/getting-started.md)
+- [What a folder's time and size mean](./docs/folder-time-and-size.md)
 - [FAQ](./docs/faq.md) — design decisions (SHA-512 permanence, c4m format, store scaling)
 
 ## The C4 toolkit

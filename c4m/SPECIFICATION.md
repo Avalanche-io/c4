@@ -280,13 +280,17 @@ A folded range is one child entry, and the listing as written, with the range li
 
 The size field for a directory is the **total size of all contents**: the recursive sum of file sizes plus the byte length of the canonical one-level listing of the directory and of each subdirectory in it (`design/directory-size-includes-c4m.md`). Does not include filesystem metadata overhead.
 
+A directory's size is always derived from what is listed under it. A directory whose listing is empty (its C4 ID is the empty listing's) has size 0. A directory whose listing this c4m doesn't hold (a collapsed directory, whose listing lives under its C4 ID, or one nobody listed) has nothing here to derive a size from, so a null size stays null.
+
 #### Nil-Infectious Propagation
 
-If **any** child entry has null size (-1), the parent directory's size is also null. This applies recursively to the root. The same rule applies to timestamps only where the directory's own timestamp is null: a null child leaves it null. A stated directory timestamp is its own mtime and is never replaced (see Directory Timestamps).
+If **any** child entry has null size (-1), the parent directory's size is also null. This applies recursively to the root. Size is the only field that propagates: a directory's timestamp is never derived from its children (see Directory Timestamps).
 
 ### Directory Timestamps
 
-Directory timestamps come from the filesystem's modification time for the directory itself.
+Directory timestamps come from the filesystem's modification time for the directory itself. A directory's timestamp is its own and is never derived from its contents: not from its children's times, and not to fill a null. A null directory timestamp stays null. *(Erratum 2026-11-24, ruled by the maintainer: "do not fill null with content times. I suppose we simply have to leave it null, but it shouldn't really come up like that.")*
+
+A null timestamp is valid and should be rare. It belongs where a time is deliberately left unstated, to express no preference in a filter or an ID computation, or in a fast walk that has recorded an entry's type but not yet its other metadata, which a metadata pass normally follows. A c4m made by an ordinary operation states its times.
 
 ## Null and Zero Values
 
