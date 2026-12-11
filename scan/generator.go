@@ -202,7 +202,8 @@ func WithContext(ctx context.Context) GeneratorOption {
 // across runs; pair with WithMaxConcurrency(1) for a deterministic order.
 //
 // Directory entries stream after their children (post-order): a directory's
-// Size, Timestamp, and C4 ID are resolved bottom-up from its children, so
+// Size and C4 ID are resolved bottom-up from its children (its timestamp is
+// its own mtime, never derived from them), so
 // emitting it afterwards means every streamed entry is fully resolved.
 //
 // A file modified in or after the second the scan began is re-observed
@@ -467,7 +468,7 @@ func (g *Generator) GenerateFromPath(path string) (*Manifest, error) {
 // pool but their result slices are merged in deterministic order so the
 // final entry list is independent of scheduling.
 //
-// Directory Size, Timestamp, and C4 ID are resolved bottom-up from the
+// Directory Size and C4 ID are resolved bottom-up from the
 // already-scanned children — a directory is identified by the canonical
 // one-level listing of its direct children (see canonicalDirID), never by
 // re-scanning the subtree. This keeps the walk linear in the number of
@@ -496,7 +497,7 @@ func (g *Generator) generateDir(dirPath, dirName string, depth int) ([]*Entry, e
 			return nil, err
 		}
 		dirEntry.Name = dirName + "/"
-		// Size/Timestamp resolution and C4 ID computation happen after the
+		// Size resolution and C4 ID computation happen after the
 		// children are scanned; the entry is emitted then, fully resolved.
 		out = append(out, dirEntry)
 		childDepth = depth + 1
@@ -710,9 +711,10 @@ func (g *Generator) generateDir(dirPath, dirName string, depth int) ([]*Entry, e
 }
 
 // resolveDir resolves a ModeFull directory entry from its fully-resolved
-// direct children: its null Size/Timestamp, then its C4 ID.
+// direct children: its null Size, then its C4 ID. Its timestamp is its
+// own mtime and is never filled from the children.
 func (g *Generator) resolveDir(dirEntry *Entry, directChildren []*Entry) {
-	// Resolve this directory's null Size/Timestamp from its direct
+	// Resolve this directory's null Size from its direct
 	// children — subdirectory children were already resolved by
 	// their own generateDir calls, so [self, children...] is all
 	// the canonical c4m.PropagateMetadata needs; the final

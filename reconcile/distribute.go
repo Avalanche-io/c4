@@ -257,7 +257,7 @@ func Distribute(srcPath string, targets ...Target) (*DistributeResult, error) {
 		return nil, err
 	}
 
-	// Propagate directory sizes/timestamps and sort.
+	// Derive directory sizes from children (a directory keeps its own time).
 	manifest.Canonicalize()
 
 	// Post-pass: set directory timestamps on dir targets (deepest first).
@@ -268,9 +268,12 @@ func Distribute(srcPath string, targets ...Target) (*DistributeResult, error) {
 		for _, dt := range dirTargets {
 			dstDir := filepath.Join(dt.Path, filepath.FromSlash(di.rel))
 			if di.entry != nil {
-				if !di.entry.TimestampIsNull() {
-					os.Chtimes(dstDir, di.entry.Timestamp, di.entry.Timestamp)
-				}
+				// The source folder's own observed time, as each file
+				// gets its own above; one that reads null (the epoch) is
+				// copied as the epoch. Through 1.0.26 a null was skipped
+				// here, after the fill had replaced it with the newest
+				// file's time, so the copy was dated that time.
+				os.Chtimes(dstDir, di.entry.Timestamp, di.entry.Timestamp)
 				if di.entry.Mode != 0 {
 					os.Chmod(dstDir, di.entry.Mode.Perm())
 				}

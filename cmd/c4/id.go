@@ -542,8 +542,9 @@ func unfoldRange(m *c4m.Manifest, rangeEntry *c4m.Entry, names []string, ids []c
 // rederiveAbove re-derives the size and C4 ID of every directory above an
 // entry the store pass changed, deepest first, so each is derived from
 // children already final: its size by PropagateMetadata over its own
-// subtree, its ID from its listing, as the scanner derives them. A stated
-// directory timestamp is kept. This line has no normaliser that re-derives
+// subtree, its ID from its listing, as the scanner derives them. A
+// directory's timestamp is kept as it is, null included: it is never
+// derived from its contents. This line has no normaliser that re-derives
 // stated aggregates (master's c4m.Normalize).
 func rederiveAbove(m *c4m.Manifest, changed map[*c4m.Entry]string) {
 	type span struct{ start, end int }
@@ -769,7 +770,7 @@ func directoryRecord(manifest *c4m.Manifest, dirEntry *c4m.Entry) (string, c4.ID
 		sub.AddEntry(&entryCopy)
 	}
 
-	// Match how ComputeC4ID() works: canonicalize (propagate metadata)
+	// Match how ComputeC4ID() works: canonicalize (derive sizes)
 	// then produce canonical text.
 	sub.Canonicalize()
 	sub.SortEntries()

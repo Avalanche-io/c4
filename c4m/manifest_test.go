@@ -667,7 +667,10 @@ func TestPropagateMetadata(t *testing.T) {
 		}
 	})
 
-	t.Run("propagates timestamp to directory", func(t *testing.T) {
+	// A directory's timestamp is its own; a null one is never filled from
+	// its contents (ruled by the maintainer, 2026-11-24). Through 1.0.26
+	// these two cases gave the directory t2, its newest child's time.
+	t.Run("null directory timestamp stays null over timed children", func(t *testing.T) {
 		dir := &Entry{Name: "dir/", Mode: os.ModeDir, Size: 0, Timestamp: time.Unix(0, 0), Depth: 0}
 		file1 := &Entry{Name: "a.txt", Size: 100, Timestamp: t1, Depth: 1}
 		file2 := &Entry{Name: "b.txt", Size: 200, Timestamp: t2, Depth: 1}
@@ -676,12 +679,12 @@ func TestPropagateMetadata(t *testing.T) {
 		entries := []*Entry{dir, file1, file2, file3}
 		PropagateMetadata(entries)
 
-		if !dir.Timestamp.Equal(t2) {
-			t.Errorf("dir timestamp: got %v, want %v", dir.Timestamp, t2)
+		if !dir.TimestampIsNull() {
+			t.Errorf("dir timestamp: got %v, want null", dir.Timestamp)
 		}
 	})
 
-	t.Run("propagates both size and timestamp", func(t *testing.T) {
+	t.Run("derives size and leaves a null timestamp null", func(t *testing.T) {
 		dir := &Entry{Name: "dir/", Mode: os.ModeDir, Size: -1, Timestamp: time.Unix(0, 0), Depth: 0}
 		file1 := &Entry{Name: "a.txt", Size: 100, Timestamp: t1, Depth: 1}
 		file2 := &Entry{Name: "b.txt", Size: 200, Timestamp: t2, Depth: 1}
@@ -695,8 +698,8 @@ func TestPropagateMetadata(t *testing.T) {
 		if dir.Size != want {
 			t.Errorf("dir size: got %d, want %d", dir.Size, want)
 		}
-		if !dir.Timestamp.Equal(t2) {
-			t.Errorf("dir timestamp: got %v, want %v", dir.Timestamp, t2)
+		if !dir.TimestampIsNull() {
+			t.Errorf("dir timestamp: got %v, want null", dir.Timestamp)
 		}
 	})
 
@@ -733,8 +736,8 @@ func TestPropagateMetadata(t *testing.T) {
 		if subdir.Size != wantSubdir {
 			t.Errorf("subdir size: got %d, want %d", subdir.Size, wantSubdir)
 		}
-		if !subdir.Timestamp.Equal(t1) {
-			t.Errorf("subdir timestamp: got %v, want %v", subdir.Timestamp, t1)
+		if !subdir.TimestampIsNull() {
+			t.Errorf("subdir timestamp: got %v, want null", subdir.Timestamp)
 		}
 
 		// root's expected size: after subdir is resolved, root's children are
@@ -744,9 +747,9 @@ func TestPropagateMetadata(t *testing.T) {
 		if root.Size != wantRoot {
 			t.Errorf("root size: got %d, want %d", root.Size, wantRoot)
 		}
-		// root timestamp should be t2 (most recent of direct children)
-		if !root.Timestamp.Equal(t2) {
-			t.Errorf("root timestamp: got %v, want %v", root.Timestamp, t2)
+		// root's timestamp is its own, null here, and stays null
+		if !root.TimestampIsNull() {
+			t.Errorf("root timestamp: got %v, want null", root.Timestamp)
 		}
 	})
 
@@ -779,7 +782,7 @@ func TestPropagateMetadata(t *testing.T) {
 		}
 	})
 
-	t.Run("nil-infectious timestamp: one child null makes parent null", func(t *testing.T) {
+	t.Run("null child timestamp: parent's null timestamp stays null", func(t *testing.T) {
 		dir := &Entry{Name: "dir/", Mode: os.ModeDir, Size: -1, Timestamp: time.Unix(0, 0), Depth: 0}
 		file1 := &Entry{Name: "a.txt", Size: 100, Timestamp: t1, Depth: 1}
 		file2 := &Entry{Name: "b.txt", Size: 200, Timestamp: time.Unix(0, 0), Depth: 1} // null timestamp
@@ -818,7 +821,7 @@ func TestPropagateMetadata(t *testing.T) {
 		}
 	})
 
-	t.Run("nil-infectious mixed: size null but timestamp known", func(t *testing.T) {
+	t.Run("nil-infectious size; timestamp untouched", func(t *testing.T) {
 		dir := &Entry{Name: "dir/", Mode: os.ModeDir, Size: -1, Timestamp: time.Unix(0, 0), Depth: 0}
 		file1 := &Entry{Name: "a.txt", Size: -1, Timestamp: t1, Depth: 1}  // null size, known timestamp
 		file2 := &Entry{Name: "b.txt", Size: 200, Timestamp: t2, Depth: 1} // known size, known timestamp
@@ -830,9 +833,9 @@ func TestPropagateMetadata(t *testing.T) {
 		if dir.Size != -1 {
 			t.Errorf("dir size should be null (-1), got %d", dir.Size)
 		}
-		// Timestamp should be computed (all children have known timestamps)
-		if !dir.Timestamp.Equal(t2) {
-			t.Errorf("dir timestamp should be %v (most recent), got %v", t2, dir.Timestamp)
+		// Timestamp is never derived from children, even when all are known
+		if !dir.TimestampIsNull() {
+			t.Errorf("dir timestamp should stay null, got %v", dir.Timestamp)
 		}
 	})
 }
