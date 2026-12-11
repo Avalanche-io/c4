@@ -85,12 +85,13 @@ description stored with `c4 id -s FILE.c4m` resolves from the store alone.
 ### External base references (c4m/base.go)
 
 A first-line bare C4 ID names a block outside the file — the prior block
-this one refines. `Decoder.Decode` records it as `Manifest.Base` and
-defers checkpoint verification; it does not fetch.
+this one refines. `Decoder.Decode` records it as `Manifest.Base`, keeps
+each section as written however many follow, and defers checkpoint
+verification; it does not fetch.
 
 | Function | Description |
 |----------|-------------|
-| `ResolveBase(m, src)` | Folds `m` onto its base, followed transitively, with cycle detection. A manifest with no base is returned unchanged and `src` is never consulted. |
+| `ResolveBase(m, src)` | Applies `m`'s sections in order onto its base (the base first, then each section over the state before it, as `c4 patch` resolves a chain), the base followed transitively, with cycle detection. A manifest with no base is returned unchanged and `src` is never consulted. |
 | `ResolveBaseID(id, src)` | Resolves one block by ID, following its own base chain — the entry point for a consumer holding only the newest block's ID. |
 | `DecodeResolved(r, src)` | Decode plus `ResolveBase` in one step. |
 

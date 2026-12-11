@@ -143,6 +143,43 @@ description this line's own commands write comes back byte for byte.
 **C4 IDs change only for descriptions that held a stale or null folder
 value.**
 
+### ⚠ A chain of two or more sections over a base: resolved in full, or refused
+
+A c4m whose first line names a base (the prior block it refines) and that
+holds two or more sections was neither resolved nor refused, against the
+entry below ("A c4m whose first line names a base is resolved from the
+store, or refused"). The decoder dropped the base as soon as it applied a
+second section. So `c4m.ResolveBaseID`, `c4m.DecodeResolved`, `c4 id`,
+`c4 diff`, `c4 merge`, `c4 intersect`, `c4 explain`, `c4 log`, `c4 split`
+and `c4 cat -e`/`-r` all took the file's sections alone, without the base,
+for the whole tree, and exited 0. Only `c4 patch` was right. Measured on this
+line: three scanned states t1..t3 over a stored t0, each chain the
+concatenation of `c4 diff` outputs, and `c4 id` of the two-section chain
+printed t2 without t0's file.
+
+Now the base and each section in turn are applied, the way `c4 patch`
+resolves a chain:
+- **The library** resolves the base from the source, then applies every
+  section onto the state the ones before it made, by the same C4 ID as
+  `c4 patch`. This covers `ResolveBaseID`, `ResolveBase` and
+  `DecodeResolved`. `Decode` keeps the base however many sections follow.
+  Before, folding the sections into one patch would also have turned a
+  section that puts back an earlier change into a removal.
+- **`c4 log`** lists the base as layer 0 and each section as a state over
+  it. The numbers stay the file's own, as `patch -n` and `split` count them.
+- **`c4 split`** writes "before" as the base plus sections 1..N, the same
+  state as `c4 patch -n N`.
+- **`c4 cat -e`/`-r`** show the resolved tree.
+- **A stored prior state** read back by `c4 patch -r` or `c4 diff -r`
+  resolves from the store.
+- **Refusals.** `c4 id`, `diff`, `merge`, `intersect` and `explain`, which
+  never read the store, refuse the file, naming the base, as they already
+  refused one section. So does a description read from stdin. Every reader
+  refuses, naming the base, when the store doesn't hold it.
+
+Interior boundary IDs are still read as boundaries and not checked. A file
+with no base, or with one section after its base, resolves as before.
+
 ### `c4 patch` writes folded ranges as their frames ⚠
 
 A description scanned with `-S` holds folded ranges, and `c4 patch` of it
@@ -579,6 +616,10 @@ the base names, and `c4 id FILE.c4m` printed the block alone. Now
 `c4 patch` backfills the base from the configured store, following a
 fetched block's own base in turn, and every other reader refuses the file,
 naming the base it cannot read. Master's 5f5a5d2.
+*Correction:* that held for one section only. With two or more, every
+reader but `c4 patch` took the sections without the base, exit 0; see "A
+chain of two or more sections over a base: resolved in full, or refused"
+above.
 
 ### A file's C4 ID is its bytes on every path ⚠
 

@@ -13,7 +13,8 @@ import (
 // it from src and folding this description on top of it. Bases are followed
 // transitively: a fetched base may name its own base, so an accreting chain
 // of blocks reconstructs by backfilling all priors from the newest block's
-// ID alone.
+// ID alone. A description holding several sections after its base applies
+// each in turn onto the state the ones before it made.
 //
 // A manifest with no base is returned unchanged, and src is never consulted.
 // A manifest WITH a base and no way to read it is an error: partial knowledge
