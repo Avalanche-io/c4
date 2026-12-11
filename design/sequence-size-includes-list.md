@@ -84,6 +84,6 @@ from its unfolded children while hashing the folded listing, and the
 library's `PropagateMetadata` over the folded listing gave 175. After: 303
 and 446 on both paths. This line had no normaliser that re-derives a
 stated size, so the tests check `sub/`'s size against its folded listing
-directly. (Amended 2026-11-24: `c4 id FILE.c4m` now does the tree walk,
+directly. (Amended 2026-12-11: `c4 id FILE.c4m` now does the tree walk,
 `cmd/c4/id_normalize.go`, by the same derivation as the store pass.) The vector files are master's bytes; the library on this line
 writes them byte for byte.
