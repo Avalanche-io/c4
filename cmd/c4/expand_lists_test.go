@@ -10,8 +10,9 @@ import (
 	"github.com/Avalanche-io/c4/c4m"
 )
 
-// A folded range's ID list through the expansion `c4 cat -r`, `c4 patch -r`
-// and `c4 patch FILE DIR` share (expandRecursive). A list the input holds
+// A folded range's ID list through the expansion `c4 cat -r`, `c4 patch -r`,
+// `c4 patch FILE DIR` and reconcile.Plan share (internal/listings.Expand).
+// A list the input holds
 // inline is never dropped ("it is an error to drop the frame IDs in any
 // context", the maintainer, 2026-11-13); a list held by reference, as a
 // folder's stored listing holds its ranges, is inlined from the store, as
