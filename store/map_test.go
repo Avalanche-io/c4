@@ -11,11 +11,9 @@ import (
 )
 
 func TestMapStore(t *testing.T) {
-	tmp, done, err := MkTmp("TestMapStore")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer done()
+	// A folder of its own: a fixed path under os.TempDir() was shared by
+	// every concurrent run of this test.
+	tmp := t.TempDir()
 	m := make(map[c4.ID]string)
 	ms := NewMap(m)
 	var ids []c4.ID
@@ -60,17 +58,4 @@ func TestMapStore(t *testing.T) {
 		}
 
 	}
-}
-
-func MkTmp(name string) (string, func(), error) {
-	path := os.TempDir()
-	path = filepath.Join(path, name)
-	err := os.MkdirAll(path, 0755)
-	if err != nil {
-		return "", func() {}, err
-	}
-
-	return path, func() {
-		os.RemoveAll(path)
-	}, nil
 }

@@ -11,14 +11,9 @@ import (
 )
 
 func TestFolderStore(t *testing.T) {
-	path := os.TempDir()
-
-	path = filepath.Join(path, "folder_test")
-	err := os.MkdirAll(path, 0755)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(path)
+	// A folder of its own: a fixed path under os.TempDir() was shared by
+	// every concurrent run of this test.
+	path := t.TempDir()
 
 	folderStore := Folder(path)
 
@@ -115,6 +110,9 @@ func TestFolderStore(t *testing.T) {
 		if err != nil {
 			t.Error(err)
 		}
+		// Closed here: on Windows an open file can't be removed, so the
+		// test folder's cleanup failed while one was left open.
+		f.Close()
 
 		data = data[:n]
 		if string(data) != k {
