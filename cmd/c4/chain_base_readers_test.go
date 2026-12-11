@@ -55,7 +55,8 @@ type chainFixture struct {
 	bin    string
 	env    map[string]string // the store holding every state
 	work   string
-	states []c4.ID // t0..t3's description IDs
+	states []c4.ID  // t0..t3's description IDs
+	scans  []string // t0..t3 scanned, plain c4m files
 	chains []string
 }
 
@@ -93,6 +94,7 @@ func newChainFixture(t *testing.T) *chainFixture {
 			t.Fatal(err)
 		}
 		scans = append(scans, scan)
+		f.scans = append(f.scans, scan)
 		f.states = append(f.states, descID(t, out))
 	}
 	var chain string
@@ -187,7 +189,8 @@ func TestChainOverAStoredBaseThroughEveryReader(t *testing.T) {
 			{"merge", chain, chain},
 			{"intersect", "path", chain, chain},
 			{"explain", "id", chain},
-			{"diff", "-", chain},
+			// stdin against a plain c4m, so the refusal is stdin's own
+			{"diff", "-", f.scans[3]},
 		} {
 			stdin := ""
 			if args[1] == "-" {
