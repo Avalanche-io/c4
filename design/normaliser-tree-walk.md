@@ -30,6 +30,11 @@ from contents), states it; this note doesn't restate it:
   stopped filling a null folder time from its contents (9b11f40),
   PropagateMetadata touches sizes only. Nothing new is exported from the
   c4m package.
+  *Moved 2026-12-11, unchanged:* `rederiveDirectory`, `directorySpans` and
+  `directoryRecord` are now `Rederive`, `Spans` and `Record` in
+  `internal/listings`, so that the listing expander's destination match uses
+  the same derivation (#231). The store pass and the normaliser call them
+  there; `cmd/c4/derive.go` is gone.
 - **The tree walk** (`normaliseManifest`, `cmd/c4/id_normalize.go`) runs it
   on every folder whose children are listed, deepest first:
   - a null size or C4 ID the children determine is filled;
