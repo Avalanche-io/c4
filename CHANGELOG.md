@@ -62,6 +62,27 @@ or `evil@bkt`, could move the request to another host or to another
 bucket, signed for it. Stores with their own endpoint (`endpoint=` or
 `C4_S3_ENDPOINT`) are untouched. **No C4 ID changes.**
 
+### `c4 id FILE.c4m` re-derives folder values ⚠
+
+`c4 id FILE.c4m` fixed form only: a null or stale folder size or C4 ID
+passed through as written. It now does the tree walk (asked for
+2026-11-03: "we should have the normalizer do the tree walk fixes as
+well"). Every folder whose children are listed is re-derived, deepest
+first, by the derivation the store pass already used, as the
+specification's "Directory Sizes" and "Computing Directory C4 IDs" state
+it. A null size or C4 ID the children determine is filled. A stale one is
+corrected, and each stated value replaced is named on stderr
+(`normalized: FILE: PATH: size OLD -> NEW`), stdout staying the c4m. A
+stated size over a child with a null size is re-derived to null and
+reported (ruled 2026-11-03). A folder's time is left as written ("Directory
+Timestamps"). A folder listed without children keeps its stated values. A
+folder over a child with a null C4 ID keeps its stated C4 ID, as before:
+that case is still open. A file is never rewritten (ruled the same day:
+no `-w`); to check one, compare: `c4 id F.c4m | cmp -s - F.c4m`. Every
+description this line's own commands write comes back byte for byte.
+**C4 IDs change only for descriptions that held a stale or null folder
+value.**
+
 ### `c4 patch` writes folded ranges as their frames ⚠
 
 A description scanned with `-S` holds folded ranges, and `c4 patch` of it
