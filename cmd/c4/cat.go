@@ -79,6 +79,7 @@ func catFile(path string, ergonomic, recursive bool) {
 		os.Stdout.Write(data)
 		return
 	}
+	m = resolveShownBase(m, data, openStoreOrNil())
 
 	var missing []missingRecord
 	if recursive {
@@ -126,6 +127,7 @@ func catFromStore(s store.Store, id c4.ID, ergonomic, recursive bool) {
 		os.Stdout.Write(data)
 		return
 	}
+	m = resolveShownBase(m, data, s)
 
 	var missing []missingRecord
 	if recursive {
@@ -368,6 +370,26 @@ func fetchListing(s store.Store, id c4.ID) (*c4m.Manifest, string) {
 		return nil, "does not parse as a listing"
 	}
 	return m, ""
+}
+
+// resolveShownBase returns m as cat -e and -r show it. A description whose
+// first line names a base is shown as the tree it describes: the base from
+// src, then each section, as c4 patch resolves it; with the base unreadable,
+// cat refuses, naming it. Through 1.0.26 its sections were shown without the
+// base, as if they were the whole tree.
+func resolveShownBase(m *c4m.Manifest, data []byte, src store.Store) *c4m.Manifest {
+	if m.Base.IsNil() {
+		return m
+	}
+	var source store.Source
+	if src != nil {
+		source = src
+	}
+	resolved, err := c4m.DecodeResolved(bytes.NewReader(data), source)
+	if err != nil {
+		fatalf("Error: %v", err)
+	}
+	return resolved
 }
 
 // openStoreOrNil opens the configured store, returning nil on error or if

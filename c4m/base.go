@@ -65,7 +65,13 @@ func resolveBlock(id c4.ID, src store.Source, seen map[c4.ID]bool) (*Manifest, e
 	return foldOntoBase(m, src, seen)
 }
 
-// foldOntoBase resolves m.Base and folds m on top of it.
+// foldOntoBase resolves m.Base and applies m's sections onto it, one by
+// one, in order: the base is the first section of the chain and each of
+// m's sections a patch over the state before it, as c4 patch resolves a
+// chain (its backfillBase, then ResolvePatchChain). A manifest decoded from
+// text carries its sections as written; one built in memory is one section,
+// its entries. Through 1.0.26 a chain of two or more sections over a base
+// lost the base in Decode and resolved without it.
 func foldOntoBase(m *Manifest, src store.Source, seen map[c4.ID]bool) (*Manifest, error) {
 	if src == nil {
 		return nil, fmt.Errorf("%w %s: no content source to read it from",
@@ -76,10 +82,18 @@ func foldOntoBase(m *Manifest, src store.Source, seen map[c4.ID]bool) (*Manifest
 		return nil, err
 	}
 
-	resolved := ResolvePatchChain([]*PatchSection{
-		{Entries: prior.Entries},
-		{Entries: m.Entries},
-	}, 0)
+	written := m.sections
+	if len(written) == 0 {
+		written = [][]*Entry{m.Entries}
+	}
+	chain := []*PatchSection{{Entries: prior.Entries, RangeData: prior.RangeData}}
+	for _, entries := range written {
+		chain = append(chain, &PatchSection{Entries: entries})
+	}
+	resolved, err := resolvePatchChainChecked(chain, 0)
+	if err != nil {
+		return nil, err
+	}
 
 	// The lists of the ranges the resolved state holds, from the prior
 	// block or this one; a range this block removed takes its list with it.

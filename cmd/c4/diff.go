@@ -96,7 +96,7 @@ func runDiffReverse(changesetPath, dirPath string, mode scan.ScanMode, ergonomic
 	if err != nil {
 		fatalf("Error loading pre-patch manifest: %v", err)
 	}
-	prePatchManifest, err := c4m.NewDecoder(bytes.NewReader(data)).Decode()
+	prePatchManifest, err := c4m.DecodeResolved(bytes.NewReader(data), s)
 	if err != nil {
 		fatalf("Error decoding pre-patch manifest: %v", err)
 	}

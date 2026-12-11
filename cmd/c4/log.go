@@ -44,6 +44,17 @@ func runLog(args []string) {
 		return
 	}
 
+	// A first line naming a base: every layer is a state over that base,
+	// read from the store as c4 patch reads it (backfillBase), or the log
+	// refuses, naming it. It is listed as layer 0, so the file's sections
+	// keep the numbers patch -n and split use. Through 1.0.26 log showed
+	// the file's first section as the base and every layer without it.
+	first := 1
+	if backfilled := backfillBase(allSections); len(backfilled) > len(allSections) {
+		allSections = backfilled
+		first = 0
+	}
+
 	// Display each section with summary stats. The chain resolves
 	// incrementally — each section's state is the previous state plus
 	// one patch — so a long history costs one apply per section, not a
@@ -61,12 +72,16 @@ func runLog(args []string) {
 
 		if i == 0 {
 			// Base manifest.
+			label := "(base)"
+			if first == 0 {
+				label = "(external base)"
+			}
 			files, dirs := countEntriesBy(sec.Entries)
-			fmt.Printf("%d  %s  (base)  %d files, %d dirs\n", i+1, id, files, dirs)
+			fmt.Printf("%d  %s  %s  %d files, %d dirs\n", i+first, id, label, files, dirs)
 		} else {
 			// Patch: show add/remove/modify counts.
 			added, removed, modified := diffStats(prev, current)
-			fmt.Printf("%d  %s  +%d -%d ~%d\n", i+1, id, added, removed, modified)
+			fmt.Printf("%d  %s  +%d -%d ~%d\n", i+first, id, added, removed, modified)
 		}
 
 		prev = current

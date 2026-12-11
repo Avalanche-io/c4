@@ -719,7 +719,7 @@ func manifestFromStore(s store.Store, id c4.ID) *c4m.Manifest {
 	if err != nil {
 		fatalf("Error loading prior state manifest: %v", err)
 	}
-	m, err := c4m.NewDecoder(bytes.NewReader(data)).Decode()
+	m, err := c4m.DecodeResolved(bytes.NewReader(data), s)
 	if err != nil {
 		fatalf("Error decoding prior state manifest: %v", err)
 	}
