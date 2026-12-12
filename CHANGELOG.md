@@ -24,7 +24,11 @@ a folder, or x/y moved to x while x/ becomes a file) is written too, its
 bytes kept by staging while the old entry is cleared. On a folder that
 folds names, a file `X` under a description's folder `x/`, or a folder
 `X/` under its file `x`, is written exactly, in the description's
-spelling.
+spelling. A description that names both the `X` there and an `x/` of the
+other kind leaves the `X` as it is: the fold probe refuses one of the
+two, and the other can't be made over it, which the run reports. Through
+1.0.26 the probe's winner was respelled onto the `X` of the other kind,
+renaming the file `X` to `x`.
 
 Only a regular file is cleared for a folder. A named pipe, socket or
 device where the description wants a folder is refused before anything
