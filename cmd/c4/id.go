@@ -105,14 +105,7 @@ func runID(args []string) {
 		}
 
 		if info.IsDir() {
-			m := scanDirectory(p, mode, *seqFlag, false, scanExcludes, excludeFile, guide)
-			partial := reportPartial(m, mode)
-			// The store pass runs after the scan's own partial: lines, so a
-			// file it gives up is named once, with why; it runs before the
-			// description is printed, so what is printed is what was stored.
-			if shouldStore && storeManifestContent(m, p) {
-				partial = true
-			}
+			m, partial := describeDirectory(p, mode, *seqFlag, shouldStore, scanExcludes, excludeFile, guide)
 			if !*quiet {
 				outputManifest(m, *ergonomic)
 			}
@@ -194,7 +187,11 @@ func doStdin(storeFlag bool) {
 	fmt.Println(id)
 }
 
-func scanDirectory(dirPath string, mode scan.ScanMode, seqFlag, shouldStore bool, excludes []string, excludeFile string, guide *c4m.Manifest) *c4m.Manifest {
+// scanDirectory scans dirPath. It stores nothing: a caller that stores
+// runs the store pass itself (describeDirectory, or storeManifestContent
+// after its own check), so the pass's report that it gave up a file is
+// never dropped.
+func scanDirectory(dirPath string, mode scan.ScanMode, seqFlag bool, excludes []string, excludeFile string, guide *c4m.Manifest) *c4m.Manifest {
 	opts := []scan.GeneratorOption{scan.WithMode(mode)}
 	if seqFlag {
 		opts = append(opts, scan.WithSequenceDetection(true))
@@ -213,12 +210,25 @@ func scanDirectory(dirPath string, mode scan.ScanMode, seqFlag, shouldStore bool
 	if err != nil {
 		fatalf("Error scanning %s: %v", dirPath, err)
 	}
-
-	if shouldStore {
-		storeManifestContent(manifest, dirPath)
-	}
-
 	return manifest
+}
+
+// describeDirectory scans dirPath for a command that describes it (c4 id,
+// c4 patch DIR, c4 patch DIR OUT.c4m) and, when shouldStore, stores what
+// it read. It reports whether the description is partial: a file the scan
+// couldn't read (named on stderr by reportPartial) or one the store pass
+// gave up (named by storeManifestContent), each recorded with nulls. The
+// caller writes the description and then exits 2 if it is.
+func describeDirectory(dirPath string, mode scan.ScanMode, seqFlag, shouldStore bool, excludes []string, excludeFile string, guide *c4m.Manifest) (*c4m.Manifest, bool) {
+	m := scanDirectory(dirPath, mode, seqFlag, excludes, excludeFile, guide)
+	partial := reportPartial(m, mode)
+	// The store pass runs after the scan's own partial: lines, so a file
+	// it gives up is named once, with why; it runs before the description
+	// is written, so what is written is what was stored.
+	if shouldStore && storeManifestContent(m, dirPath) {
+		partial = true
+	}
+	return m, partial
 }
 
 // identifyFile describes one file argument. A regular file whose mtime

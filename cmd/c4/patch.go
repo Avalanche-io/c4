@@ -89,10 +89,15 @@ func patchUsage() {
 // runPatchSingle handles single-argument patch.
 func runPatchSingle(path string, mode scan.ScanMode, n int, ergonomic, noStore bool) {
 	if isDirectory(path) {
-		// Directory: scan, store, output c4m.
+		// Directory: scan, store, output c4m. It only describes, so it
+		// reports a file it couldn't read or store as c4 id does: written
+		// with nulls, named on stderr, exit 2. Through 1.0.26 it exited 0.
 		shouldStore := !noStore && mode == scan.ModeFull
-		m := scanDirectory(path, mode, false, shouldStore, nil, "", nil)
+		m, partial := describeDirectory(path, mode, false, shouldStore, nil, "", nil)
 		outputManifest(m, ergonomic)
+		if partial {
+			os.Exit(2)
+		}
 		return
 	}
 
@@ -166,7 +171,7 @@ func runPatchPair(target, dest string, mode scan.ScanMode, ergonomic, dryRun, no
 // without being read (guidedScan), by the caller's stated choice.
 func scanDest(dirPath, guidePath string) *c4m.Manifest {
 	if guidePath == "" {
-		return scanDirectory(dirPath, scan.ModeFull, false, false, nil, "", nil)
+		return scanDirectory(dirPath, scan.ModeFull, false, nil, "", nil)
 	}
 	guide, err := loadManifest(guidePath)
 	if err != nil {
@@ -301,8 +306,11 @@ func runPatchC4mToDir(target, dirPath string, mode scan.ScanMode, dryRun, noStor
 
 // runPatchDirToC4m scans a directory, stores content, and writes a c4m file.
 func runPatchDirToC4m(dirPath, destPath string, mode scan.ScanMode, noStore bool) {
+	// It only describes, so a file it couldn't read or store is reported
+	// as c4 id reports it: written with nulls, named, exit 2 (through
+	// 1.0.26, exit 0).
 	shouldStore := !noStore && mode == scan.ModeFull
-	m := scanDirectory(dirPath, mode, false, shouldStore, nil, "", nil)
+	m, partial := describeDirectory(dirPath, mode, false, shouldStore, nil, "", nil)
 
 	f, err := os.Create(destPath)
 	if err != nil {
@@ -316,6 +324,10 @@ func runPatchDirToC4m(dirPath, destPath string, mode scan.ScanMode, noStore bool
 	}
 
 	fmt.Fprintf(os.Stderr, "Wrote %s\n", destPath)
+	if partial {
+		f.Close()
+		os.Exit(2)
+	}
 }
 
 // runPatchDirToDir scans source directory and reconciles dest to match.
@@ -327,7 +339,7 @@ func runPatchDirToDir(srcDir, destDir string, mode scan.ScanMode, dryRun, noStor
 	// as missing content is. Through 1.0.26 such a file was skipped as an
 	// entry with no C4 ID and the rest of DEST was made to match, exit 0.
 	shouldStore := !noStore && mode == scan.ModeFull
-	targetManifest := scanDirectory(srcDir, mode, false, false, nil, "", nil)
+	targetManifest := scanDirectory(srcDir, mode, false, nil, "", nil)
 	refuseUntakenSource(srcDir, destDir, untakenFiles(targetManifest, mode), "couldn't be read")
 	if shouldStore && storeManifestContent(targetManifest, srcDir) {
 		refuseUntakenSource(srcDir, destDir, untakenFiles(targetManifest, mode), "couldn't be stored as scanned")
