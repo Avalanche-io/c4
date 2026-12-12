@@ -2,6 +2,26 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ Planning changed folder times, and a refused run left the destination changed
+
+A real `reconcile.Plan` (every `c4 patch FILE DIR`, `c4sh cp x.c4m: DIR`)
+measures whether a destination folder takes two sibling names for one
+(README.md and readme.md, the two Unicode spellings of é, ß and ss) by
+making and removing a throwaway folder inside it. Through 1.0.26 it did
+that in every folder whose target listed two or more children, and left
+each at the time of planning. So re-planning a tree already in its
+described state was not empty (a settled tree of 1000 folders planned 1000
+`chtimes` after 1001 probes), and a run refused for missing content exited
+1 with the destination's folder times changed, so a rescan no longer
+matched it. Now a folder is probed only where two names that would be
+siblings there are equal under one list of fold classes, the same list the
+probe exists to measure, one of them not already listed under exactly that
+spelling; and a probed folder is given its time back. A settled re-plan
+probes nothing and plans nothing, and a refused run leaves the destination
+as a scan saw it. A probed folder's access time becomes its modification
+time and its change time moves; neither is recorded by c4. **No C4 ID
+changes.**
+
 ### ⚠ `reconcile`'s planner built a folder carried by reference empty
 
 `reconcile.Plan`, which every materialiser calls (among them `c4sh cp
