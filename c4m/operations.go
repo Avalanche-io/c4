@@ -403,7 +403,10 @@ func Diff(a, b Source) (*DiffResult, error) {
 	return result, nil
 }
 
-// DiffResult contains the results of a diff operation
+// DiffResult contains the results of a diff operation. Each part is the
+// set of entries in that category, each at its depth in its own manifest,
+// with none of the directories above it: a set of differences, not a c4m
+// to write. For a c4m of a change, use PatchDiff.
 type DiffResult struct {
 	Added    *Manifest
 	Removed  *Manifest
@@ -447,28 +450,141 @@ func (m *Manifest) PathList() []string {
 	return paths
 }
 
-// FilterByPath returns a new manifest with only entries matching the path pattern
+// FilterByPath returns the c4m of the filesystem holding exactly the
+// entries whose name (the bare name, a directory's ending in "/") matches
+// pattern, as path.Match reads it, and every directory above one. See
+// keepWithAncestors for what it states. A directory matched itself is kept
+// as a directory, not with its contents; name them to keep them.
+//
+// Through 1.0.26 it kept only the matching entries, at their depths, with
+// none of the directories above them, so the written c4m read back at
+// other paths: under a file, under no directory, or under another one.
 func (m *Manifest) FilterByPath(pattern string) *Manifest {
+	return m.keepWithAncestors(func(_ string, e *Entry) bool {
+		matched, _ := path.Match(pattern, e.Name)
+		return matched
+	})
+}
+
+// FilterByPrefix returns the c4m of the filesystem holding exactly the
+// entries whose full path starts with prefix ("shots/" keeps the folder
+// shots/ and everything under it), and every directory above one. See
+// keepWithAncestors for what it states.
+//
+// Through 1.0.26 it matched the bare name, not the path ("shots/" gave the
+// folder line alone), and kept no directory above a match.
+func (m *Manifest) FilterByPrefix(prefix string) *Manifest {
+	return m.keepWithAncestors(func(p string, _ *Entry) bool {
+		return strings.HasPrefix(p, prefix)
+	})
+}
+
+// filterNow is the clock a filter reads, once per call, for the time of the
+// directories it changes. Tests set it.
+var filterNow = time.Now
+
+// keepWithAncestors returns the c4m of the filesystem holding exactly the
+// entries of m that keep selects (given each entry's full path) and every
+// directory above one, each m's own line for it:
+//
+//   - a file, link or range keeps its line as stated, nulls included, and a
+//     kept folded range its ID list;
+//   - a directory's mode is m's; its size and C4 ID are derived from what
+//     the result holds, never copied from m. Its C4 ID is that of its
+//     listing (no directory in the result is carried by reference), so a
+//     directory left with nothing is size 0 with the empty listing's C4 ID;
+//   - a directory whose derived C4 ID equals m's for it is unchanged and
+//     keeps m's stated time, a null one included; any other takes the time
+//     of the call, read once, UTC, whole seconds. No time is derived from
+//     contents.
+//
+// It is the rule c4 intersect follows (cmd/c4/intersect.go, intersection),
+// written here a second time because c4m can't call it: tests hold the two
+// to the same output, and to core's one folder derivation. An exported
+// c4m function that both call would remove this copy.
+func (m *Manifest) keepWithAncestors(keep func(path string, e *Entry) bool) *Manifest {
+	paths := make([]string, len(m.Entries))
+	present := make(map[string]bool)
+	var stack []string
+	for i, e := range m.Entries {
+		if len(stack) > e.Depth {
+			stack = stack[:e.Depth]
+		}
+		p := strings.Join(stack, "") + e.Name
+		paths[i] = p
+		if e.IsDir() {
+			stack = append(stack, e.Name)
+		}
+		if !keep(p, e) {
+			continue
+		}
+		for q := p; q != "" && !present[q]; q = parentDirPath(q) {
+			present[q] = true
+		}
+	}
 	result := NewManifest()
-	for _, entry := range m.Entries {
-		if matched, _ := path.Match(pattern, entry.Name); matched {
-			result.AddEntry(entry)
+	if len(present) == 0 {
+		return result
+	}
+	now := filterNow().UTC().Truncate(time.Second)
+	var dirs []*Entry
+	stated := make(map[*Entry]*Entry) // each result directory's line in m
+	for i, e := range m.Entries {
+		if !present[paths[i]] {
+			continue
+		}
+		clone := *e
+		result.AddEntry(&clone)
+		if clone.IsDir() {
+			dirs = append(dirs, &clone)
+			stated[&clone] = e
 		}
 	}
 	keepRangeData(result, m.RangeData)
+	// Deepest first, so each listing is read with its children's final
+	// lines; a directory's time doesn't enter its own C4 ID, only its
+	// parent's, so it is set once its C4 ID is known.
+	sort.SliceStable(dirs, func(a, b int) bool { return dirs[a].Depth > dirs[b].Depth })
+	for _, dir := range dirs {
+		listing := NewManifest()
+		for _, child := range result.Children(dir) {
+			c := *child
+			c.Depth = 0
+			listing.AddEntry(&c)
+		}
+		dir.C4ID = listing.ComputeC4ID()
+		dir.Size = -1
+		PropagateMetadata(result.subtree(dir))
+		if src := stated[dir]; src.C4ID != dir.C4ID {
+			dir.Timestamp = now
+		}
+	}
 	return result
 }
 
-// FilterByPrefix returns entries under a given path prefix
-func (m *Manifest) FilterByPrefix(prefix string) *Manifest {
-	result := NewManifest()
-	for _, entry := range m.Entries {
-		if strings.HasPrefix(entry.Name, prefix) {
-			result.AddEntry(entry)
+// subtree returns dir and every entry below it, as they lie in m.Entries.
+func (m *Manifest) subtree(dir *Entry) []*Entry {
+	for i, e := range m.Entries {
+		if e != dir {
+			continue
 		}
+		end := i + 1
+		for end < len(m.Entries) && m.Entries[end].Depth > dir.Depth {
+			end++
+		}
+		return m.Entries[i:end]
 	}
-	keepRangeData(result, m.RangeData)
-	return result
+	return nil
+}
+
+// parentDirPath is the full path of p's parent directory ("a/b/" for "a/b/c"
+// and for "a/b/c/"), or "" at the root.
+func parentDirPath(p string) string {
+	i := strings.LastIndex(strings.TrimSuffix(p, "/"), "/")
+	if i < 0 {
+		return ""
+	}
+	return p[:i+1]
 }
 
 // ----------------------------------------------------------------------------
