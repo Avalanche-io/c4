@@ -187,3 +187,50 @@ func TestReplacingAFolderWithAFileSetsNoFileMetadataOnTheFolder(t *testing.T) {
 		t.Errorf("the folder x has time %v, was %v: the file entry's time was set on it", after.mtime, old)
 	}
 }
+
+// The guard itself, for operations Plan doesn't make today but a later
+// ordering change (making the replace work) or another planner could: a
+// folder entry's chmod and chtimes on a path holding a file, and a file
+// entry's on a path holding a folder, are errors naming the path, with
+// nothing set. The entries are real scan entries.
+func TestApplySetsNoModeOrTimeOfOneKindOnTheOther(t *testing.T) {
+	root, t1, _ := fileFolderCase(t)
+	t0 := fileFolderScan(t, filepath.Join(root, "t0"))
+	entry := func(m *c4m.Manifest, name string) *c4m.Entry {
+		for _, e := range m.Entries {
+			if e.Name == name {
+				return e
+			}
+		}
+		t.Fatalf("no entry %s", name)
+		return nil
+	}
+	folderX, fileX := entry(t1, "x/"), entry(t0, "x")
+	onFile := filepath.Join(root, "D", "x") // a file
+	onDir := filepath.Join(root, "Dd", "x") // a folder
+	if err := os.Chmod(onDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	beforeFile, beforeDir := statOf(t, onFile), statOf(t, onDir)
+	for _, tc := range []struct {
+		dest string
+		ops  []Operation
+	}{
+		{"D", []Operation{{Type: OpChmod, Path: onFile, Entry: folderX}, {Type: OpChtimes, Path: onFile, Entry: folderX}}},
+		{"Dd", []Operation{{Type: OpChmod, Path: onDir, Entry: fileX}, {Type: OpChtimes, Path: onDir, Entry: fileX}}},
+	} {
+		res, err := New().Apply(&Plan{Operations: tc.ops}, filepath.Join(root, tc.dest))
+		if err != nil {
+			t.Fatalf("Apply onto %s: %v", tc.dest, err)
+		}
+		if len(res.Errors) != len(tc.ops) {
+			t.Errorf("onto %s: %d errors, want one per operation: %v", tc.dest, len(res.Errors), res.Errors)
+		}
+	}
+	if after := statOf(t, onFile); after != beforeFile {
+		t.Errorf("the file x changed: %+v, was %+v", after, beforeFile)
+	}
+	if after := statOf(t, onDir); after != beforeDir {
+		t.Errorf("the folder x changed: %+v, was %+v", after, beforeDir)
+	}
+}
