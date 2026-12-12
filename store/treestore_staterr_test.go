@@ -95,7 +95,9 @@ func TestTreeStoreOpenReportsAShardStatError(t *testing.T) {
 	}{
 		{"EIO on the top shard", 1, syscall.EIO, syscall.EIO},
 		{"EIO on a deeper shard", 2, syscall.EIO, syscall.EIO},
-		{"permission on the top shard", 1, syscall.EACCES, fs.ErrPermission},
+		// fs.ErrPermission itself, not syscall.EACCES: on Windows under Go
+		// 1.16 an EACCES errno does not satisfy errors.Is(err, fs.ErrPermission).
+		{"permission on the top shard", 1, fs.ErrPermission, fs.ErrPermission},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, root, id, rel := shardedStore(t)
