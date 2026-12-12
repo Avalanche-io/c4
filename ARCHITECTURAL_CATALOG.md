@@ -294,10 +294,11 @@ Filesystem reconciliation. Depends on `c4`, `c4m`, and `store`.
 | `LocalSource` | Optional interface: `ContentPath(ID) (string, bool)`. Apply prefers local paths for file-to-file copies (CoW clone hook point — see design/reconcile-performance.md). |
 | `DirSource` | Wraps a directory + manifest as a `ContentSource` (also a `LocalSource`). |
 | `Saver` | Interface: `Put(io.Reader) (ID, error)` + `Has(ID) bool`. |
-| `Plan` | Ordered operation list with missing-content check; `Ranges` lists folded ranges it cannot write. |
+| `Plan` | Ordered operation list with missing-content check; `Ranges` lists folded ranges it cannot write. It also records, unexported, each destination file's C4 ID as read, for `Apply`'s staging. |
 | `ExpandRanges` | A target with every folded range replaced by its frames: the ID list inline or from a source by the range's C4 ID, each frame named by the range expression with the range's mode and time. `Plan` calls it; `RangeProblem` names a range it cannot write (no list, a list that does not name its frames, a range of links). design/folded-range-round-trip.md |
 | `Operation` | Single filesystem operation (mkdir, create, move, remove, chmod, chtimes). |
 | `Result` | Outcome counts and errors from `Apply`. |
+| (staging, `stage.go`) | Before `Apply` overwrites, moves away or removes a file whose bytes a create in the plan still reads, it keeps them: a hard link (or a verified copy where the filesystem has no links) in a hidden `.c4-stage-*` folder beside the file. Creates read staged bytes first. Each is removed once its bytes are in place; one still needed is kept and named in `Result.Errors`. No operation destroys the last copy of bytes the target needs. |
 
 Options:
 

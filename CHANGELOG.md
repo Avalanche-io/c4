@@ -2,6 +2,29 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ A patch could lose a file's bytes that the target itself needed, and its revert could not bring them back
+
+When a patch moved a file onto a name whose old bytes the target needed
+under another name, the move ran first and destroyed them. The copy that
+needed them was refused, the patch exited 1, and the bytes were in no file
+and no store; the revert it printed failed for them. A destination holding
+`x.txt` and `y.txt`, patched to the old `x.txt` bytes at `y.txt` and the
+old `y.txt` bytes at `z.txt`, did this every time, with the store or
+without. A swap or rotation of names among files was correct only while
+Apply ran its copies at once: with one copy at a time it lost a file's
+bytes the same way. `c4sh cp x.c4m: DIR` lost them through the same code.
+Now no operation destroys a file whose bytes a copy in the plan still
+reads: before anything is overwritten, moved away or removed, those bytes
+are kept as a hard link (or, where the filesystem has none, a verified
+copy) in a hidden folder beside the file, read from there, and removed
+once they are in place. Should a copy still fail, they stay there and the
+error names them. A removed file whose bytes two names need is now moved
+to one and copied to the other; it was moved twice, and the second move
+failed. And the prior state a patch captures now also stores a file's
+bytes when its name is overwritten and no name keeps them in place, so the
+printed revert always has them; a rename or an ordinary edit stores what
+it did before. **No C4 ID changes.**
+
 ### ⚠ A removal could delete a file whose bytes were never stored
 
 `c4 patch` stores the destination's prior state before changing it, and
