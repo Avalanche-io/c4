@@ -10,9 +10,11 @@ needed them was refused, the patch exited 1, and the bytes were in no file
 and no store; the revert it printed failed for them. A destination holding
 `x.txt` and `y.txt`, patched to the old `x.txt` bytes at `y.txt` and the
 old `y.txt` bytes at `z.txt`, did this every time, with the store or
-without. A swap or rotation of names among files was correct only while
-Apply ran its copies at once: with one copy at a time it lost a file's
-bytes the same way. `c4sh cp x.c4m: DIR` lost them through the same code.
+without. A swap or rotation of names among files lost bytes the same way
+whenever a copy opened its source after another copy had replaced it:
+every time with one worker (`GOMAXPROCS=1`, or one CPU), and with more
+such files than workers (rotating 64 names on 16 CPUs lost 18 to 22 of
+them). `c4sh cp x.c4m: DIR` lost them through the same code.
 Now no operation destroys a file whose bytes a copy in the plan still
 reads: before anything is overwritten, moved away or removed, those bytes
 are kept as a hard link (or, where the filesystem has none, a verified
