@@ -493,6 +493,11 @@ func (r *Reconciler) applyRemove(op Operation, res *Result) error {
 		res.Skipped++
 		return nil
 	}
+	// Any other failure (a folder above it is now a file, say) means
+	// nothing can say what is there, so it stays, and the error names it.
+	if err != nil {
+		return err
+	}
 	if r.dryRun {
 		res.Removed++
 		return nil

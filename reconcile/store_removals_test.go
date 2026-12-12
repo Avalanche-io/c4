@@ -392,3 +392,58 @@ func TestStoreRemovalsWaitsForTheBarrier(t *testing.T) {
 		}
 	}
 }
+
+// 8. A remove whose path can't be examined: the folder above the planned
+// file became a plain file after the plan, so Lstat fails with "not a
+// directory", not "does not exist". Nothing is removed, the error names
+// the path, and Apply does not panic. (A folder of mode 000 doesn't reach
+// this: reconcile opens such a folder itself, and Lstat succeeds.)
+func TestStoreRemovalsReportsAPathItCannotExamine(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("on Windows a path through a file reads as not found")
+	}
+	for _, dry := range []bool{false, true} {
+		dir := t.TempDir()
+		target := targetKeeping(t, dir)
+		sub := filepath.Join(dir, "sub")
+		writeFile(t, dir, "sub/only-copy.txt", "the only copy")
+
+		r := New(WithStoreRemovals(newMemSaver()), WithDryRun(dry))
+		plan, err := r.Plan(target, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.RemoveAll(sub); err != nil {
+			t.Fatal(err)
+		}
+		if err := ioutil.WriteFile(sub, []byte("now a file"), 0644); err != nil {
+			t.Fatal(err)
+		}
+
+		var res *Result
+		func() {
+			defer func() {
+				if p := recover(); p != nil {
+					t.Fatalf("dry run %v: Apply panicked: %v", dry, p)
+				}
+			}()
+			res, err = r.Apply(plan, dir)
+		}()
+		if err != nil {
+			t.Fatalf("dry run %v: Apply: %v", dry, err)
+		}
+		requireOnDisk(t, sub, "now a file")
+		if res.Removed != 0 {
+			t.Errorf("dry run %v: Removed = %d, want 0", dry, res.Removed)
+		}
+		var named int
+		for _, e := range res.Errors {
+			if strings.Contains(e.Error(), filepath.Join(sub, "only-copy.txt")) {
+				named++
+			}
+		}
+		if named != 1 {
+			t.Errorf("dry run %v: Errors = %v, want one naming %s", dry, res.Errors, filepath.Join(sub, "only-copy.txt"))
+		}
+	}
+}
