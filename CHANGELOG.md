@@ -2,6 +2,17 @@
 
 ## Unreleased (1.0.27)
 
+### `c4 patch --dry-run` listed the same plan in a different order from run to run
+
+`reconcile.Plan` listed most kinds of operation in Go map order, so two
+plans of one input could list them differently, and `c4 patch --dry-run`
+printed the same operations in a different order on every run; the
+"Missing content" list of a refused run did the same. Now each kind is
+listed in one order (by depth where the order matters, then by path), and
+so is the missing content. The order between kinds, and what Apply does
+with each, are unchanged; the printed changeset and the prior state were
+already the same from run to run. **No C4 ID changes.**
+
 ### `c4 patch` names the entries it leaves for unknown content
 
 An entry with a null C4 ID is content the c4m doesn't know. `c4 patch
