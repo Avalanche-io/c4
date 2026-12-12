@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -825,11 +826,13 @@ func validateRevertTarget(m *c4m.Manifest) {
 // manifestFromStore loads and decodes a manifest stored by a prior
 // state capture (or c4 id -s).
 func manifestFromStore(s store.Store, id c4.ID) *c4m.Manifest {
-	if !s.Has(id) {
+	// "Not found" only when the store reports it absent: a store that
+	// can't be read (Has answers false there too) prints its error below.
+	data, err := readVerified(s, id)
+	if errors.Is(err, fs.ErrNotExist) {
 		fatalf("Error: prior state manifest %s not found in store\n"+
 			"Was the prior state stored? (default unless --no-store)", id)
 	}
-	data, err := readVerified(s, id)
 	if err != nil {
 		fatalf("Error loading prior state manifest: %v", err)
 	}

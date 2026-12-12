@@ -17,8 +17,10 @@ package listings
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"strings"
 
@@ -176,7 +178,14 @@ func fetch(src store.Source, id c4.ID) (*c4m.Manifest, string, error) {
 		if _, bad := err.(mismatchError); bad {
 			return nil, "", err
 		}
-		return nil, "not in store", nil
+		// "Not in store" only when the store reports it absent. Through
+		// 1.0.26 every failure read so, and since the store carries its
+		// read errors (#235) an unreadable store was reported as missing
+		// content.
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, "not in store", nil
+		}
+		return nil, "can't read it from the store: " + err.Error(), nil
 	}
 	sub, err := c4m.Unmarshal(data)
 	if err != nil || len(sub.Entries) == 0 {

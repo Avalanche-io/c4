@@ -3,6 +3,7 @@ package store
 import (
 	"fmt"
 	"io"
+	"io/fs"
 
 	"github.com/Avalanche-io/c4"
 )
@@ -43,7 +44,7 @@ func (m *MultiStore) Open(id c4.ID) (io.ReadCloser, error) {
 	if lastErr != nil {
 		return nil, lastErr
 	}
-	return nil, fmt.Errorf("c4 id %s not found in any store", id)
+	return nil, fmt.Errorf("c4 id %s not found in any store: %w", id, fs.ErrNotExist)
 }
 
 // ContentPath returns a local filesystem path for id from the first

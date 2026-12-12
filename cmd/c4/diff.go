@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"time"
 
@@ -99,13 +101,16 @@ func runDiffReverse(changesetPath, dirPath string, mode scan.ScanMode, ergonomic
 	}
 
 	// Load pre-patch manifest from store.
+	// "Not found" only when the store reports it absent: a store that
+	// can't be read (Has answers false there too) prints its error below.
 	s, _ := store.OpenStore()
-	if s == nil || !s.Has(oldID) {
+	if s != nil {
+		data, err = readVerified(s, oldID)
+	}
+	if s == nil || errors.Is(err, fs.ErrNotExist) {
 		fatalf("Error: pre-patch manifest %s not found in store\n"+
 			"Was the original patch run with -s?", oldID)
 	}
-
-	data, err = readVerified(s, oldID)
 	if err != nil {
 		fatalf("Error loading pre-patch manifest: %v", err)
 	}

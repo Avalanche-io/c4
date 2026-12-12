@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"strings"
 
@@ -110,7 +111,7 @@ func catFromStore(s store.Store, id c4.ID, ergonomic, recursive bool) {
 
 	rc, err := s.Open(id)
 	if err != nil {
-		fatalf("Error: content not found for %s", id)
+		fatalOpen(id, err)
 	}
 	defer rc.Close()
 
@@ -143,13 +144,24 @@ func catFromStore(s store.Store, id c4.ID, ergonomic, recursive bool) {
 	}
 }
 
+// fatalOpen ends cat for an object the store could not open. "Not found"
+// is said only when the store reports the object absent; any other failure
+// (a shard it can't read, say) is printed as the store gave it. Through
+// 1.0.26 every failure read "content not found".
+func fatalOpen(id c4.ID, err error) {
+	if errors.Is(err, fs.ErrNotExist) {
+		fatalf("Error: content not found for %s", id)
+	}
+	fatalf("Error: can't read %s from the store: %v", id, err)
+}
+
 // streamVerified hashes a stored object on a first pass and streams it
 // to stdout on a second, so objects of any size are verified before a
 // single byte is written, without holding them in memory.
 func streamVerified(s store.Store, id c4.ID) {
 	rc, err := s.Open(id)
 	if err != nil {
-		fatalf("Error: content not found for %s", id)
+		fatalOpen(id, err)
 	}
 	defer func() { rc.Close() }()
 
