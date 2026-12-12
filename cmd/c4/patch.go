@@ -688,7 +688,18 @@ func capturePreState(s store.Store, current, target *c4m.Manifest, dirPath strin
 	}
 
 	id := storeManifestSelf(s, current)
-	syncStore(s)
+	// The barrier publishes everything above. If it fails the prior state
+	// is not in the store, so the run stops here, before anything is
+	// changed. Through 1.0.26 a failed barrier was a warning: the
+	// reconcile went on to remove the files, -s skipped them because the
+	// store counted its unpublished objects as held, and "prior state
+	// stored" was printed over bytes left only in the store's temporary
+	// files.
+	if sy, ok := s.(store.Syncer); ok {
+		if err := sy.Sync(); err != nil {
+			fatalf("Error: prior state not stored, nothing changed: %v", err)
+		}
+	}
 	return id
 }
 

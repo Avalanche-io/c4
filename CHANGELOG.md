@@ -2,6 +2,32 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ A removal could delete a file whose bytes were never stored
+
+`c4 patch` stores the prior state of a destination before changing it,
+and with `-s` it also stores each file's bytes as the file is removed.
+Both could delete a file whose bytes never reached the store. With the
+store refusing an object (a read-only shard, say), the prior-state
+capture's write barrier failed with only a warning: the files were
+removed, `-s` treated the unpublished object as held, "prior state
+stored" was printed, and the run exited 0. The bytes were left only in a
+temporary file inside the store, which no C4 ID reaches. With
+`-s --no-store`, a failed store was reported and the file removed anyway
+(exit 1). With `-s`, a file that couldn't be opened was removed silently
+(exit 0). This applied to all three reconcile forms (`c4 patch FILE DIR`,
+`c4 patch DIR DIR` and `c4 patch -r`). Now a failed capture barrier stops
+the run before anything is changed ("Error: prior state not stored,
+nothing changed"), with exit 1. And under `reconcile.WithStoreRemovals`,
+a file is removed only once its bytes are in the store: the bytes on disk
+are hashed at removal time and stored unless the store holds them, a
+store that batches writes is synced first, and anything that prevents
+that keeps the file. The error names it ("kept PATH: its bytes could not
+be stored before removal: …"), the folders above it stay, and `c4 patch`
+exits 1. `Apply`'s signature and its error are unchanged: a kept file is
+an entry in `Result.Errors`, it is not counted in `Removed`, and a folder
+kept because it still holds such a file is counted in `Skipped`. The
+store-before-removing option has carried this since 1.0.0.
+**No C4 ID changes.**
 ### ⚠ A tree holding a symbolic link didn't round-trip: a link's own time is now set
 
 `c4 patch FILE DIR` (and so `c4sh cp x.c4m: DIR`, which materialises

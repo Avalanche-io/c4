@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"crypto/sha512"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -496,22 +497,53 @@ func (r *Reconciler) applyRemove(op Operation, res *Result) error {
 		res.Removed++
 		return nil
 	}
-	// Store content before removing if requested.
-	if r.storeRemovals != nil && info != nil && info.Mode().IsRegular() {
-		if !op.ContentID.IsNil() && !r.storeRemovals.Has(op.ContentID) {
-			f, err := os.Open(op.Path)
-			if err == nil {
-				if _, err := r.storeRemovals.Put(f); err != nil {
-					res.Errors = append(res.Errors, fmt.Errorf("store removal %s: %w", op.Path, err))
-				}
-				f.Close()
-			}
+	// With store-before-removing on, a file is removed only once its bytes
+	// are in the store. Anything that prevents or fails that store keeps
+	// the file, and the error names it. Through 1.0.26 a failed Put was
+	// reported and the file removed anyway, a file that could not be
+	// opened was removed silently, and one with no content ID in the plan
+	// was removed unstored.
+	if r.storeRemovals != nil && info.Mode().IsRegular() {
+		if err := r.storeBeforeRemove(op.Path); err != nil {
+			return fmt.Errorf("kept %s: its bytes could not be stored before removal: %w", op.Path, err)
 		}
 	}
 	if err := os.Remove(op.Path); err != nil {
 		return err
 	}
 	res.Removed++
+	return nil
+}
+
+// storeBeforeRemove makes sure the store holds the bytes at path now.
+// The plan's content ID describes the file when it was planned (or, with
+// trusted metadata, its guide's claim), and may be absent; so the bytes
+// are hashed here, and stored unless the store already holds that ID.
+// A store that batches writes (a store.Syncer) counts an object queued
+// for its barrier as held, so the barrier runs before the file goes; it
+// returns at once when nothing is queued. The file is closed before
+// returning: Windows cannot remove an open file.
+func (r *Reconciler) storeBeforeRemove(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	id := c4.Identify(f)
+	if id.IsNil() {
+		return errors.New("reading it failed")
+	}
+	if !r.storeRemovals.Has(id) {
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		if _, err := r.storeRemovals.Put(f); err != nil {
+			return err
+		}
+	}
+	if sy, ok := r.storeRemovals.(store.Syncer); ok {
+		return sy.Sync()
+	}
 	return nil
 }
 
