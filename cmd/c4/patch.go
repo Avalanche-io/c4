@@ -338,7 +338,9 @@ func runPatchDirToDir(srcDir, destDir string, mode scan.ScanMode, dryRun, noStor
 	// refused before anything is stored or changed (refuseUntakenSource),
 	// as missing content is. Through 1.0.26 such a file was skipped as an
 	// entry with no C4 ID and the rest of DEST was made to match, exit 0.
-	shouldStore := !noStore && mode == scan.ModeFull
+	// A dry run stores nothing: its plan reads SRC directly. Through 1.0.26
+	// it ran SRC's store pass before planning.
+	shouldStore := !noStore && !dryRun && mode == scan.ModeFull
 	targetManifest := scanDirectory(srcDir, mode, false, nil, "", nil)
 	refuseUntakenSource(srcDir, destDir, untakenFiles(targetManifest, mode), "couldn't be read")
 	if shouldStore && storeManifestContent(targetManifest, srcDir) {
