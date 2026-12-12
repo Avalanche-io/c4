@@ -1,6 +1,6 @@
 # Store index, deliberate GC, and link records — idea notes
 
-Status: idea notes (2026-07-10, Joshua). DECIDED — see
+Status: idea notes (2026-07-10, the maintainer). DECIDED — see
 design/store-records-architecture.md for the evaluated recommendation.
 Originally: needs testing and discussion
 before any of it becomes a requirements doc. Recorded here so the ideas
@@ -108,7 +108,7 @@ survive; nothing below is decided.
 
 ## Link DB scale and encoding notes (2026-07-10, follow-up discussion)
 
-Joshua's observation: naive triples (3 full C4 IDs per edge, ~280 B as
+The maintainer's observation: naive triples (3 full C4 IDs per edge, ~280 B as
 text / 192 B raw) explode at web-of-AI scale; optimizations like
 zone-local partial IDs indexing to full IDs, and one-to-many grouping
 (1 subject + M predicates + N objects instead of 3 IDs per edge) are

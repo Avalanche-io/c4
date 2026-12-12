@@ -147,7 +147,7 @@ c4d; any implementation before this document stabilizes.
   implementations conformance-green (PATH-FORWARD Phase 8).
 - Any cross-organization claim: gated on a mandating customer.
 
-## Open questions (for Joshua / next iteration)
+## Open questions (for the maintainer / next iteration)
 
 1. Shape A vs B vs C-as-mapping — recommend A with a hard predicate
    budget (≤ 6 predicates at freeze) and shape-C export defined.

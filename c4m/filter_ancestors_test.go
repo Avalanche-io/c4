@@ -18,7 +18,7 @@ import (
 // a folder the filter changes takes the time of the call; a folder left
 // with nothing is size 0 with the empty listing's C4 ID. Through 1.0.26
 // the filters dropped every folder above a selected entry and kept its
-// depth, so the written c4m read back at other paths (S44): an entry under
+// depth, so the written c4m read back at other paths: an entry under
 // a file, under no folder, or under another folder.
 //
 // The source is c4m/testdata/changeset-vector/base.c4m, a scan:

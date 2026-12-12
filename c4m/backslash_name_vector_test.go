@@ -88,7 +88,7 @@ func keys(m map[string]string) []string {
 	return out
 }
 
-// Only "/" separates paths in c4m (Joshua, 2026-11-10): a backslash or a
+// Only "/" separates paths in c4m (the maintainer, 2026-11-10): a backslash or a
 // colon is a literal character in a name. Manifest.Validate refused a name
 // holding a backslash as "path traversal", and the line Validator refused
 // it in the raw field and in the decoded name, so the library rejected

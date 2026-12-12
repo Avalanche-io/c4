@@ -2,7 +2,7 @@
 
 The shared conformance fixture for reading a backslash back as itself. A
 backslash is a literal character in a c4m name or link target: only `/`
-separates paths (Joshua, 2026-11-10). SafeName writes it as `\\`. Every c4m
+separates paths (the maintainer, 2026-11-10). SafeName writes it as `\\`. Every c4m
 implementation MUST pass this vector.
 
 ## Files

@@ -205,7 +205,7 @@
   "reason": "Standing convergence requirement inherited whole from the prior run's NOT-CONVERGED exit; v7 is unverified text and this round's sim fold changed text (wording only)."
  },
  {
-  "item": "D5 default exclusion pattern list (Joshua's decision) and the Copilot CLI rewind bake-off (the six stance demos are the script; any gap the incumbent closes softens its surface row)",
+  "item": "D5 default exclusion pattern list (the maintainer's decision) and the Copilot CLI rewind bake-off (the six stance demos are the script; any gap the incumbent closes softens its surface row)",
   "status": "open",
   "reason": "Brief non-goals name D5 as out of scope (mechanism and reporting are ready for it) and the bake-off as pending; both are external to this design text."
  }

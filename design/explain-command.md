@@ -65,7 +65,7 @@ Reconciling ./output/ to match target.c4m:
    3 files to remove
  832 files already correct — skipping
 
-Store: /Users/joshua/.c4/store (98% of content available)
+Store: ~/.c4/store (98% of content available)
 Missing: 2 files (41 MB) — not in store
 
 Run without 'explain' to apply.

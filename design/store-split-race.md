@@ -1,7 +1,7 @@
 # The tree store's split race
 
 Status: fixed 2026-11-16 (decided 2026-11-16 by the release lead;
-reversible). Found as F2 of `proposals/storage/GC-REFUTATION-2026-11-16.md`.
+reversible). Found as F2 of a review of the store's garbage collection (2026-11-16).
 
 ## The fault
 
@@ -73,12 +73,12 @@ master's code missed 180 of 32,400 object files, and this code misses none.
 **An object only ever moves deeper.** Every `os.Rename` in store/ and
 cmd/c4:
 
-| Where                            | What it renames                                   | Direction                        |
-| -------------------------------- | ------------------------------------------------- | -------------------------------- |
-| `split`                          | `dir/<ID>` to `dir/XX/<ID>`                        | one level down                   |
-| `Settle`                         | a misplaced object to `path(id)`                   | down only (`deeper` is checked)  |
-| `Put`, `Sync`                    | a temp file to the resolved path                   | publishes a new object; no move  |
-| `DurableWriter.Close` (`Create`) | a temp file to the path resolved at Create        | publishes a new object; no move  |
+| Where                            | What it renames                            | Direction                       |
+| -------------------------------- | ------------------------------------------ | ------------------------------- |
+| `split`                          | `dir/<ID>` to `dir/XX/<ID>`                | one level down                  |
+| `Settle`                         | a misplaced object to `path(id)`           | down only (`deeper` is checked) |
+| `Put`, `Sync`                    | a temp file to the resolved path           | publishes a new object; no move |
+| `DurableWriter.Close` (`Create`) | a temp file to the path resolved at Create | publishes a new object; no move |
 
 cmd/c4 renames nothing inside a store.
 
@@ -95,14 +95,14 @@ over 400 Puts of real splits. The code states them beside `foldFind`.
 
 ## What lives in a store root, and what a split did to it
 
-| File                                    | Before 2026-11-16                                 | After                    |
-| --------------------------------------- | ------------------------------------------------- | ------------------------ |
-| objects (`c4…`)                         | moved to `c4/`                                    | moved to `c4/` (as meant) |
-| `journal` (c4m.JournalName; locks itself) | **moved to `jo/journal`**; claims dropped out    | stays                    |
-| `.ingest.<host>.<pid>.*` (Put, Create temps) | skipped (dot file)                           | skipped                  |
-| `.tmp.*` (DurableWriter temps, in leaves) | skipped (dot file)                              | skipped                  |
-| `config`, if the store is rooted at `~/.c4` | moved to `co/config`; read where it lies (corrected 2026-11-16, below) | stays |
-| any other file a user leaves there      | moved into a two-character directory              | stays                    |
+| File                                         | Before 2026-11-16                                                      | After                     |
+| -------------------------------------------- | ---------------------------------------------------------------------- | ------------------------- |
+| objects (`c4…`)                              | moved to `c4/`                                                         | moved to `c4/` (as meant) |
+| `journal` (c4m.JournalName; locks itself)    | **moved to `jo/journal`**; claims dropped out                          | stays                     |
+| `.ingest.<host>.<pid>.*` (Put, Create temps) | skipped (dot file)                                                     | skipped                   |
+| `.tmp.*` (DurableWriter temps, in leaves)    | skipped (dot file)                                                     | skipped                   |
+| `config`, if the store is rooted at `~/.c4`  | moved to `co/config`; read where it lies (corrected 2026-11-16, below) | stays                     |
+| any other file a user leaves there           | moved into a two-character directory                                   | stays                     |
 
 The journal locks its own file, so the root holds no separate lock file.
 `SweepIngest` writes nothing. A split now moves only files whose names

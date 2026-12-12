@@ -49,7 +49,7 @@ told what is currently built beyond the frozen facts below.
   children (Merkle); patch chains are concatenated diff sections
   (resolve/log/split exist); sequences fold.
 - C4 IDs are SMPTE ST 2114: SHA-512, base58, 90 chars. Fixed.
-- **DECIDED 2026-07-09 (Joshua, permanent): the content-only projection
+- **DECIDED 2026-07-09 (the maintainer, permanent): the content-only projection
   is full-null** — mode and timestamp nulled entirely (no exec-bit
   preservation); names, sizes, symlink targets, child content IDs real.
   Content IDs are equal iff contents are byte-identical, on any machine,
@@ -77,7 +77,7 @@ told what is currently built beyond the frozen facts below.
   journals rename metadata. Any durability sentence the design prints
   must be true on Windows too.
 - Zero dependencies in the core module. Zero format changes available.
-- **DECIDED 2026-07-10 (Joshua, security/integrity posture): re-scan
+- **DECIDED 2026-07-10 (the maintainer, security/integrity posture): re-scan
   trust.** Two invariants, deliberately different in strength:
   (1) **Store integrity is absolute** — bytes never enter the store
   without being hashed at ingest, and store reads re-verify. Nothing
@@ -174,7 +174,7 @@ cold from --help.
 Networking/daemon, multi-repo binding, deletion/GC policy (the journal
 must make a future root catalog *possible*, but designing collection is
 out of scope), plugin/hook UX (the plugin consumes this surface, it does
-not define it), secrets-exclusion *policy* (Joshua's open decision D5 —
+not define it), secrets-exclusion *policy* (the maintainer's open decision D5 —
 the design specifies the mechanism and where exclusions are reported,
 not the default pattern list), and any implementation — the deliverable
 is a design document.

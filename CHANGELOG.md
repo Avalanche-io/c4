@@ -1850,7 +1850,7 @@ Removed: `scan.PropagateMetadata`, `scan.CalculateDirectorySize`,
 `c4m.PropagateMetadata` directly. `c4m/readiness_test.go` now asserts
 PropagateMetadata IS exported (was previously asserted unexported).
 
-Result on the original reproducer (`/Users/joshua/ws/repos`, 6.08M entries,
+Result on the original reproducer (`~/ws/repos`, 6.08M entries,
 323 GB): **16–20 min hang → 2 min 24 s** (dominated by filesystem I/O). On
 122K entries: walk + assemble 2.63s → 0.72s (3.6×). All canonical bytes
 byte-identical pre/post.

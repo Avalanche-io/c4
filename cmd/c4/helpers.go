@@ -227,7 +227,7 @@ func tryParseC4m(data []byte) *c4m.Manifest {
 // text is bytes like any other: its ID is the ID that summons it. Through
 // 1.0.26 a file whose bytes parsed as c4m (any name) was identified by its
 // re-rendered text, so a pretty (-e) c4m file got an ID that named other
-// bytes (design/no-self-id.md on master; Joshua, 2026-11-03).
+// bytes (design/no-self-id.md on master; the maintainer, 2026-11-03).
 //
 // A file that can't be read stops the run, as in 1.0.26. Through this
 // change on the 1.0.27 line a read that failed part way gave the nil ID

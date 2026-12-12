@@ -74,21 +74,21 @@ command.
   for accidents; it composes with a sandbox and is not containment.
 - History starts at the first snapshot; nothing before install is
   recoverable.
-- Secrets posture: Joshua's Decision D5 (pending) — the mechanism is
+- Secrets posture: the maintainer's Decision D5 (pending) — the mechanism is
   exclusion-with-visible-report; every snapshot report lists what was
   excluded and why.
 
 ## Launch gates (each sentence dishonest until its gate ships)
 
-| # | Claim | Gate | Status |
-|---|--------------------------------------------|--------------------------------------------|-----------------|
-| 1 | any undo/rollback sentence | safety-defaults released | ✅ v1.0.15 |
-| 2 | any speed number | measured on released binary | ✅ v1.0.15 (4.3s/4.4s, 20k) |
-| 3 | "anything printed is recoverable" | print barrier + restore verb built + released | ⏳ crucible → build |
-| 4 | per-prompt viability | incremental cost measured on gitignored-heavy tree | ⏳ measure (release gate, not promise) |
-| 5 | "works with your MCP agent" | c4-mcp rebuilt + public | ⏳ |
-| 6 | "/undo in Claude Code" | plugin exists | ⏳ |
-| 7 | competitive table in launch post | hands-on bake-off | ✅ 2026-07-10 |
+| #   | Claim                             | Gate                                               | Status                                 |
+| --- | --------------------------------- | -------------------------------------------------- | -------------------------------------- |
+| 1   | any undo/rollback sentence        | safety-defaults released                           | ✅ v1.0.15                             |
+| 2   | any speed number                  | measured on released binary                        | ✅ v1.0.15 (4.3s/4.4s, 20k)            |
+| 3   | "anything printed is recoverable" | print barrier + restore verb built + released      | ⏳ crucible → build                    |
+| 4   | per-prompt viability              | incremental cost measured on gitignored-heavy tree | ⏳ measure (release gate, not promise) |
+| 5   | "works with your MCP agent"       | c4-mcp rebuilt + public                            | ⏳                                     |
+| 6   | "/undo in Claude Code"            | plugin exists                                      | ⏳                                     |
+| 7   | competitive table in launch post  | hands-on bake-off                                  | ✅ 2026-07-10                          |
 
 ## Demo (Demo A, DEMO_PORTFOLIO_V2 §A — 90 seconds)
 
@@ -107,7 +107,7 @@ guardrail), databases/external state, multi-repo binding
 lock-in features (the substrate must remain agent-agnostic — the
 bake-off's S8 column is the moat).
 
-## Open questions (for Joshua / crucible outcome)
+## Open questions (for the maintainer / crucible outcome)
 
 1. Auto-snapshot granularity: per-prompt vs per-tool-batch vs
    both-with-coalescing. Cost data from gate 4 decides.
@@ -118,5 +118,5 @@ bake-off's S8 column is the moat).
    integration; naming of forks.
 4. Whether the plugin ships in the same release as the crucible's
    restore verb (strongest single story) or after it (faster, two
-   moments). PATH-FORWARD Decision 5 territory — Joshua's launch
+   moments). PATH-FORWARD Decision 5 territory — the maintainer's launch
    window to spend.

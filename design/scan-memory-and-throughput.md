@@ -87,10 +87,10 @@ Implementation.
 
 `scanbench` against real trees, before and after the fix:
 
-| Path                       | Entries  | Pre-fix walk+assemble | Post-fix walk+assemble | Pre-fix canonicalize | Post-fix canonicalize | Pre-fix total | Post-fix total |
-|----------------------------|---------:|----------------------:|-----------------------:|---------------------:|----------------------:|--------------:|---------------:|
-| `repos/aws`                |  122,693 | 2.63 s                | 0.72 s                 | 1 ms                 | 1 ms                  | ~2.6 s        | ~0.7 s         |
-| `repos` (full)             | 6,084,244 | **16–20 min (hang)** | **2 min 24 s**         | unmeasured (hang)    | 69 ms                 | **16–20 min** | **~2.5 min**   |
+| Path           |   Entries | Pre-fix walk+assemble | Post-fix walk+assemble | Pre-fix canonicalize | Post-fix canonicalize | Pre-fix total | Post-fix total |
+| -------------- | --------: | --------------------: | ---------------------: | -------------------: | --------------------: | ------------: | -------------: |
+| `repos/aws`    |   122,693 |                2.63 s |                 0.72 s |                 1 ms |                  1 ms |        ~2.6 s |         ~0.7 s |
+| `repos` (full) | 6,084,244 |  **16–20 min (hang)** |         **2 min 24 s** |    unmeasured (hang) |                 69 ms | **16–20 min** |   **~2.5 min** |
 
 C4 ID byte-identical pre/post for both. On the 122K case the
 walk+assemble stage is now 3.6× faster (filesystem I/O dominates the
@@ -240,10 +240,10 @@ cd ~/ws/active/githublook/pm
 go build -o /tmp/scanbench ./cmd/scanbench
 
 # Reasonable size — sanity check.
-/tmp/scanbench -mode m /Users/joshua/ws/repos/aws
+/tmp/scanbench -mode m ~/ws/repos/aws
 
 # The original hang target. Now finishes in ~2.5 min.
-/tmp/scanbench -mode m /Users/joshua/ws/repos
+/tmp/scanbench -mode m ~/ws/repos
 ```
 
 Bench scaling:

@@ -87,8 +87,8 @@ func TestPatchRefusesAFileAndAFolderOfOneName(t *testing.T) {
 		t.Fatal(err)
 	}
 	// stdout is not checked: c4 patch prints the changeset before it plans,
-	// for every run, so a refused plan still prints it (ledger S40's
-	// family, not this change's).
+	// for every run, so a refused plan still prints it (a separate
+	// question, not this change's).
 	_, stderr, code = runC4WithEnv(t, bin, env, "patch", "--no-store", target, dst+"/")
 	if code != 1 {
 		t.Errorf("rc %d, want 1", code)

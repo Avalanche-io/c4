@@ -30,7 +30,7 @@ func independentC4ID(data []byte) string {
 	return "c4" + s
 }
 
-// A file's C4 ID summons exactly that file, on every path (Joshua,
+// A file's C4 ID summons exactly that file, on every path (the maintainer,
 // 2026-11-03; design/no-self-id.md on master). The file here holds a
 // pretty (-e) c4m: it parses as a description, but it is not canonical, so
 // re-rendering it before hashing changes the bytes. Through 1.0.26 only a
