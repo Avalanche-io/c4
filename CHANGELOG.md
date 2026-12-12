@@ -2,7 +2,7 @@
 
 ## Unreleased (1.0.27)
 
-### ⚠ `c4 id -s` claimed content its store's write barrier had failed to store
+### ⚠ `c4 id -s` and `c4 patch` went on after their store's write barrier failed
 
 `c4 id -s` stores in a batch and makes it durable with one write barrier
 before it prints the C4 ID. Through 1.0.26 a barrier that failed only
@@ -17,6 +17,19 @@ before anything is claimed: exit 1, nothing on stdout, no c4m written,
 and for `c4 patch SRC DEST` before DEST is touched, with "Error: the
 store's write barrier failed; nothing claimed: <error>". The objects the
 barrier couldn't publish stay in the store's temporary files, as before.
+
+`c4 patch` also runs a barrier after it has changed the destination, for
+what it stored during the run (with `-s`, each file's bytes before its
+removal). Through 1.0.26 a failure there was a warning printed before the
+result (measured on 1.0.26: exit 0, "Reconciled d/: 1 created 1 removed",
+the removed file's bytes left only in a temporary file). Now the result
+and the prior-state line are printed first, both true, since the
+capture's own barrier ran before the apply, and then the run ends with
+exit 1: "Error: d/ was changed; the store's write barrier failed after it:
+<error>; nothing stored during the run is claimed (files reported kept
+above are still in d/)". A file whose bytes couldn't be stored is kept
+and reported as such (see "A removal could delete a file whose bytes were
+never stored" below). Nothing is undone.
 
 ### ⚠ A destination folder the planner couldn't list was planned as if it were empty
 
