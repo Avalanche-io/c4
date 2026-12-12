@@ -29,6 +29,11 @@ var moveCopyCases = []struct {
 	{"a three-way rotation",
 		map[string]string{"a.txt": "A\n", "b.txt": "B\n", "c.txt": "C\n"},
 		map[string]string{"a.txt": "C\n", "b.txt": "A\n", "c.txt": "B\n"}},
+	// In a folder the description records, so the rescan checks its time:
+	// the hidden folder is made and removed inside it.
+	{"in a folder, a move onto a name whose old bytes another file needs",
+		map[string]string{"sub/x.txt": "X\n", "sub/y.txt": "Y\n", "keep.txt": "K\n"},
+		map[string]string{"sub/y.txt": "X\n", "sub/z.txt": "Y\n", "keep.txt": "K\n"}},
 }
 
 // settledTree writes files into dir with every time settled.
@@ -37,7 +42,12 @@ func settledTree(t *testing.T, dir string, files map[string]string) {
 	writeTree(t, dir, files)
 	at := time.Date(2021, 3, 4, 5, 6, 0, 0, time.UTC)
 	for name := range files {
-		os.Chtimes(filepath.Join(dir, name), at, at)
+		os.Chtimes(filepath.Join(dir, filepath.FromSlash(name)), at, at)
+	}
+	for name := range files {
+		for d := filepath.Dir(filepath.Join(dir, filepath.FromSlash(name))); len(d) > len(dir); d = filepath.Dir(d) {
+			os.Chtimes(d, at, at)
+		}
 	}
 	os.Chtimes(dir, at, at)
 }
@@ -99,7 +109,9 @@ func TestPatchMovesNoBytesTheTargetStillNeeds(t *testing.T) {
 				if got, _, _ := runC4WithEnv(t, bin, env, "id", dest); got != tgtText {
 					t.Errorf("the destination is not the target:\nwant:\n%s\ngot:\n%s", tgtText, got)
 				}
-				if left, _ := filepath.Glob(filepath.Join(dest, ".c4-stage-*")); len(left) > 0 {
+				left, _ := filepath.Glob(filepath.Join(dest, ".c4-stage-*"))
+				deeper, _ := filepath.Glob(filepath.Join(dest, "*", ".c4-stage-*"))
+				if left = append(left, deeper...); len(left) > 0 {
 					t.Errorf("staging left behind: %v", left)
 				}
 				if flags == nil {
@@ -127,12 +139,14 @@ func TestPatchRevertRestoresTheTreeAMoveOverwrote(t *testing.T) {
 			revertCommand(t, stderr) // the run must report a prior state
 
 			onDisk := map[string]bool{}
-			entries, _ := os.ReadDir(dest)
-			for _, e := range entries {
-				if b, err := os.ReadFile(filepath.Join(dest, e.Name())); err == nil {
-					onDisk[string(b)] = true
+			filepath.Walk(dest, func(p string, info os.FileInfo, err error) error {
+				if err == nil && info.Mode().IsRegular() {
+					if b, err := os.ReadFile(p); err == nil {
+						onDisk[string(b)] = true
+					}
 				}
-			}
+				return nil
+			})
 			for name, body := range c.prior {
 				id := c4.Identify(strings.NewReader(body))
 				if onDisk[body] {
