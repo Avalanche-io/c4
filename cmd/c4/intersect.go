@@ -185,10 +185,16 @@ func intersection(a, b *c4m.Manifest, keep map[string]bool) *c4m.Manifest {
 	}
 	// Every folder, empty ones included, is derived from what the result
 	// holds, deepest first, so each listing is read with its children's
-	// final lines. A folder's own time is set once its C4 ID is known; it
-	// does not enter its own ID or size, only its parent's.
+	// final lines. In an intersection every folder lists all it holds
+	// (none is carried by reference), so its C4 ID is that of its listing,
+	// stated before Rederive derives the size: a folder left with nothing
+	// is size 0 with the empty listing's C4 ID. Rederive alone keeps a
+	// childless folder's stated size, as it must for a folder carried by
+	// reference elsewhere. A folder's own time is set once its C4 ID is
+	// known; it does not enter its own ID or size, only its parent's.
 	for _, sp := range listings.Spans(result, func(int, listings.Span) bool { return true }) {
 		dir := result.Entries[sp.Start]
+		_, dir.C4ID = listings.Record(result, dir)
 		listings.Rederive(result, sp)
 		in := from[dir]
 		dir.Timestamp = folderTime(dir.C4ID, now, in[0], in[1])

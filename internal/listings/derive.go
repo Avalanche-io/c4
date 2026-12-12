@@ -42,19 +42,12 @@ func Spans(m *c4m.Manifest, want func(i int, sp Span) bool) []Span {
 // sizes plus its listing's byte length, null when a child's size is null),
 // and its C4 ID that of its one-level listing (Record). Its timestamp is
 // its own and is never touched ("Directory Timestamps"). c4's store pass,
-// its normaliser, intersect and the destination match in Expand all call
-// it.
-//
-// The C4 ID is stated first: it depends only on the listing, and
-// PropagateMetadata gives a folder with no listed children size 0 only
-// when its C4 ID is the empty listing's ("Directory Sizes"). Derived in
-// the other order, a childless folder with a stale ID kept a null size
-// unless a parent's pass reached it.
+// its normaliser and the destination match in Expand all call it.
 func Rederive(m *c4m.Manifest, sp Span) {
 	dir := m.Entries[sp.Start]
-	_, dir.C4ID = Record(m, dir)
 	dir.Size = -1
 	c4m.PropagateMetadata(m.Entries[sp.Start:sp.End])
+	_, dir.C4ID = Record(m, dir)
 }
 
 // Record returns a folder's one-level canonical listing from its direct
