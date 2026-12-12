@@ -2,6 +2,17 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ `c4 patch --dry-run SRC/ DEST/` wrote SRC into the store
+
+The docs say `--dry-run` changes and captures nothing, but a dry run of
+the folder-to-folder form ran SRC's store pass before planning (measured
+on 1.0.26: an empty store gained 5 objects, SRC's bytes, listings and
+description, and stderr said `stored: …`). DEST was never changed. Now a
+dry run stores nothing. Its plan reads SRC directly, so it is the same
+as before, byte for byte, apart from the `stored:` line, and the same
+with SRC stored or not. `c4 patch --dry-run TARGET.c4m DIR/` already
+stored nothing.
+
 ### ⚠ `c4 patch DIR` and `c4 patch DIR OUT.c4m` exited 0 without a file they couldn't read
 
 Both describe a folder, as `c4 id DIR` does, and on a folder holding a
