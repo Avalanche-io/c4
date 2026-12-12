@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/Avalanche-io/c4/c4m"
 )
@@ -25,6 +26,12 @@ import (
 // file system that reuses inodes cannot fake a match. In each set the last
 // name in byte order is written whole (name and bytes); the others are
 // refused and reported, with their subtrees, and are never written.
+//
+// Measuring writes into the folder, so a folder is measured only where two
+// names that would be siblings there could fold: equal under foldKey, the
+// one list of the ways of folding the probe is there to find. Through 1.0.26 every folder
+// whose target listed two or more children was measured and kept the time
+// of planning, so re-planning a settled tree was not empty.
 
 // foldCollisions finds the target paths the destination folds onto a
 // sibling's name. It returns the refused entries (a directory once, with
@@ -53,7 +60,11 @@ func foldCollisions(dirPath string, targetPaths map[string]*c4m.Entry, measure b
 			maybe = append(maybe, caseHints(members)...)
 			continue
 		}
-		sets, err := measureFolds(filepath.Join(dirPath, filepath.FromSlash(parent)), members)
+		dir := filepath.Join(dirPath, filepath.FromSlash(parent))
+		if !mayFold(dir, members) {
+			continue // no two names there could fold: nothing to measure
+		}
+		sets, err := measureFolds(dir, members)
 		if err != nil {
 			unmeasured = append(unmeasured, Collision{Path: parent, Err: err.Error()})
 			continue
@@ -181,6 +192,108 @@ func measureFolds(destDir string, members []string) ([][]string, error) {
 		files = append(files, made{m, info})
 	}
 	return sets, nil
+}
+
+// mayFold reports whether two names that would be siblings in dir (the
+// target's members, and the names dir already lists) are equal under
+// foldKey, at least one of them not listed in dir under exactly that
+// spelling. Two names dir already lists exactly are already told apart.
+// It only reads dir; one it cannot read is measured, as before.
+func mayFold(dir string, members []string) bool {
+	listed := make(map[string]bool)
+	entries, err := os.ReadDir(dir)
+	if err != nil && !os.IsNotExist(err) {
+		return true
+	}
+	for _, e := range entries {
+		listed[e.Name()] = true
+	}
+	names := make(map[string]bool) // name -> not listed under exactly that spelling
+	for _, m := range members {
+		n := lastSegment(m)
+		names[n] = names[n] || !listed[n]
+	}
+	for n := range listed {
+		if _, ok := names[n]; !ok {
+			names[n] = false
+		}
+	}
+	type group struct {
+		count int
+		fresh bool
+	}
+	groups := make(map[string]*group)
+	for n, fresh := range names {
+		k := foldKey(n)
+		g := groups[k]
+		if g == nil {
+			g = &group{}
+			groups[k] = g
+		}
+		g.count++
+		g.fresh = g.fresh || fresh
+		if g.count >= 2 && g.fresh {
+			return true
+		}
+	}
+	return false
+}
+
+// foldKey maps a name to a key under which every name a folder might take
+// for it is equal. It is the one list of the ways of folding the probe is
+// there to measure:
+//   - case, by Unicode simple case folding (README.md and readme.md; σ, ς
+//     and Σ; the Ångström sign and Å; the Kelvin sign and K);
+//   - ß and ss;
+//   - Unicode forms (the NFC and NFD spellings of é). The standard library
+//     carries no normalisation tables, so a letter followed by combining
+//     marks, and any run of other characters outside ASCII, is one
+//     placeholder (as are ';' and '`', which a non-ASCII character
+//     decomposes to). That keys more names alike than any folder folds,
+//     never fewer.
+//
+// Equal keys say only that a folder may fold the names; the probe measures
+// whether it does.
+func foldKey(name string) string {
+	const placeholder = '\uFFFD'
+	out := make([]rune, 0, len(name))
+	putPlaceholder := func() {
+		if n := len(out); n > 0 && out[n-1] == placeholder {
+			return
+		}
+		out = append(out, placeholder)
+	}
+	for _, r := range name {
+		r = foldMin(r)
+		switch {
+		case unicode.Is(unicode.M, r):
+			// A combining mark: it and the character before it are one.
+			if n := len(out); n > 0 {
+				out = out[:n-1]
+			}
+			putPlaceholder()
+		case r == foldMin('\u00df'): // ß
+			s := foldMin('s')
+			out = append(out, s, s)
+		case r > unicode.MaxASCII || r == ';' || r == '`':
+			putPlaceholder()
+		default:
+			out = append(out, r)
+		}
+	}
+	return string(out)
+}
+
+// foldMin is the least rune of r's simple case-folding orbit, so every
+// case of a letter maps to one rune.
+func foldMin(r rune) rune {
+	m := r
+	for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+		if f < m {
+			m = f
+		}
+	}
+	return m
 }
 
 // probePrefix names the throwaway folders the measurement makes.
