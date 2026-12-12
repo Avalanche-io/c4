@@ -156,6 +156,11 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 	// was removed after the target's bytes were written into it, so a
 	// description that only changed a file's case left the folder empty.
 	aliasOf := make(map[string]string) // current path -> the target path it is
+	// A current entry the lookup finds at a target path of the other kind
+	// (a file where the target has a folder of that name, or the reverse,
+	// under the exact spelling or one the folder folds onto it) is not the
+	// target's entry: it is a name changing kind, cleared below.
+	kindOf := make(map[string]string) // current path -> the target path of the other kind
 	for relPath := range targetPaths {
 		if refusedSkip[relPath] {
 			continue
@@ -172,6 +177,10 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 				continue
 			}
 			if os.SameFile(ci, info) {
+				if ci.IsDir() != strings.HasSuffix(relPath, "/") {
+					kindOf[cur] = relPath
+					break
+				}
 				aliasOf[cur] = relPath
 				respell = append(respell, relPath)
 				break
@@ -330,15 +339,49 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 	// keys — and was planned as both a create and a remove. Restore then
 	// could not converge: the remove failed against the directory it had
 	// just correctly built, and reported the whole restore incomplete.
-	accounted := func(relPath string) bool {
-		base := strings.TrimSuffix(relPath, "/")
-		return targetAccountedFor[base] || targetAccountedFor[base+"/"]
-	}
+	//
+	// A name that changes kind between a regular file and a folder is the
+	// exception: the old entry is cleared, before anything is made at its
+	// path (see clearing, below), so the new one can be. Only a regular
+	// file is cleared for a folder; a named pipe, socket or device at the
+	// folder's path is refused with nothing changed, since clearing it
+	// would mean examining it (opening a pipe blocks), and a symbolic link
+	// keeps the rule above (applyMkdir replaces it). Through 1.0.26 a kind
+	// change was never cleared, so the folder's mkdir met the file, or the
+	// file's create met the folder, and the run failed part way.
+	clearing := make(map[string]bool) // abs paths cleared for another kind
+	var unclearable []string          // "PATH (kind)"
 	for relPath, info := range currentFiles {
-		if accounted(relPath) || aliasOf[relPath] != "" {
+		if aliasOf[relPath] != "" {
 			continue
 		}
+		base := strings.TrimSuffix(relPath, "/")
+		asFile, asFolder := targetAccountedFor[base], targetAccountedFor[base+"/"]
+		if other, ok := kindOf[relPath]; ok && !asFile && !asFolder {
+			// the target names it under a spelling this folder folds onto it
+			asFile, asFolder = !strings.HasSuffix(other, "/"), strings.HasSuffix(other, "/")
+		}
 		absPath := filepath.Join(dirPath, filepath.FromSlash(relPath))
+		kindChange := false
+		switch {
+		case info.IsDir() && asFile && !asFolder:
+			kindChange = true // a folder becomes a file
+		case !info.IsDir() && asFolder && !asFile:
+			switch {
+			case info.Mode().IsRegular():
+				kindChange = true // a file becomes a folder
+			case info.Mode()&os.ModeSymlink != 0:
+				// the rule above: applyMkdir replaces the link
+			default:
+				unclearable = append(unclearable, absPath+" ("+kindName(info.Mode())+")")
+			}
+		}
+		if !kindChange && (asFile || asFolder) {
+			continue
+		}
+		if kindChange {
+			clearing[absPath] = true
+		}
 		if info.IsDir() {
 			rmdirs = append(rmdirs, Operation{
 				Type: OpRmdir,
@@ -351,6 +394,11 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 				ContentID: currentIDs[relPath],
 			})
 		}
+	}
+
+	if len(unclearable) > 0 {
+		sort.Strings(unclearable)
+		return nil, unclearableErrors(unclearable)
 	}
 
 	// 5. Move optimization: if a file is being removed and the same C4 ID
@@ -366,7 +414,10 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 
 	var filteredCreates []Operation
 	for _, op := range creates {
-		if rmIdx, ok := removeByID[op.ContentID]; ok {
+		// A create at or under a path cleared for another kind stays a
+		// create: its bytes come from what staging kept, since a move into
+		// it would have to wait for the clearing it is part of.
+		if rmIdx, ok := removeByID[op.ContentID]; ok && !underAny(op.Path, clearing) {
 			moves = append(moves, Operation{
 				Type:      OpMove,
 				Path:      op.Path,
@@ -585,7 +636,18 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 	byDepth(removes, false) // deep first
 	byDepth(rmdirs, false)  // a folder after what was in it
 
+	// A name that changes kind is cleared before anything is made: the
+	// moves out of it, then the removes at and under it (deep first), then
+	// its rmdir, ahead of the mkdirs. With no kind change this is empty,
+	// and the order is the one above.
+	clearMoves, moves := splitOps(moves, func(op Operation) bool { return underAny(op.SrcPath, clearing) })
+	clearRemoves, removes := splitOps(removes, func(op Operation) bool { return underAny(op.Path, clearing) })
+	clearRmdirs, rmdirs := splitOps(rmdirs, func(op Operation) bool { return underAny(op.Path, clearing) })
+
 	var ops []Operation
+	ops = append(ops, clearMoves...)
+	ops = append(ops, clearRemoves...)
+	ops = append(ops, clearRmdirs...)
 	ops = append(ops, mkdirs...)
 	ops = append(ops, moves...)
 	ops = append(ops, creates...)
@@ -599,7 +661,7 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 	for rel, id := range currentIDs {
 		held[filepath.Join(dirPath, filepath.FromSlash(rel))] = id
 	}
-	return &Plan{Operations: ops, Refused: refused, MayCollide: mayCollide, Unmeasured: unmeasured, Respell: respell, held: held}, nil
+	return &Plan{Operations: ops, Refused: refused, MayCollide: mayCollide, Unmeasured: unmeasured, Respell: respell, held: held, clearing: clearing}, nil
 }
 
 // trustedID returns the target entry's C4 ID without hashing when
@@ -767,6 +829,61 @@ func (e fileAndFolderErrors) Error() string {
 		}
 		folder := filepath.Join(e.dirPath, filepath.FromSlash(parent))
 		lines[i] = "can't write " + folder + ": the description names both the file " + name + " and the folder " + name + "/ there, and a folder can't hold both"
+	}
+	return strings.Join(lines, "\n")
+}
+
+// underAny reports whether path is one of paths or lies under one.
+func underAny(path string, paths map[string]bool) bool {
+	for p := strings.TrimSuffix(path, string(filepath.Separator)); ; {
+		if paths[p] || paths[p+string(filepath.Separator)] {
+			return true
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return false
+		}
+		p = parent
+	}
+}
+
+// splitOps splits ops into those in for which keep is true and the rest,
+// each in its order.
+func splitOps(ops []Operation, keep func(Operation) bool) (in, rest []Operation) {
+	for _, op := range ops {
+		if keep(op) {
+			in = append(in, op)
+		} else {
+			rest = append(rest, op)
+		}
+	}
+	return in, rest
+}
+
+// kindName names a file mode's kind for a person.
+func kindName(m os.FileMode) string {
+	switch {
+	case m&os.ModeNamedPipe != 0:
+		return "a named pipe"
+	case m&os.ModeSocket != 0:
+		return "a socket"
+	case m&os.ModeCharDevice != 0:
+		return "a character device"
+	case m&os.ModeDevice != 0:
+		return "a device"
+	}
+	return "not a regular file"
+}
+
+// unclearableErrors refuses a plan naming each path where the target wants
+// a folder and the destination holds something other than a regular file,
+// a folder or a link, with its kind.
+type unclearableErrors []string
+
+func (e unclearableErrors) Error() string {
+	lines := make([]string, len(e))
+	for i, p := range e {
+		lines[i] = "can't make a folder at " + p + ": only a regular file is replaced by a folder, and nothing was changed"
 	}
 	return strings.Join(lines, "\n")
 }
