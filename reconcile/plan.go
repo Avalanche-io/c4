@@ -83,10 +83,26 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 	currentIDs := make(map[string]c4.ID)         // relative path -> C4 ID
 	idToCurrentPaths := make(map[c4.ID][]string) // C4 ID -> relative paths
 
+	// A folder the walk can't list leaves everything under it unknown: no
+	// file there could be compared, and none the target doesn't name could
+	// be planned for removal. The plan is refused, naming each such folder
+	// (for an entry that couldn't be examined, the folder holding it).
+	// Through 1.0.26 the walk skipped it, so a caller that plans and
+	// applies directly was told the folder was reconciled while it held
+	// files the target doesn't name. A folder it can list but not write is
+	// planned as before (see openFolders).
+	unlistable := make(map[string]error)
 	if info, err := os.Stat(dirPath); err == nil && info.IsDir() {
 		filepath.Walk(dirPath, func(path string, info os.FileInfo, err error) error {
 			if err != nil {
-				return nil // skip unreadable entries
+				folder := path
+				if path != dirPath && (info == nil || !info.IsDir()) {
+					folder = filepath.Dir(path)
+				}
+				if _, seen := unlistable[folder]; !seen {
+					unlistable[folder] = err
+				}
+				return nil
 			}
 			rel, err := filepath.Rel(dirPath, path)
 			if err != nil || rel == "." {
@@ -119,6 +135,9 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 			}
 			return nil
 		})
+	}
+	if len(unlistable) > 0 {
+		return nil, newFolderReadErrors(unlistable)
 	}
 
 	// A target path missing under its exact spelling may still be on disk:
@@ -663,3 +682,31 @@ func (e contentReadErrors) Error() string {
 }
 
 func (e contentReadErrors) Unwrap() error { return e[0].err }
+
+// folderReadErrors refuses a plan naming each destination folder the walk
+// couldn't list, in path order, with its error. It unwraps to the first.
+type folderReadErrors []folderReadError
+
+type folderReadError struct {
+	folder string
+	err    error
+}
+
+func newFolderReadErrors(unlistable map[string]error) folderReadErrors {
+	e := make(folderReadErrors, 0, len(unlistable))
+	for folder, err := range unlistable {
+		e = append(e, folderReadError{folder, err})
+	}
+	sort.Slice(e, func(i, j int) bool { return e[i].folder < e[j].folder })
+	return e
+}
+
+func (e folderReadErrors) Error() string {
+	lines := make([]string, len(e))
+	for i, f := range e {
+		lines[i] = "can't read the folder " + f.folder + ": " + f.err.Error()
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (e folderReadErrors) Unwrap() error { return e[0].err }
