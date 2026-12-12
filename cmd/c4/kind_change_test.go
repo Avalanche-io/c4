@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// c4 patch writes a name that changes kind, both ways, on the release
-// lead's shapes (fronts/vfy-kind-change-s43.sh): t0 = {x (a file), keep},
+// c4 patch writes a name that changes kind, both ways, on two shapes:
+// t0 = {x (a file), keep},
 // t1 = {x/ = {y}, keep}, each made by c4 id -s on a real tree, applied onto
 // a copy of the other. A scan afterwards is the target, under the default
 // and --no-store; and the revert c4 patch prints brings the start back

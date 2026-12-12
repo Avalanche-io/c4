@@ -108,7 +108,7 @@ func TestPlanRefusesAFileAndAFolderOfOneName(t *testing.T) {
 }
 
 // A replace of a file by a folder of its name, or of a folder by a file,
-// is written (S43), and the result is the target exactly: no mode or time
+// is written, and the result is the target exactly: no mode or time
 // of one kind is carried onto the other. Through 1.0.26 the replace failed
 // part way, and the folder's mkdir met the file, was counted as skipped,
 // and the folder's mode and time were set on the file (-rw-r--r-- became

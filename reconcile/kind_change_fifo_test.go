@@ -15,7 +15,8 @@ import (
 // Only a regular file is cleared for a folder of its name. A named pipe at
 // x, where the target wants folder x/, is refused, naming the path and its
 // kind, with nothing changed and nothing opened: opening a pipe with no
-// writer blocks for ever (the store's own hang, ledger S20, was that).
+// writer blocks for ever (the store's own hang when a non-file sat at an
+// object's path was that).
 func TestKindChangeRefusesANamedPipe(t *testing.T) {
 	root := t.TempDir()
 	want := kindTree(t, root, "want", map[string]string{"keep": "keep\n", "x/y": "y\n"})
