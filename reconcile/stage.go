@@ -94,6 +94,9 @@ func (r *Reconciler) stage(plan *Plan) (unstage func(res *Result), err error) {
 				return nil, fmt.Errorf("%s, which held bytes the target still needs (%s), is no longer a file, so nothing is changed", p, id)
 			}
 			dir := filepath.Dir(p)
+			if c := outermostCleared(dir, plan.clearing); c != "" {
+				dir = filepath.Dir(c) // beside the folder being cleared, not in it
+			}
 			sf, ok := folders[dir]
 			if !ok {
 				if info, err := os.Stat(dir); err == nil {
@@ -151,4 +154,20 @@ func placed(plan *Plan, id c4.ID) bool {
 		}
 	}
 	return false
+}
+
+// outermostCleared returns the outermost of dir and its parents that is a
+// folder being cleared for a file of its name, or "".
+func outermostCleared(dir string, clearing map[string]bool) string {
+	found := ""
+	for d := dir; ; {
+		if clearing[d] || clearing[d+string(filepath.Separator)] {
+			found = d
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			return found
+		}
+		d = parent
+	}
 }
