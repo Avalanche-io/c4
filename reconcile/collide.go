@@ -135,7 +135,7 @@ func measureFolds(destDir string, members []string) ([][]string, error) {
 		}
 		at = next
 	}
-	probe, err := os.MkdirTemp(at, ".c4-fold-probe-")
+	probe, err := makeProbeDir(at, probePrefix)
 	if err != nil {
 		return nil, err
 	}
@@ -182,6 +182,12 @@ func measureFolds(destDir string, members []string) ([][]string, error) {
 	}
 	return sets, nil
 }
+
+// probePrefix names the throwaway folders the measurement makes.
+const probePrefix = ".c4-fold-probe-"
+
+// makeProbeDir makes a probe folder; a variable so a test can count them.
+var makeProbeDir = os.MkdirTemp
 
 func parentOf(p string) string {
 	b := strings.TrimSuffix(p, "/")

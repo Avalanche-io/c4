@@ -1,0 +1,241 @@
+package reconcile
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Avalanche-io/c4"
+	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/scan"
+	"github.com/Avalanche-io/c4/store"
+)
+
+// A real Plan measures how a destination folder folds names by making a
+// throwaway folder inside it, which changes the folder's time. A folder is
+// probed only where two of its would-be sibling names could fold under one
+// of the classes the probe is there for (foldKey), and a probed folder
+// gets its time back. Through 1.0.26 every folder whose target listed two
+// or more children was probed and kept the time of planning: a settled
+// tree's re-plan was not empty, and a refused run left the destination
+// changed.
+
+// countProbes counts the probe folders made while the test runs, and the
+// folders they were made in.
+func countProbes(t *testing.T) *[]string {
+	t.Helper()
+	var at []string
+	orig := makeProbeDir
+	makeProbeDir = func(dir, pattern string) (string, error) {
+		at = append(at, dir)
+		return orig(dir, pattern)
+	}
+	t.Cleanup(func() { makeProbeDir = orig })
+	return &at
+}
+
+// probeFolderTimes is every folder's mtime under root, root included.
+func probeFolderTimes(t *testing.T, root string) map[string]time.Time {
+	t.Helper()
+	out := map[string]time.Time{}
+	filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+		if err == nil && info.IsDir() {
+			out[p] = info.ModTime()
+		}
+		return nil
+	})
+	return out
+}
+
+func changedFolders(before, after map[string]time.Time) []string {
+	var out []string
+	for p, t0 := range before {
+		if t1, ok := after[p]; !ok || !t1.Equal(t0) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// probeScanOf is a full scan of dir (C4 IDs included).
+func probeScanOf(t *testing.T, dir string) *c4m.Manifest {
+	t.Helper()
+	m, err := scan.NewGenerator().GenerateFromPath(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func probeScanText(t *testing.T, dir string) string {
+	t.Helper()
+	b, err := c4m.Marshal(probeScanOf(t, dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+var probeSettled = time.Date(2021, 3, 4, 5, 6, 0, 0, time.UTC)
+
+func settleTree(t *testing.T, root string) {
+	t.Helper()
+	var dirs []string
+	filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+		if err != nil {
+			return nil
+		}
+		if info.IsDir() {
+			dirs = append(dirs, p)
+			return nil
+		}
+		os.Chtimes(p, probeSettled, probeSettled)
+		return nil
+	})
+	for i := len(dirs) - 1; i >= 0; i-- {
+		os.Chtimes(dirs[i], probeSettled, probeSettled)
+	}
+}
+
+// A real re-plan of a tree already in its described state probes nothing,
+// changes no folder's time, and plans nothing.
+func TestARealReplanOfASettledTreeProbesNothing(t *testing.T) {
+	dest := t.TempDir()
+	for i := 0; i < 1000; i++ {
+		d := filepath.Join(dest, fmt.Sprintf("f%04d", i))
+		os.MkdirAll(d, 0o755)
+		os.WriteFile(filepath.Join(d, "a.txt"), []byte(fmt.Sprintf("a %d\n", i)), 0o644)
+		os.WriteFile(filepath.Join(d, "b.txt"), []byte(fmt.Sprintf("b %d\n", i)), 0o644)
+	}
+	settleTree(t, dest)
+	target := probeScanOf(t, dest)
+	before := probeFolderTimes(t, dest)
+	probes := countProbes(t)
+	plan, err := New(WithSource(store.NewRAM())).Plan(target, dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*probes) != 0 {
+		t.Errorf("%d probes made, want 0 (first in %s)", len(*probes), (*probes)[0])
+	}
+	if ch := changedFolders(before, probeFolderTimes(t, dest)); len(ch) != 0 {
+		t.Errorf("%d folder times changed by planning, want 0", len(ch))
+	}
+	if len(plan.Operations) != 0 {
+		t.Errorf("%d operations planned for a settled tree, want 0 (first %v %s)", len(plan.Operations), plan.Operations[0].Type, plan.Operations[0].Path)
+	}
+}
+
+// foldPairs are one name pair of each class the probe measures: case,
+// Unicode forms (NFC and NFD), and ß and ss.
+var foldPairs = [][2]string{
+	{"README.md", "readme.md"},
+	{"é.txt", "é.txt"},
+	{"straße", "strasse"},
+}
+
+// A folder whose target holds a pair of each class is probed, and gets its
+// time back.
+func TestAFolderHoldingFoldPairsIsProbedAndKeepsItsTime(t *testing.T) {
+	dest := t.TempDir()
+	d := filepath.Join(dest, "d")
+	os.MkdirAll(d, 0o755)
+	settleTree(t, dest)
+	ts := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	src := store.NewRAM()
+	target := c4m.NewManifest()
+	target.AddEntry(&c4m.Entry{Name: "d/", Mode: os.ModeDir | 0o755, Timestamp: probeSettled, Size: -1})
+	for _, p := range foldPairs {
+		for _, n := range p {
+			c := fmt.Sprintf("bytes of %q\n", n)
+			id, err := src.Put(strings.NewReader(c))
+			if err != nil {
+				t.Fatal(err)
+			}
+			target.AddEntry(&c4m.Entry{Name: n, Mode: 0o644, Timestamp: ts, Size: int64(len(c)), C4ID: id, Depth: 1})
+		}
+	}
+	target.SortEntries()
+	before := probeFolderTimes(t, dest)
+	probes := countProbes(t)
+	if _, err := New(WithSource(src)).Plan(target, dest); err != nil {
+		t.Fatal(err)
+	}
+	probedD := false
+	for _, at := range *probes {
+		probedD = probedD || at == d
+	}
+	if !probedD {
+		t.Errorf("d/ was not probed (probes at %v)", *probes)
+	}
+	if ch := changedFolders(before, probeFolderTimes(t, dest)); len(ch) != 0 {
+		t.Errorf("planning changed these folders' times: %v", ch)
+	}
+	if entries, _ := os.ReadDir(d); len(entries) != 0 {
+		t.Errorf("a probe was left in d/: %v", entries)
+	}
+}
+
+// A folder that already holds a name exactly, where the target keeps it and
+// adds one new name that may fold onto it, is probed: one new name against
+// an existing one is still a pair.
+func TestOneNewNameBesideAnExistingOneIsProbed(t *testing.T) {
+	dest := t.TempDir()
+	os.WriteFile(filepath.Join(dest, "Readme.md"), []byte("old\n"), 0o644)
+	settleTree(t, dest)
+	target := probeScanOf(t, dest)
+	src := store.NewRAM()
+	id, err := src.Put(strings.NewReader("new\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target.AddEntry(&c4m.Entry{Name: "README.md", Mode: 0o644, Timestamp: probeSettled, Size: 4, C4ID: id})
+	target.SortEntries()
+	probes := countProbes(t)
+	if _, err := New(WithSource(src)).Plan(target, dest); err != nil {
+		t.Fatal(err)
+	}
+	if len(*probes) != 1 {
+		t.Errorf("%d probes, want 1, for README.md beside an existing Readme.md", len(*probes))
+	}
+}
+
+// A run refused for missing content leaves the destination as a scan saw
+// it before: two plain new names (nothing to measure), and a new pair that
+// may fold (measured, and the folder's time given back).
+func TestARefusedRunLeavesTheDestinationAsItWas(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		names [2]string
+	}{
+		{"two plain new names", [2]string{"x.txt", "y.txt"}},
+		{"a new pair that may fold", [2]string{"New.txt", "new.txt"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dest := t.TempDir()
+			os.MkdirAll(filepath.Join(dest, "sub"), 0o755)
+			os.WriteFile(filepath.Join(dest, "sub", "a.txt"), []byte("a\n"), 0o644)
+			settleTree(t, dest)
+			prior := probeScanText(t, dest)
+			target := probeScanOf(t, dest)
+			for _, n := range tc.names {
+				body := "nowhere: " + n + "\n"
+				target.AddEntry(&c4m.Entry{Name: n, Mode: 0o644, Timestamp: probeSettled, Size: int64(len(body)), C4ID: c4.Identify(strings.NewReader(body)), Depth: 1})
+			}
+			target.SortEntries()
+			plan, err := New(WithSource(store.NewRAM())).Plan(target, dest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if plan.IsComplete() {
+				t.Fatalf("the plan is complete; its content is in no source")
+			}
+			if now := probeScanText(t, dest); now != prior {
+				t.Errorf("a refused run changed the destination:\nbefore:\n%s\nafter:\n%s", prior, now)
+			}
+		})
+	}
+}
