@@ -18,9 +18,8 @@ import (
 
 // A real Plan measures how a destination folder folds names by making a
 // throwaway folder inside it, which changes the folder's time. A folder is
-// probed only where two of its would-be sibling names could fold under one
-// of the classes the probe is there for (foldKey), and a probed folder
-// gets its time back. Through 1.0.26 every folder whose target listed two
+// probed only where the target gives it a name it doesn't already list
+// under exactly that spelling, and a probed folder gets its time back. Through 1.0.26 every folder whose target listed two
 // or more children was probed and kept the time of planning: a settled
 // tree's re-plan was not empty, and a refused run left the destination
 // changed.
@@ -242,45 +241,10 @@ func TestARefusedRunLeavesTheDestinationAsItWas(t *testing.T) {
 	}
 }
 
-// foldKey keys alike every pair the probe's own test list says a folder may
-// take for one (collidingPairs), and the pairs of each class it names; the
-// control pair, and names that only differ outside every class, stay apart.
-func TestFoldKeyKeysEveryProbedPairAlike(t *testing.T) {
-	alike := [][2]string{
-		{"Σ.txt", "σ.txt"},    // Σ and σ
-		{"K", "k"},            // the Kelvin sign and k
-		{"STRASSE", "straẞe"}, // capital ẞ
-		{"ṿ", "ṿ"},           // a letter with a mark below
-		{"한", "한"},          // a Hangul syllable and its jamo
-		{"a;b", "a;b"},        // the Greek question mark decomposes to ';'
-	}
-	for _, p := range collidingPairs {
-		if p[0] == "a.txt" {
-			continue // the control
-		}
-		alike = append(alike, p)
-	}
-	for _, p := range alike {
-		if foldKey(p[0]) != foldKey(p[1]) {
-			t.Errorf("foldKey(%q) = %q, foldKey(%q) = %q; want alike", p[0], foldKey(p[0]), p[1], foldKey(p[1]))
-		}
-	}
-	for _, p := range [][2]string{{"a.txt", "b.txt"}, {"x.txt", "y.txt"}, {"f0001", "f0002"}, {"a.txt", "a.txt.bak"}} {
-		if foldKey(p[0]) == foldKey(p[1]) {
-			t.Errorf("foldKey keys %q and %q alike (%q)", p[0], p[1], foldKey(p[0]))
-		}
-	}
-}
-
 // Two names a folder already lists exactly are already told apart: a
-// settled folder holding two names foldKey keys alike is not probed again.
-// The pair (two CJK characters) keys alike only through the Unicode-form
-// placeholder; no volume folds it, so the test holds everywhere.
+// settled folder holding them is not measured again.
 func TestAPairAlreadyListedExactlyIsNotProbed(t *testing.T) {
 	a, b := "\u65e5.txt", "\u6708.txt" // 日.txt, 月.txt
-	if foldKey(a) != foldKey(b) {
-		t.Fatalf("foldKey keys %q and %q apart; the test needs a pair it keys alike", a, b)
-	}
 	dest := t.TempDir()
 	if pairFolds(t, dest, a, b) {
 		t.Skip("this volume folds the pair")
@@ -298,8 +262,8 @@ func TestAPairAlreadyListedExactlyIsNotProbed(t *testing.T) {
 	}
 }
 
-// A name the folder lists that the target doesn't name is one of the
-// would-be siblings too: a new name that may fold onto it makes a probe.
+// A new name beside one the folder lists only on disk (the target doesn't
+// name it) is measured.
 func TestANameOnlyOnDiskCountsAsASibling(t *testing.T) {
 	dest := t.TempDir()
 	os.WriteFile(filepath.Join(dest, "Readme.md"), []byte("old\n"), 0o644)
