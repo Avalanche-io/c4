@@ -2,6 +2,65 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ A file replaced by a folder of its name, or a folder by a file, failed part way
+
+Through 1.0.26 `c4 patch` couldn't write a name that changes kind, though
+`c4 diff` writes such patches. A file `x` replaced by a folder `x/`:
+exit 1, "mkdir D/x: not a directory", x left a file (and given the
+folder's mode, the entry below). A folder `x/` replaced by a file `x`:
+exit 1, "rename … D/x: file exists", the folder's files removed, the
+folder left empty, the file not made (measured on 1.0.26, with and
+without `--no-store`). The planner took `x` and `x/` for one name, so it
+never planned the old entry's removal: the folder's mkdir met the file,
+or the file's create met the folder.
+
+Now the old entry is cleared before anything is made at its path: the
+moves out of it, then the removes at and under it, then its folder's
+removal, ahead of every new folder. Both ways are written, and a scan
+afterwards is the description, under the default and `--no-store`; the
+prior state the default captures is restored exactly by the printed
+revert. A kind change crossed with a rename (x moved to y while x becomes
+a folder, or x/y moved to x while x/ becomes a file) is written too, its
+bytes kept by staging while the old entry is cleared. On a folder that
+folds names, a file `X` under a description's folder `x/`, or a folder
+`X/` under its file `x`, is written exactly, in the description's
+spelling. A description that names both the `X` there and an `x/` of the
+other kind leaves the `X` as it is: the fold probe refuses one of the
+two, and the other can't be made over it, which the run reports. Through
+1.0.26 the probe's winner was respelled onto the `X` of the other kind,
+renaming the file `X` to `x`.
+
+Only a regular file is cleared for a folder. A named pipe, socket or
+device where the description wants a folder is refused before anything
+changes, and nothing opens it: "can't make a folder at D/x (a named
+pipe): only a regular file is replaced by a folder, and nothing was
+changed". A symbolic link there is replaced, as before. A plan with no
+kind change is unchanged, operation for operation. Exit codes, exported
+names and C4 IDs are unchanged.
+
+### ⚠ A failed run set a folder's mode on a file of its name
+
+When a description put a folder `x/` where the destination held a file
+`x`, the folder's mkdir met the file, was counted as skipped, and the
+folder's mode and time were then set on the file: in a run that failed
+with "mkdir D/x: not a directory", `D/x` went from `-rw-r--r--` to
+`-rwxr-xr-x` (measured on 1.0.26, through `c4 patch` with and without
+`--no-store`). It happened both for a description that replaces the
+file with the folder and for one that names the file `x` and the folder
+`x/` side by side, which a patch made for another state can produce.
+
+Now nothing of one kind is set on a path of the other: a folder's mode
+and time are never set on a file, nor a file's on a folder, and the
+apply names the path instead ("can't make the folder D/x: a file is
+there, and nothing of the folder's was set on it"). A description that
+names a file and a folder of one name in one folder is refused before
+anything changes, since a folder can't hold both: "can't write D: the
+description names both the file x and the folder x/ there". A file
+replaced by a folder of its name, or a folder by a file, is now written
+(see "A file replaced by a folder of its name, or a folder by a file,
+failed part way" above). Exit codes, exported names and C4 IDs are
+unchanged.
+
 ### ⚠ `c4 id -s` and `c4 patch` went on after their store's write barrier failed
 
 `c4 id -s` stores in a batch and makes it durable with one write barrier

@@ -161,6 +161,11 @@ type Plan struct {
 	// held is each destination file's C4 ID as Plan read it, by absolute
 	// path: what Apply stages before destroying it (see stage).
 	held map[string]c4.ID
+	// clearing is each path Plan clears because its name changes kind (a
+	// file becoming a folder, or a folder a file), by absolute path.
+	// Staging keeps bytes outside these, so a folder being cleared can be
+	// emptied and removed.
+	clearing map[string]bool
 }
 
 // Collision is two sibling target names that may name one entry in the
