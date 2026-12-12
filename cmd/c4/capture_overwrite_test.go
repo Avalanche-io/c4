@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -61,7 +62,22 @@ func TestCaptureStoresWhatAnOverwriteDestroys(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			s := store.NewRAM()
+			// The capture reads its objects back through the configured
+			// store, so it is given that store.
+			old, had := os.LookupEnv("C4_STORE")
+			os.Setenv("C4_STORE", filepath.Join(root, "store"))
+			defer func() {
+				if had {
+					os.Setenv("C4_STORE", old)
+				} else {
+					os.Unsetenv("C4_STORE")
+				}
+			}()
+			os.MkdirAll(filepath.Join(root, "store"), 0o755)
+			s, err := store.OpenStore()
+			if err != nil || s == nil {
+				t.Fatalf("store: %v", err)
+			}
 			capturePreState(s, current, target, priorDir)
 			for _, body := range c.stored {
 				if !s.Has(c4.Identify(strings.NewReader(body))) {
