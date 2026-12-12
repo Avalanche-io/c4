@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"io/fs"
 	"math/rand"
 	"net/http"
 	"net/url"
@@ -157,6 +158,12 @@ func (s *S3Store) Open(id c4.ID) (io.ReadCloser, error) {
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
+		// A 404 is an object the bucket doesn't hold: fs.ErrNotExist, so a
+		// caller tells absent from unreadable. Through 1.0.26 every
+		// non-200 was a plain error.
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("s3 open %s: %s: %w", id, parseS3Error(body, resp.StatusCode), fs.ErrNotExist)
+		}
 		return nil, fmt.Errorf("s3 open %s: %s", id, parseS3Error(body, resp.StatusCode))
 	}
 	return resp.Body, nil
