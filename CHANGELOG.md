@@ -99,6 +99,26 @@ defeats `-s --no-store`, which asks the store whether it holds the
 object.
 **No C4 ID changes.**
 
+### ⚠ A directory at an object's name in the store read as the object
+
+A tree store took anything at an object's path for the object. With a
+directory there, `Has` said the object was held, `Put` stored nothing and
+reported success, and `Open` opened the directory. So `c4 patch`, whose
+prior-state capture asks `Has` first, skipped storing the only copy of a
+file it then removed, and printed "prior state stored", exit 0. Measured on
+this line: with a directory at `st/<ID>`, the file was removed and its bytes
+were nowhere, and the printed revert failed ("is a directory").
+
+Now an object is a regular file. A directory, a link to a directory or a
+named pipe at an object's path, exact case or under a case-folded shard,
+holds none of its bytes:
+- `Has` and the store's lookups say not held;
+- `Open` says not found, and never opens it (opening a named pipe would
+  block);
+- `Put` tries to store the object and reports when it can't.
+
+A real copy elsewhere is still found.
+
 ### ⚠ A store reported an object it held as absent
 
 A tree store answered "no such file or directory", and `Has` false, for an
