@@ -654,11 +654,26 @@ func maybeCapturePreState(s store.Store, current, target *c4m.Manifest, dirPath 
 // durability is one default behavior (D2). See design/safety-defaults.md.
 func capturePreState(s store.Store, current, target *c4m.Manifest, dirPath string) (c4.ID, error) {
 	// Content is vanishing if its ID appears nowhere among the target's
-	// files: the post-patch tree cannot supply it at revert time.
+	// files: the post-patch tree cannot supply it at revert time. So is
+	// content whose path the target overwrites with other bytes, unless a
+	// path keeps it unchanged: elsewhere in the target it is reached only
+	// by a copy, after its file is overwritten, and a run that stops
+	// between the two must still be revertible. (A path the target drops
+	// is moved, never copied, so a rename stores nothing.) Through 1.0.26
+	// only the first kind was stored, and a run that lost such bytes
+	// printed a revert that could not restore them.
 	targetIDs := make(map[c4.ID]bool, len(target.Entries))
 	for _, e := range target.Entries {
 		if !e.IsDir() && !e.C4ID.IsNil() {
 			targetIDs[e.C4ID] = true
+		}
+	}
+	targetPaths := c4m.EntryPaths(target.Entries)
+	currentPaths := c4m.EntryPaths(current.Entries)
+	inPlace := make(map[c4.ID]bool)
+	for path, e := range currentPaths {
+		if t := targetPaths[path]; t != nil && !e.IsDir() && !e.C4ID.IsNil() && t.C4ID == e.C4ID {
+			inPlace[e.C4ID] = true
 		}
 	}
 
@@ -667,12 +682,10 @@ func capturePreState(s store.Store, current, target *c4m.Manifest, dirPath strin
 	// the target lists the same path with no C4 ID; anywhere else it is
 	// removed or overwritten, so the capture stops. Through 1.0.26 it was
 	// skipped as if there were nothing to store, and then removed.
-	targetPaths := c4m.EntryPaths(target.Entries)
-
 	var notStored []string          // "PATH: why"
 	var queued []string             // paths whose bytes this capture stored
 	vanishing := map[c4.ID]string{} // C4 ID -> a path holding it, read back below
-	for path, e := range c4m.EntryPaths(current.Entries) {
+	for path, e := range currentPaths {
 		if e.IsDir() || e.Target != "" {
 			continue
 		}
@@ -682,7 +695,9 @@ func capturePreState(s store.Store, current, target *c4m.Manifest, dirPath strin
 			}
 			continue
 		}
-		if targetIDs[e.C4ID] {
+		t := targetPaths[path]
+		overwritten := t != nil && t.C4ID != e.C4ID && !inPlace[e.C4ID]
+		if targetIDs[e.C4ID] && !overwritten {
 			continue
 		}
 		if e.IsSequence {
