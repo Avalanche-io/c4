@@ -94,20 +94,22 @@ the folders above it stay, and `c4 patch` exits 1. `Apply`'s signature
 and its error are unchanged: a kept file is an entry in `Result.Errors`,
 it is not counted in `Removed`, and a folder kept because it still holds
 such a file is counted in `Skipped`. The store-before-removing option
-has carried this since 1.0.0. A folder at the object's path still
-defeats `-s --no-store`, which asks the store whether it holds the
-object.
+has carried this since 1.0.0. A folder at the object's path no longer
+defeats it (next entry).
 **No C4 ID changes.**
 
 ### ⚠ A directory at an object's name in the store read as the object
 
 A tree store took anything at an object's path for the object. With a
 directory there, `Has` said the object was held, `Put` stored nothing and
-reported success, and `Open` opened the directory. So `c4 patch`, whose
-prior-state capture asks `Has` first, skipped storing the only copy of a
-file it then removed, and printed "prior state stored", exit 0. Measured on
-this line: with a directory at `st/<ID>`, the file was removed and its bytes
-were nowhere, and the printed revert failed ("is a directory").
+reported success, and `Open` opened the directory. So through 1.0.26
+`c4 patch`, whose prior-state capture asks `Has` first, skipped storing the
+only copy of a file it then removed, and printed "prior state stored", exit
+0; the printed revert failed ("is a directory"). On this line the capture
+reads each object back (previous entry), so those runs now stop, but
+`c4 patch -s --no-store` still asked only `Has` before removing: measured
+before this change, with a directory at `<store>/<ID>`, all three reconcile
+forms removed the only copy and exited 0.
 
 Now an object is a regular file. A directory, a link to a directory or a
 named pipe at an object's path, exact case or under a case-folded shard,
@@ -117,7 +119,8 @@ holds none of its bytes:
   block);
 - `Put` tries to store the object and reports when it can't.
 
-A real copy elsewhere is still found.
+A real copy elsewhere is still found. `c4 patch -s --no-store` now keeps
+such a file, names it and exits 1.
 
 ### ⚠ A store reported an object it held as absent
 
