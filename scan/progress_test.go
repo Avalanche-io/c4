@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 // buildProgressFixture creates a tree with at least 2000 entries under root.
@@ -35,17 +36,27 @@ func TestWithProgress(t *testing.T) {
 	defer os.RemoveAll(root)
 	buildProgressFixture(t, root)
 
+	// The callback runs inside the scan, so holding the first one holds the
+	// scan: the scan's own clock must then move by about that much. A walk
+	// this small can finish inside one tick of a coarse clock (Windows), so
+	// without the hold a correct Elapsed can read 0.
+	const hold = 40 * time.Millisecond
 	var mu sync.Mutex
 	var fires []ScanStats
 	cb := func(s ScanStats) {
 		mu.Lock()
 		fires = append(fires, s)
+		if len(fires) == 1 {
+			time.Sleep(hold)
+		}
 		mu.Unlock()
 	}
 
 	// Use ModeMetadata to skip C4 ID computation — faster, and the entry
 	// counts stay easy to reason about.
+	before := time.Now()
 	m, err := Dir(root, WithMode(ModeMetadata), WithProgress(cb))
+	outer := time.Since(before)
 	if err != nil {
 		t.Fatalf("Dir: %v", err)
 	}
@@ -61,8 +72,14 @@ func TestWithProgress(t *testing.T) {
 	if last.Files+last.Dirs != last.Entries {
 		t.Errorf("Files(%d)+Dirs(%d) != Entries(%d)", last.Files, last.Dirs, last.Entries)
 	}
-	if last.Elapsed <= 0 {
-		t.Errorf("Elapsed = %v, want > 0", last.Elapsed)
+	for i := 1; i < len(fires); i++ {
+		if fires[i].Elapsed < fires[i-1].Elapsed {
+			t.Errorf("Elapsed went back: fire %d %v, fire %d %v", i-1, fires[i-1].Elapsed, i, fires[i].Elapsed)
+		}
+	}
+	// At least the hold less a coarse tick; at most the time around Dir.
+	if last.Elapsed < hold/2 || last.Elapsed > outer {
+		t.Errorf("Elapsed = %v, want between %v and %v (the scan was held %v)", last.Elapsed, hold/2, outer, hold)
 	}
 }
 
