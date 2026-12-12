@@ -145,6 +145,15 @@ func TestReplacingAFileWithAFolderSetsNoFolderMetadataOnTheFile(t *testing.T) {
 	if len(res.Errors) == 0 {
 		t.Fatal("Apply reported no error; the replace is expected to fail until it is made to work")
 	}
+	named := false
+	for _, e := range res.Errors {
+		if strings.Contains(e.Error(), "can't make the folder "+x+": a file is there") {
+			named = true
+		}
+	}
+	if !named {
+		t.Errorf("the mkdir onto the file x is not reported as such (it was counted as skipped): %v", res.Errors)
+	}
 	if after := statOf(t, x); after != before {
 		t.Errorf("x changed in a failed replace: %+v, was %+v", after, before)
 	}
