@@ -239,3 +239,33 @@ func TestARefusedRunLeavesTheDestinationAsItWas(t *testing.T) {
 		})
 	}
 }
+
+// foldKey keys alike every pair the probe's own test list says a folder may
+// take for one (collidingPairs), and the pairs of each class it names; the
+// control pair, and names that only differ outside every class, stay apart.
+func TestFoldKeyKeysEveryProbedPairAlike(t *testing.T) {
+	alike := [][2]string{
+		{"Σ.txt", "σ.txt"},    // Σ and σ
+		{"K", "k"},            // the Kelvin sign and k
+		{"STRASSE", "straẞe"}, // capital ẞ
+		{"ṿ", "ṿ"},           // a letter with a mark below
+		{"한", "한"},          // a Hangul syllable and its jamo
+		{"a;b", "a;b"},        // the Greek question mark decomposes to ';'
+	}
+	for _, p := range collidingPairs {
+		if p[0] == "a.txt" {
+			continue // the control
+		}
+		alike = append(alike, p)
+	}
+	for _, p := range alike {
+		if foldKey(p[0]) != foldKey(p[1]) {
+			t.Errorf("foldKey(%q) = %q, foldKey(%q) = %q; want alike", p[0], foldKey(p[0]), p[1], foldKey(p[1]))
+		}
+	}
+	for _, p := range [][2]string{{"a.txt", "b.txt"}, {"x.txt", "y.txt"}, {"f0001", "f0002"}, {"a.txt", "a.txt.bak"}} {
+		if foldKey(p[0]) == foldKey(p[1]) {
+			t.Errorf("foldKey keys %q and %q alike (%q)", p[0], p[1], foldKey(p[0]))
+		}
+	}
+}
