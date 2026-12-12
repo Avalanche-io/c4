@@ -62,6 +62,7 @@ func (r *Reconciler) Apply(plan *Plan, dirPath string) (*Result, error) {
 	// Folders this apply removed: the post-pass has nothing to set back
 	// for them.
 	removedDirs := make(map[string]bool)
+	failedDirs := make(map[string]bool) // folders whose mkdir failed: nothing of theirs is set
 	flush := func() {
 		r.applyCreates(creates, res)
 		creates = creates[:0]
@@ -78,6 +79,7 @@ func (r *Reconciler) Apply(plan *Plan, dirPath string) (*Result, error) {
 			made, err := r.applyMkdir(op, res)
 			if err != nil {
 				res.Errors = append(res.Errors, err)
+				failedDirs[op.Path] = true
 			}
 			if made {
 				freshDirs[op.Path] = true
@@ -144,10 +146,17 @@ func (r *Reconciler) Apply(plan *Plan, dirPath string) (*Result, error) {
 	// setting a child directory's timestamp doesn't reset its parent's.
 	if !r.dryRun {
 		folderPostPass(dirOps, opened, removedDirs, res, func(op Operation) {
+			if failedDirs[op.Path] {
+				return // its mkdir failed, and said so: nothing of the folder's is set there
+			}
 			if op.Type == OpChmod {
 				if err := r.applyChmod(op, res); err != nil {
 					res.Errors = append(res.Errors, err)
 				}
+				return
+			}
+			if err := kindMismatch(op.Path, op.Entry); err != nil {
+				res.Errors = append(res.Errors, err)
 				return
 			}
 			r.setMetadata(op.Path, op.Entry, freshDirs[op.Path])
@@ -229,6 +238,13 @@ func (r *Reconciler) applyMkdir(op Operation, res *Result) (made bool, err error
 		res.Skipped++
 		return false, nil
 	}
+	// A file (any non-folder but a link) at the folder's path is not the
+	// folder, and nothing of the folder's is set on it. Through 1.0.26
+	// the mkdir met it, counted it as skipped, and the post-pass set the
+	// folder's mode and time on the file.
+	if err == nil && info.Mode()&os.ModeSymlink == 0 {
+		return false, fmt.Errorf("can't make the folder %s: a file is there, and nothing of the folder's was set on it", op.Path)
+	}
 	if r.dryRun {
 		res.Created++
 		return false, nil
@@ -256,8 +272,11 @@ func (r *Reconciler) applyMkdir(op Operation, res *Result) (made bool, err error
 	}
 	if err := os.Mkdir(op.Path, mode.Perm()); err != nil {
 		if os.IsExist(err) {
-			res.Skipped++
-			return false, nil
+			if fi, lerr := os.Lstat(op.Path); lerr == nil && fi.IsDir() {
+				res.Skipped++
+				return false, nil
+			}
+			return false, fmt.Errorf("can't make the folder %s: something other than a folder is there, and nothing of the folder's was set on it", op.Path)
 		}
 		return false, err
 	}
@@ -459,6 +478,9 @@ func (r *Reconciler) applyChmod(op Operation, res *Result) error {
 	if op.Entry == nil {
 		return nil
 	}
+	if err := kindMismatch(op.Path, op.Entry); err != nil {
+		return err
+	}
 	info, err := os.Stat(op.Path)
 	if err != nil {
 		return err
@@ -484,6 +506,9 @@ func (r *Reconciler) applyChtimes(op Operation, res *Result) error {
 	}
 	if op.Entry == nil {
 		return nil
+	}
+	if err := kindMismatch(op.Path, op.Entry); err != nil {
+		return err
 	}
 	if op.Entry.TimestampIsNull() {
 		res.Skipped++
@@ -698,4 +723,23 @@ func isEXDEV(err error) bool {
 	}
 	errno, ok := lerr.Err.(syscall.Errno)
 	return ok && errno == syscall.EXDEV
+}
+
+// kindMismatch reports a path that holds another kind of thing than entry
+// says: a non-folder where a folder entry is, or a folder where a file (or
+// link) entry is. Nothing of entry's is set on such a path: its mode and
+// time belong to another kind of thing. A path that isn't there is left to
+// the operation's own error.
+func kindMismatch(path string, e *c4m.Entry) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil
+	}
+	switch {
+	case e.IsDir() && !info.IsDir():
+		return fmt.Errorf("%s is not a folder, so the folder %s's mode and time were not set on it", path, e.Name)
+	case !e.IsDir() && info.IsDir():
+		return fmt.Errorf("%s is a folder, so the file %s's mode and time were not set on it", path, e.Name)
+	}
+	return nil
 }
