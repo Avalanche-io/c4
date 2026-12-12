@@ -13,12 +13,12 @@ each at the time of planning. So re-planning a tree already in its
 described state was not empty (a settled tree of 1000 folders planned 1000
 `chtimes` after 1001 probes), and a run refused for missing content exited
 1 with the destination's folder times changed, so a rescan no longer
-matched it. Now a folder is probed only where two names that would be
-siblings there are equal under one list of fold classes, the same list the
-probe exists to measure, one of them not already listed under exactly that
-spelling; and a probed folder is given its time back. A settled re-plan
-probes nothing and plans nothing, and a refused run leaves the destination
-as a scan saw it. A probed folder's access time becomes its modification
+matched it. Now a folder is probed only where the target gives it a name
+it doesn't already list under exactly that spelling (nothing is predicted
+about how any file system folds; wherever a new name is placed, the folder
+is measured as before), and a probed folder is given its time back. A
+settled re-plan probes nothing and plans nothing, and a refused run leaves
+the destination as a scan saw it. A probed folder's access time becomes its modification
 time and its change time moves; neither is recorded by c4. **No C4 ID
 changes.**
 
