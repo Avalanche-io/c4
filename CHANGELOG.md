@@ -28,8 +28,10 @@ Now the run refuses having changed nothing, as it does for missing
 content: exit 2, `Error: SRC/: 1 file couldn't be read: b; DEST/ is
 untouched`, nothing on stdout and nothing stored, in every form
 (`--no-store` and `--dry-run` too). A file the store pass gives up
-(gone, changed or unreadable since the scan) is refused the same way:
-`… couldn't be stored as scanned …`. A folder in SRC it can't list
+(gone, changed or unreadable since the scan) is refused the same way,
+`… couldn't be stored as scanned …`, DEST untouched, except that by then
+the store pass has stored what it could take, with that file as a null
+entry, and says so (`stored: <ID>`). A folder in SRC it can't list
 already stopped the scan, exit 1, DEST untouched; that is unchanged.
 
 ### ⚠ `c4 patch` printed a changeset for changes it did not make
