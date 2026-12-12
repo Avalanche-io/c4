@@ -269,3 +269,54 @@ func TestFoldKeyKeysEveryProbedPairAlike(t *testing.T) {
 		}
 	}
 }
+
+// Two names a folder already lists exactly are already told apart: a
+// settled folder holding two names foldKey keys alike is not probed again.
+// The pair (two CJK characters) keys alike only through the Unicode-form
+// placeholder; no volume folds it, so the test holds everywhere.
+func TestAPairAlreadyListedExactlyIsNotProbed(t *testing.T) {
+	a, b := "\u65e5.txt", "\u6708.txt" // 日.txt, 月.txt
+	if foldKey(a) != foldKey(b) {
+		t.Fatalf("foldKey keys %q and %q apart; the test needs a pair it keys alike", a, b)
+	}
+	dest := t.TempDir()
+	if pairFolds(t, dest, a, b) {
+		t.Skip("this volume folds the pair")
+	}
+	os.WriteFile(filepath.Join(dest, a), []byte("a\n"), 0o644)
+	os.WriteFile(filepath.Join(dest, b), []byte("b\n"), 0o644)
+	settleTree(t, dest)
+	target := probeScanOf(t, dest)
+	probes := countProbes(t)
+	if _, err := New(WithSource(store.NewRAM())).Plan(target, dest); err != nil {
+		t.Fatal(err)
+	}
+	if len(*probes) != 0 {
+		t.Errorf("%d probes for a pair the folder already lists exactly, want 0", len(*probes))
+	}
+}
+
+// A name the folder lists that the target doesn't name is one of the
+// would-be siblings too: a new name that may fold onto it makes a probe.
+func TestANameOnlyOnDiskCountsAsASibling(t *testing.T) {
+	dest := t.TempDir()
+	os.WriteFile(filepath.Join(dest, "Readme.md"), []byte("old\n"), 0o644)
+	settleTree(t, dest)
+	src := store.NewRAM()
+	target := c4m.NewManifest()
+	for _, n := range []string{"README.md", "x.txt"} {
+		id, err := src.Put(strings.NewReader(n + "\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		target.AddEntry(&c4m.Entry{Name: n, Mode: 0o644, Timestamp: probeSettled, Size: int64(len(n) + 1), C4ID: id})
+	}
+	target.SortEntries()
+	probes := countProbes(t)
+	if _, err := New(WithSource(src)).Plan(target, dest); err != nil {
+		t.Fatal(err)
+	}
+	if len(*probes) != 1 {
+		t.Errorf("%d probes, want 1, for README.md beside Readme.md listed only on disk", len(*probes))
+	}
+}
