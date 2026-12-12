@@ -2,6 +2,19 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ `c4 patch DIR` and `c4 patch DIR OUT.c4m` exited 0 without a file they couldn't read
+
+Both describe a folder, as `c4 id DIR` does, and on a folder holding a
+file they couldn't read they wrote it as a null entry, as `c4 id` does,
+but exited 0 and named nothing (measured on 1.0.26). `c4 id` names the
+file and exits 2, so a script can tell a partial description from a
+complete one. Now both do the same: the description is written as
+before, the file is named on stderr (`partial: b recorded with nulls
+(unreadable)`), and the run exits 2. A file the store pass gives up
+(gone, changed or unreadable since the scan) is reported the same way,
+with why. On a folder they read completely, the output is byte for byte
+what it was.
+
 ### ⚠ `c4 patch SRC/ DEST/` went ahead without a source file it couldn't read
 
 Through 1.0.26, a file in SRC that couldn't be read was skipped as an

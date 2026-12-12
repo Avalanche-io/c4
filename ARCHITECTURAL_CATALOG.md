@@ -382,7 +382,11 @@ Safety defaults (`design/safety-defaults.md`):
   `dir×dir` scans SRC without storing, then stores it; a file the scan
   or the store pass couldn't take (`untakenFiles`, shared with `c4 id`'s
   `reportPartial`) ends the run with exit 2 before DEST is scanned or
-  changed (`refuseUntakenSource`).
+  changed (`refuseUntakenSource`). The commands that only describe a
+  folder (`c4 id DIR`, `c4 patch DIR`, `c4 patch DIR OUT.c4m`) scan and
+  store through `describeDirectory`: a file left with nulls is written
+  as such, named on stderr, and the run exits 2. `scanDirectory` stores
+  nothing itself, so no caller drops the store pass's report.
   `c4 patch -r` accepts a changeset file or a stored manifest ID
   (`manifestFromStore`); one-level records expand through stored
   directory records (`expandIfRecord` in `cat.go`, through
