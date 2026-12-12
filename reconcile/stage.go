@@ -80,8 +80,18 @@ func (r *Reconciler) stage(plan *Plan) (unstage func(res *Result), err error) {
 			if !ok || !needed[id] || staged[id] != "" {
 				continue
 			}
-			if info, err := os.Lstat(p); err != nil || !info.Mode().IsRegular() {
-				continue
+			// What Plan read here is gone, or can't be told: a file the
+			// target still needs bytes from must be kept before anything
+			// destroys it, and one that can't be is not destroyed. So
+			// nothing runs.
+			info, err := os.Lstat(p)
+			if err != nil {
+				undo()
+				return nil, fmt.Errorf("%s, which holds bytes the target still needs (%s), can't be read as Plan read it, so nothing is changed: %w", p, id, err)
+			}
+			if !info.Mode().IsRegular() {
+				undo()
+				return nil, fmt.Errorf("%s, which held bytes the target still needs (%s), is no longer a file, so nothing is changed", p, id)
 			}
 			dir := filepath.Dir(p)
 			sf, ok := folders[dir]

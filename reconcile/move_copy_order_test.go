@@ -440,3 +440,65 @@ func TestApplyChangesNothingWhenStagingFails(t *testing.T) {
 		t.Errorf("sub/'s time is %s, it was %s when Apply began", info.ModTime(), planned)
 	}
 }
+
+// A file whose bytes the target still needs, changed after Plan read it so
+// it can't be kept (it is a folder now, or its folder is a plain file and
+// it can't be reached), is not destroyed: Apply changes nothing and
+// returns an error naming it.
+func TestApplyDestroysNothingItCannotKeep(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change func(t *testing.T, sub string)
+		want   string
+	}{
+		{"the file is a folder now", func(t *testing.T, sub string) {
+			p := filepath.Join(sub, "y.txt")
+			if err := os.Rename(p, p+".moved-aside"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(p, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}, "no longer a file"},
+		{"its folder is a plain file now", func(t *testing.T, sub string) {
+			if err := os.Rename(sub, sub+".moved-aside"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(sub, []byte("a plain file\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}, "can't be read as Plan read it"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			tgtDir, dest := filepath.Join(root, "target"), filepath.Join(root, "dest")
+			mcTree(t, tgtDir, map[string]string{"sub/y.txt": "X\n", "sub/z.txt": "Y\n"})
+			mcTree(t, dest, map[string]string{"sub/x.txt": "X\n", "sub/y.txt": "Y\n"})
+			r := New(WithSource(NewDirSource(mcScan(t, dest), dest)))
+			plan, err := r.Plan(mcScan(t, tgtDir), dest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sub := filepath.Join(dest, "sub")
+			c.change(t, sub)
+			_, err = r.Apply(plan, dest)
+			if err == nil || !strings.Contains(err.Error(), "y.txt") || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("Apply: %v; want an error naming y.txt (%q)", err, c.want)
+			}
+			// Nothing ran: x.txt was not moved, wherever it now is.
+			var xs []string
+			filepath.Walk(dest+string(filepath.Separator)+"..", func(p string, info os.FileInfo, err error) error {
+				if err == nil && info.Mode().IsRegular() && filepath.Base(p) == "x.txt" {
+					xs = append(xs, p)
+				}
+				return nil
+			})
+			if len(xs) != 1 {
+				t.Errorf("x.txt found at %v, want exactly where it was", xs)
+			}
+			if left, _ := filepath.Glob(filepath.Join(root, "dest*", "sub*", ".c4-stage-*")); len(left) > 0 {
+				t.Errorf("staging left behind: %v", left)
+			}
+		})
+	}
+}
