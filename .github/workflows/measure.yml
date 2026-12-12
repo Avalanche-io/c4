@@ -1,7 +1,9 @@
 name: Measure (not for merging)
 
-# Concurrent same-ID store publishes and scan progress Elapsed, measured on
-# each OS before and after two candidate patches in .measure/. Throwaway.
+# Concurrent same-ID store publishes and scan progress Elapsed on Windows,
+# before and after two candidate patches in .measure/. Throwaway. (The
+# first run measured Linux and macOS: no failure before or after.) One job
+# per measurement, so a slow one can't starve the rest.
 on:
   pull_request:
 
@@ -10,9 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+        task: [progress, unit-base, unit-recheck, cmd-base-C, cmd-recheck-C, cmd-base-B]
+    runs-on: windows-latest
+    timeout-minutes: 180
     defaults:
       run:
         shell: bash
@@ -23,27 +25,30 @@ jobs:
           go-version: 'stable'
       - name: Build the base
         run: go build -o "$RUNNER_TEMP/c4-base.exe" ./cmd/c4
-      - name: Base, unit test x50
-        run: bash .measure/unit.sh "${{ matrix.os }} base" 50
-      - name: Base, command, 12 contents
-        run: bash .measure/same-id.sh "$RUNNER_TEMP/c4-base.exe" 8 200 240 12 "${{ matrix.os }} base A"
-      - name: Base, command, 1000 contents
-        run: bash .measure/same-id.sh "$RUNNER_TEMP/c4-base.exe" 8 30 4000 1000 "${{ matrix.os }} base B"
-      - name: Base, progress test x100
-        run: bash .measure/progress.sh "${{ matrix.os }} base" 100
-      - name: Apply both candidate patches and build
+      - name: Progress test x100, base then fixed
+        if: matrix.task == 'progress'
+        run: |
+          bash .measure/progress.sh "windows base" 100
+          git apply .measure/progress-elapsed.patch
+          bash .measure/progress.sh "windows fixed" 100
+      - name: Unit test x1000, base
+        if: matrix.task == 'unit-base'
+        run: bash .measure/unit.sh "windows base" 1000
+      - name: Unit test x1000, re-check, after the store suite
+        if: matrix.task == 'unit-recheck'
         run: |
           git apply .measure/recheck.patch
-          git apply .measure/progress-elapsed.patch
-          git diff --stat
+          go test -count=1 -timeout 45m ./store/
+          bash .measure/unit.sh "windows recheck" 1000
+      - name: Command, 16 processes, 12 contents, base
+        if: matrix.task == 'cmd-base-C'
+        run: bash .measure/same-id.sh "$RUNNER_TEMP/c4-base.exe" 16 150 48 12 "windows base C"
+      - name: Command, 16 processes, 12 contents, re-check
+        if: matrix.task == 'cmd-recheck-C'
+        run: |
+          git apply .measure/recheck.patch
           go build -o "$RUNNER_TEMP/c4-recheck.exe" ./cmd/c4
-      - name: Patched, store and scan suites
-        run: go test -count=1 -timeout 45m ./store/ ./scan/
-      - name: Patched, unit test x50
-        run: bash .measure/unit.sh "${{ matrix.os }} recheck" 50
-      - name: Patched, command, 12 contents
-        run: bash .measure/same-id.sh "$RUNNER_TEMP/c4-recheck.exe" 8 200 240 12 "${{ matrix.os }} recheck A"
-      - name: Patched, command, 1000 contents
-        run: bash .measure/same-id.sh "$RUNNER_TEMP/c4-recheck.exe" 8 30 4000 1000 "${{ matrix.os }} recheck B"
-      - name: Patched, progress test x100
-        run: bash .measure/progress.sh "${{ matrix.os }} fixed" 100
+          bash .measure/same-id.sh "$RUNNER_TEMP/c4-recheck.exe" 16 150 48 12 "windows recheck C"
+      - name: Command, 8 processes, 1000 contents, base
+        if: matrix.task == 'cmd-base-B'
+        run: bash .measure/same-id.sh "$RUNNER_TEMP/c4-base.exe" 8 8 4000 1000 "windows base B"
