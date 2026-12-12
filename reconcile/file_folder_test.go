@@ -108,10 +108,11 @@ func TestPlanRefusesAFileAndAFolderOfOneName(t *testing.T) {
 }
 
 // A replace of a file by a folder of its name, or of a folder by a file,
-// still fails as before (making it work is a separate change), but no
-// metadata of one kind is set on a path of the other. Through 1.0.26 the
-// folder's mkdir met the file, was counted as skipped, and the folder's
-// mode and time were set on the file (-rw-r--r-- became -rwxr-xr-x).
+// is written (S43), and the result is the target exactly: no mode or time
+// of one kind is carried onto the other. Through 1.0.26 the replace failed
+// part way, and the folder's mkdir met the file, was counted as skipped,
+// and the folder's mode and time were set on the file (-rw-r--r-- became
+// -rwxr-xr-x).
 
 type statSeen struct {
 	mode  os.FileMode
@@ -128,7 +129,7 @@ func statOf(t *testing.T, p string) statSeen {
 	return statSeen{info.Mode(), info.ModTime(), info.IsDir()}
 }
 
-func TestReplacingAFileWithAFolderSetsNoFolderMetadataOnTheFile(t *testing.T) {
+func TestReplacingAFileWithAFolderIsWrittenExactly(t *testing.T) {
 	root, t1, _ := fileFolderCase(t)
 	dst := filepath.Join(root, "D")
 	x := filepath.Join(dst, "x")
@@ -142,24 +143,20 @@ func TestReplacingAFileWithAFolderSetsNoFolderMetadataOnTheFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
-	if len(res.Errors) == 0 {
-		t.Fatal("Apply reported no error; the replace is expected to fail until it is made to work")
+	if len(res.Errors) != 0 {
+		t.Fatalf("Apply errors: %v", res.Errors)
 	}
-	named := false
-	for _, e := range res.Errors {
-		if strings.Contains(e.Error(), "can't make the folder "+x+": a file is there") {
-			named = true
-		}
+	// Compared with the target tree's own x/, not a constant: on Windows a
+	// folder reads back as drwxrwxrwx.
+	if after, want := statOf(t, x), statOf(t, filepath.Join(root, "t1", "x")); !after.isDir || after.mode != want.mode || before.isDir {
+		t.Errorf("x after the replace: %+v (was %+v), want the folder x/ with its recorded mode %v", after, before, want.mode)
 	}
-	if !named {
-		t.Errorf("the mkdir onto the file x is not reported as such (it was counted as skipped): %v", res.Errors)
-	}
-	if after := statOf(t, x); after != before {
-		t.Errorf("x changed in a failed replace: %+v, was %+v", after, before)
+	if got, want := scanned(t, dst), scanned(t, filepath.Join(root, "t1")); got != want {
+		t.Errorf("D after the replace:\n%s\nwant t1:\n%s", got, want)
 	}
 }
 
-func TestReplacingAFolderWithAFileSetsNoFileMetadataOnTheFolder(t *testing.T) {
+func TestReplacingAFolderWithAFileIsWrittenExactly(t *testing.T) {
 	root, _, _ := fileFolderCase(t)
 	t0 := fileFolderScan(t, filepath.Join(root, "t0"))
 	dst := filepath.Join(root, "Dd")
@@ -173,7 +170,6 @@ func TestReplacingAFolderWithAFileSetsNoFileMetadataOnTheFolder(t *testing.T) {
 	if err := os.Chtimes(x, old, old); err != nil {
 		t.Fatal(err)
 	}
-	set := statOf(t, x) // as it reads back (on Windows a folder is drwxrwxrwx whatever was asked)
 	r := New(WithSource(NewDirSource(t0, filepath.Join(root, "t0"))))
 	p, err := r.Plan(t0, dst)
 	if err != nil {
@@ -183,18 +179,16 @@ func TestReplacingAFolderWithAFileSetsNoFileMetadataOnTheFolder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
-	if len(res.Errors) == 0 {
-		t.Fatal("Apply reported no error; the replace is expected to fail until it is made to work")
+	if len(res.Errors) != 0 {
+		t.Fatalf("Apply errors: %v", res.Errors)
 	}
-	after := statOf(t, x)
-	if !after.isDir {
-		t.Fatalf("x is no longer a folder")
+	// Compared with the target tree's own x, not a constant: on Windows a
+	// file reads back as -rw-rw-rw-.
+	if after, want := statOf(t, x), statOf(t, filepath.Join(root, "t0", "x")); after.isDir || after.mode != want.mode {
+		t.Errorf("x after the replace: %+v, want the file x with its recorded mode %v", after, want.mode)
 	}
-	if after.mode != set.mode {
-		t.Errorf("the folder x has mode %v, was %v: the file entry's mode was set on it", after.mode, set.mode)
-	}
-	if !after.mtime.Equal(old) && !after.mtime.After(time.Now().Add(-time.Hour)) {
-		t.Errorf("the folder x has time %v, was %v: the file entry's time was set on it", after.mtime, old)
+	if got, want := scanned(t, dst), scanned(t, filepath.Join(root, "t0")); got != want {
+		t.Errorf("Dd after the replace:\n%s\nwant t0:\n%s", got, want)
 	}
 }
 
