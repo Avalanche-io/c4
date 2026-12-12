@@ -18,9 +18,9 @@ it doesn't already list under exactly that spelling (nothing is predicted
 about how any file system folds; wherever a new name is placed, the folder
 is measured as before), and a probed folder is given its time back. A
 settled re-plan probes nothing and plans nothing, and a refused run leaves
-the destination as a scan saw it. A probed folder's access time becomes its modification
-time and its change time moves; neither is recorded by c4. **No C4 ID
-changes.**
+the destination as a scan saw it. A probed folder's access time becomes
+its modification time and its change time moves; neither is recorded by
+c4. **No C4 ID changes.**
 
 ### ⚠ `c4 diff` wrote a null C4 ID for a file it couldn't read, without a word
 
