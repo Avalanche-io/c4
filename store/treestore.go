@@ -185,7 +185,7 @@ func (s *TreeStore) Open(id c4.ID) (io.ReadCloser, error) {
 	if ok {
 		return os.Open(tmpName)
 	}
-	f, err := s.openPath(s.path(id))
+	f, err := s.openObject(s.path(id))
 	if err == nil || !os.IsNotExist(err) && !moving(err) {
 		return f, err
 	}
@@ -232,7 +232,7 @@ func (s *TreeStore) Open(id c4.ID) (io.ReadCloser, error) {
 			}
 			return nil, err
 		}
-		f, oerr := s.openPath(p)
+		f, oerr := s.openObject(p)
 		if oerr == nil {
 			return f, nil
 		}
@@ -251,6 +251,41 @@ func (s *TreeStore) Open(id c4.ID) (io.ReadCloser, error) {
 	}
 	return nil, err
 }
+
+// openObject opens p as an object: a regular file. Anything else at an
+// object's path (a directory, a pipe, a link to a directory) holds no bytes
+// of the object, so it reads as not-exist and Open goes on looking. Through
+// 1.0.26 a directory there was opened as the object, and Has and locate took
+// it as held, so c4 patch skipped storing the only copy of a file it then
+// removed.
+func (s *TreeStore) openObject(p string) (*os.File, error) {
+	// Stat first, so a non-file is never opened: opening a named pipe for
+	// reading blocks until a writer comes. A stat that fails falls through
+	// to the open, whose error Open reads as it always has. This asks the
+	// filesystem what the open would meet, so it is os.Stat, not the stat
+	// seam, which stands in for the trie lookups Open counts and bounds.
+	if info, err := os.Stat(p); err == nil && !isObject(info) {
+		return nil, &os.PathError{Op: "open", Path: p, Err: os.ErrNotExist}
+	}
+	f, err := s.openPath(p)
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		f.Close()
+		return nil, &os.PathError{Op: "open", Path: p, Err: os.ErrNotExist}
+	}
+	return f, nil
+}
+
+// isObject reports whether a stat at an object's path found the object: a
+// regular file (a link to one counts; stat follows it). See openObject.
+func isObject(info os.FileInfo) bool { return info.Mode().IsRegular() }
 
 // openPath opens an object file through the test seam when one is set.
 func (s *TreeStore) openPath(p string) (*os.File, error) {
@@ -637,14 +672,16 @@ func (s *TreeStore) path(id c4.ID) string {
 	return filepath.Join(dir, str)
 }
 
-// locate returns the path of id's object file and true when it exists.
+// locate returns the path of id's object file and true when it exists: a
+// regular file at the object's name, never just something there (see
+// openObject).
 // The exact-case trie path is checked first with a single stat, exactly
 // as before; only on a miss is foldFind consulted, which looks at every
 // level of the trie on the way down. On a miss the exact-case path is
 // returned as the write target.
 func (s *TreeStore) locate(id c4.ID) (string, bool) {
 	p := s.path(id)
-	if _, err := s.statPath(p); err == nil {
+	if info, err := s.statPath(p); err == nil && isObject(info) {
 		return p, true
 	}
 	if fp, ok, _ := s.foldFind(id); ok {
@@ -713,8 +750,8 @@ func (s *TreeStore) foldSearch(dir, str string, i int) (string, bool, error) {
 	// The file at this level first, then the levels below: the order the
 	// files move in (see foldFind).
 	here := filepath.Join(dir, str)
-	_, err := s.statPath(here)
-	if err == nil {
+	info, err := s.statPath(here)
+	if err == nil && isObject(info) {
 		return here, true, nil
 	}
 	note(err)
