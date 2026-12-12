@@ -82,6 +82,10 @@ func TestPatchRefusesAFileAndAFolderOfOneName(t *testing.T) {
 		return out
 	}
 	before := scanD()
+	xBefore, err := os.Stat(filepath.Join(dst, "x"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	// stdout is not checked: c4 patch prints the changeset before it plans,
 	// for every run, so a refused plan still prints it (ledger S40's
 	// family, not this change's).
@@ -95,7 +99,9 @@ func TestPatchRefusesAFileAndAFolderOfOneName(t *testing.T) {
 	if after := scanD(); after != before {
 		t.Errorf("D changed in a refused run:\nbefore:\n%s\nafter:\n%s", before, after)
 	}
-	if info, err := os.Stat(filepath.Join(dst, "x")); err != nil || info.Mode().Perm() != 0644 {
-		t.Errorf("D/x after the refused run: %v %v, want mode 0644", info.Mode(), err)
+	// Compared with what it was, not a constant: on Windows a file reads
+	// back as -rw-rw-rw-.
+	if info, err := os.Stat(filepath.Join(dst, "x")); err != nil || info.Mode() != xBefore.Mode() || !info.ModTime().Equal(xBefore.ModTime()) {
+		t.Errorf("D/x after the refused run: %v %v, was %v %v", info.Mode(), err, xBefore.Mode(), xBefore.ModTime())
 	}
 }
