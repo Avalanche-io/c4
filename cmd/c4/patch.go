@@ -636,7 +636,11 @@ func maybeCapturePreState(s store.Store, current, target *c4m.Manifest, dirPath 
 		fmt.Fprintf(os.Stderr, "Warning: no content store configured — prior state not stored (use --no-store to silence)\n")
 		return c4.ID{}
 	}
-	return capturePreState(s, current, target, dirPath)
+	id, err := capturePreState(s, current, target, dirPath)
+	if err != nil {
+		fatalf("Error: %v", err)
+	}
+	return id
 }
 
 // capturePreState makes a reconcile revertible before it destroys
@@ -648,7 +652,7 @@ func maybeCapturePreState(s store.Store, current, target *c4m.Manifest, dirPath 
 //
 // Capture writes ride the batch barrier like every other ingest:
 // durability is one default behavior (D2). See design/safety-defaults.md.
-func capturePreState(s store.Store, current, target *c4m.Manifest, dirPath string) c4.ID {
+func capturePreState(s store.Store, current, target *c4m.Manifest, dirPath string) (c4.ID, error) {
 	// Content is vanishing if its ID appears nowhere among the target's
 	// files: the post-patch tree cannot supply it at revert time.
 	targetIDs := make(map[c4.ID]bool, len(target.Entries))
@@ -666,6 +670,7 @@ func capturePreState(s store.Store, current, target *c4m.Manifest, dirPath strin
 	targetPaths := c4m.EntryPaths(target.Entries)
 
 	var notStored []string          // "PATH: why"
+	var queued []string             // paths whose bytes this capture stored
 	vanishing := map[c4.ID]string{} // C4 ID -> a path holding it, read back below
 	for path, e := range c4m.EntryPaths(current.Entries) {
 		if e.IsDir() || e.Target != "" {
@@ -689,10 +694,13 @@ func capturePreState(s store.Store, current, target *c4m.Manifest, dirPath strin
 				notStored = append(notStored, path+": "+why)
 				continue
 			}
+			queued = append(queued, path)
 		}
 		vanishing[e.C4ID] = path
 	}
-	refuseCapture(notStored, nil)
+	if len(notStored) > 0 {
+		return c4.ID{}, priorStateNotStored(notStored, nil)
+	}
 
 	// Directory records make changeset-based -r work on nested trees.
 	// Guided scans leave directory IDs nil — compute them deepest-first
@@ -714,48 +722,54 @@ func capturePreState(s store.Store, current, target *c4m.Manifest, dirPath strin
 	}
 
 	id := storeManifestSelf(s, current)
-	// The barrier publishes everything above. Then every vanishing file's
-	// bytes are read back through a fresh handle, which sees what the
-	// store holds, not what this process queued. If either fails, the
-	// prior state is not in the store and the run stops before anything
-	// is changed. Through 1.0.26 a failed barrier was a warning: the
-	// reconcile went on to remove the files, -s skipped them because the
-	// store counted its unpublished objects as held, and "prior state
-	// stored" was printed over bytes left only in the store's temporary
-	// files.
-	var syncErr error
+	// The barrier publishes everything above. If it fails, the prior state
+	// is not in the store and the run stops before anything is changed.
+	// Through 1.0.26 a failed barrier was a warning: the reconcile went on
+	// to remove the files, -s skipped them because the store counted its
+	// unpublished objects as held, and "prior state stored" was printed
+	// over bytes left only in the store's temporary files.
 	if sy, ok := s.(store.Syncer); ok {
-		syncErr = sy.Sync()
+		if err := sy.Sync(); err != nil {
+			for _, p := range queued {
+				notStored = append(notStored, p+": the store's write barrier failed")
+			}
+			return c4.ID{}, priorStateNotStored(notStored, err)
+		}
 	}
-	back := openStoreOrNil()
-	if back == nil {
-		refuseCapture(nil, errors.New("the store could not be reopened to read the prior state back"))
-	}
+	// Every vanishing file's bytes are then read back from s and checked
+	// against their C4 ID. A batching store counts an object queued for
+	// its barrier as held, and serves it from the queue, so the read comes
+	// after a barrier that succeeded, when nothing is queued: it reads
+	// what the store holds. It also catches a store whose Has says yes for
+	// an object it cannot serve (a folder at the object's path).
 	for cid, path := range vanishing {
-		if err := readsBack(back, cid); err != nil {
+		if err := readsBack(s, cid); err != nil {
 			notStored = append(notStored, fmt.Sprintf("%s: not readable back from the store (%s): %v", path, cid, err))
 		}
 	}
-	refuseCapture(notStored, syncErr)
-	return id
+	if len(notStored) > 0 {
+		return c4.ID{}, priorStateNotStored(notStored, nil)
+	}
+	return id, nil
 }
 
-// refuseCapture ends a run whose prior state is not in the store, before
-// anything is changed, naming each file whose bytes it could not store.
-func refuseCapture(notStored []string, err error) {
-	if len(notStored) == 0 && err == nil {
-		return
-	}
+// priorStateNotStored is the error for a prior state the store does not
+// hold, naming each file whose bytes it could not store, and the barrier's
+// error if that failed. Nothing has been changed.
+func priorStateNotStored(notStored []string, err error) error {
 	sort.Strings(notStored)
+	cause := fmt.Sprintf("%d files", len(notStored))
+	if len(notStored) == 1 {
+		cause = "1 file"
+	}
+	if err != nil {
+		cause = err.Error()
+	}
+	msg := "prior state not stored, nothing changed: " + cause
 	for _, n := range notStored {
-		fmt.Fprintf(os.Stderr, "not stored: %s\n", n)
+		msg += "\n  not stored: " + n
 	}
-	if err == nil && len(notStored) == 1 {
-		err = errors.New("1 file")
-	} else if err == nil {
-		err = fmt.Errorf("%d files", len(notStored))
-	}
-	fatalf("Error: prior state not stored, nothing changed: %v", err)
+	return errors.New(msg)
 }
 
 // readsBack reads id's bytes from s and checks they hash to id.

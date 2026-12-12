@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"errors"
+	"io"
 	"io/ioutil"
 	"os"
 	"path/filepath"
@@ -10,6 +13,9 @@ import (
 	"testing"
 
 	"github.com/Avalanche-io/c4"
+	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/scan"
+	"github.com/Avalanche-io/c4/store"
 )
 
 // c4 patch changes the destination only once the bytes of every file it
@@ -282,6 +288,100 @@ func TestPatchChangesNothingWhenThePriorStateIsNotStored(t *testing.T) {
 			}
 			if code == 0 || strings.Contains(stderr, "prior state stored") {
 				t.Fatalf("exit %d:\n%s", code, stderr)
+			}
+		})
+	}
+}
+
+// queueStore is an in-memory store that batches as the folder store does:
+// Put queues an object for the barrier, and Has and Open count and serve
+// queued objects. Its barrier fails when broken. lies makes Has claim an
+// object Open cannot serve.
+type queueStore struct {
+	*store.RAM
+	queued map[c4.ID][]byte
+	broken bool
+	lies   c4.ID
+}
+
+func (q *queueStore) Has(id c4.ID) bool {
+	_, ok := q.queued[id]
+	return ok || id == q.lies || q.RAM.Has(id)
+}
+
+func (q *queueStore) Open(id c4.ID) (io.ReadCloser, error) {
+	if data, ok := q.queued[id]; ok {
+		return ioutil.NopCloser(bytes.NewReader(data)), nil
+	}
+	return q.RAM.Open(id)
+}
+
+func (q *queueStore) Put(r io.Reader) (c4.ID, error) {
+	data, err := ioutil.ReadAll(r)
+	if err != nil {
+		return c4.ID{}, err
+	}
+	id := c4.Identify(bytes.NewReader(data))
+	q.queued[id] = data
+	return id, nil
+}
+
+func (q *queueStore) Sync() error {
+	if q.broken {
+		return errors.New("barrier failed")
+	}
+	for id, data := range q.queued {
+		if _, err := q.RAM.Put(bytes.NewReader(data)); err != nil {
+			return err
+		}
+		delete(q.queued, id)
+	}
+	return nil
+}
+
+// capturePreState checks the store it is handed, whatever store the
+// configuration names, and reports a prior state it could not store as an
+// error, leaving the exit to its caller.
+func TestCapturePreStateChecksTheStoreItIsHanded(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	dest := filepath.Join(dir, "dest")
+	writeTree(t, target, map[string]string{"keep.txt": "keeper"})
+	writeTree(t, dest, map[string]string{"keep.txt": "keeper", "only-copy.txt": onlyCopy})
+	onlyID := c4.Identify(strings.NewReader(onlyCopy))
+	scanBoth := func() (cur, tgt *c4m.Manifest) {
+		return resolveManifestOrDir(dest, scan.ModeFull), resolveManifestOrDir(target, scan.ModeFull)
+	}
+
+	for _, tc := range []struct {
+		name  string
+		s     store.Store
+		fails bool
+	}{
+		{"in-memory store", store.NewRAM(), false},
+		{"batching store", &queueStore{RAM: store.NewRAM(), queued: map[c4.ID][]byte{}}, false},
+		{"batching store whose barrier fails", &queueStore{RAM: store.NewRAM(), queued: map[c4.ID][]byte{}, broken: true}, true},
+		{"store whose Has lies", &queueStore{RAM: store.NewRAM(), queued: map[c4.ID][]byte{}, lies: onlyID}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cur, tgt := scanBoth()
+			id, err := capturePreState(tc.s, cur, tgt, dest)
+			if !tc.fails {
+				if err != nil || id.IsNil() {
+					t.Fatalf("id %v, err %v", id, err)
+				}
+				if rc, err := tc.s.Open(onlyID); err != nil {
+					t.Fatalf("only-copy.txt's bytes are not in the handed store: %v", err)
+				} else {
+					rc.Close()
+				}
+				return
+			}
+			if err == nil || !id.IsNil() {
+				t.Fatalf("id %v, err %v: want an error and no prior state", id, err)
+			}
+			if !strings.Contains(err.Error(), "only-copy.txt") {
+				t.Fatalf("error does not name only-copy.txt: %v", err)
 			}
 		})
 	}

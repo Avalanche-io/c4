@@ -20,12 +20,13 @@ or without `-s`:
   as having nothing to store, and the reconcile removed it.
 
 Now, before anything in the destination changes, the bytes of every
-file the reconcile will remove or overwrite are in the store, published
-and read back through a fresh handle and checked against their C4 ID,
-and the barrier has succeeded. Otherwise the run stops having changed
-nothing, exits 1, names each file ("not stored: PATH: unreadable", "not
-stored: PATH: not readable back from the store (C4 ID): …"), and ends
-with "Error: prior state not stored, nothing changed".
+file the reconcile will remove or overwrite are in the store: the
+barrier has succeeded, and each is then read back from the store and
+checked against its C4 ID. Otherwise the run stops having changed
+nothing and exits 1 with "Error: prior state not stored, nothing
+changed: …", naming each file ("not stored: PATH: unreadable", "…: the
+store's write barrier failed", "…: not readable back from the store (C4
+ID): …").
 
 With `-s --no-store` there is no capture, and the removal's own store
 step decided. A failed store was reported and the file removed anyway,
