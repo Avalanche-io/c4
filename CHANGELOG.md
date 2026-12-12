@@ -515,13 +515,13 @@ them (ruled 2026-11-24: "you want a new filesystem that represents the
 intersection"): every folder above a match is present, with the second
 argument's mode, and its size and C4 ID derived from what the output holds.
 A folder named alone is kept as an empty folder (size 0, the empty
-listing's C4 ID); name a folder's paths to take its contents. What the
-output states for its folders is the new specification section "A C4M Made
-From Others", which awaits the maintainer's approval. In it, a folder the
-operation makes or changes has the operation's time, one instant per run,
-and an unchanged folder keeps its input's time; that time is pending his
-ruling, with null as the alternative. No folder time is derived from
-contents. Unchanged: naming some frames of a folded range selects nothing
+listing's C4 ID); name a folder's paths to take its contents. A folder the
+operation makes or changes has the operation's time, one instant per run
+(ruled 2026-11-24: "now is the mod time of a c4m being created now unless
+the specific item in question has a known other value"), so the same
+intersect run at two times gives two C4 IDs. An entry carried over, and a
+folder left unchanged, keep their stated time, a null one included. No
+folder time is derived from contents. Unchanged: naming some frames of a folded range selects nothing
 of it, and matching nothing gives the empty c4m. **Every intersect output
 with a folder in it changes.**
 

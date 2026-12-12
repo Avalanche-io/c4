@@ -452,10 +452,10 @@ c4 id -m s ./project/ | c4 paths
 Finds entries that appear in both of two c4m files (or directories).
 Output is the c4m of the new filesystem: the one holding exactly the
 matched entries, as the second argument has them. A scan of a real folder
-holding those files gives the same c4m. What such an output states for its
-folders (mode, size, C4 ID and time) is set out in `c4m/SPECIFICATION.md`,
-"A C4M Made From Others", which awaits the maintainer's approval; the time
-of a folder the operation makes or changes is pending his ruling.
+holding those files gives the same c4m. Each folder has the second
+argument's mode, and a size and C4 ID derived from what the output holds.
+A folder the operation makes or changes has the time of the run, one
+instant for the whole output; a folder left unchanged keeps its time.
 
 - For `path`, the first argument names each file, link or range it lists,
   and each folder it lists with nothing under it. A folder named that way

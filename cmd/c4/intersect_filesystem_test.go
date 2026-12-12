@@ -493,18 +493,15 @@ func TestIntersectKeepsANamedRange(t *testing.T) {
 	}
 }
 
-// The time of a folder an operation makes or changes, measured under its
-// default (A, the operation's time) and the alternative the maintainer is
-// weighing (B, null), on one fixture, for three questions, and pinned as
-// measured on release/1.0.27 0bfb081 (after the change that stopped
-// filling a null folder time from contents, which made cell 3 measurable
-// for B):
+// The time of a folder an operation makes or changes is the operation's
+// time (the maintainer, 2026-11-24). On one fixture, three questions,
+// pinned:
 //  1. two runs at two clock times: the same C4 ID?
 //  2. intersect of its own result with the same second argument: the
 //     result again?
 //  3. `c4 patch RESULT DIR/` into an empty folder and a rescan: the same
 //     C4 ID?
-func TestIntersectTimeAlternatives(t *testing.T) {
+func TestIntersectFolderTimeIsTheOperations(t *testing.T) {
 	bin := buildC4Hooked(t)
 	root := t.TempDir()
 	tree := intersectTree(t, root)
@@ -520,16 +517,13 @@ func TestIntersectTimeAlternatives(t *testing.T) {
 
 	yes := map[bool]string{true: "yes", false: "no"}
 	got := map[string][3]bool{}
-	// key names the files and folders each alternative writes: a plain
+	// key names the files and folders the run writes: a plain
 	// word, since a colon is not allowed in a Windows path.
-	for _, alt := range []struct{ name, key, mode string }{{"A: the operation's time", "A", ""}, {"B: null", "B", "null"}} {
+	for _, alt := range []struct{ name, key string }{{"the operation's time", "A"}} {
 		env := func(clock string) map[string]string {
 			e := map[string]string{"C4_TEST_NOW": clock}
 			for k, v := range base {
 				e[k] = v
-			}
-			if alt.mode != "" {
-				e["C4_TEST_FOLDER_TIME"] = alt.mode
 			}
 			return e
 		}
@@ -552,16 +546,15 @@ func TestIntersectTimeAlternatives(t *testing.T) {
 	}
 	var table strings.Builder
 	table.WriteString("| | 1. two clocks, same C4 ID | 2. intersect(RESULT, FULL) = RESULT | 3. patch and rescan, same C4 ID |\n| --- | --- | --- | --- |\n")
-	for _, n := range []string{"A: the operation's time", "B: null"} {
+	for _, n := range []string{"the operation's time"} {
 		g := got[n]
 		fmt.Fprintf(&table, "| %s | %s | %s | %s |\n", n, yes[g[0]], yes[g[1]], yes[g[2]])
 	}
 	t.Log("\n" + table.String())
-	// A: two clocks give two IDs; idempotent; round-trips.
-	// B: all three hold.
+	// Two clocks give two C4 IDs (accepted by the ruling); intersect of its
+	// own result gives the result again; patch and rescan round-trips.
 	for n, want := range map[string][3]bool{
-		"A: the operation's time": {false, true, true},
-		"B: null":                 {true, true, true},
+		"the operation's time": {false, true, true},
 	} {
 		if got[n] != want {
 			t.Errorf("%s: measured %v, pinned %v\n%s", n, got[n], want, table.String())

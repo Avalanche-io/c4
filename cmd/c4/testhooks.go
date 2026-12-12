@@ -18,9 +18,7 @@ package main
 //	breakstore       replace the store's root with a regular file, so every
 //	                 later Put fails
 //
-// C4_TEST_NOW, an RFC 3339 time, is the clock `c4 intersect` reads, and
-// C4_TEST_FOLDER_TIME=null selects the null alternative for a folder it
-// makes or changes.
+// C4_TEST_NOW, an RFC 3339 time, is the clock `c4 intersect` reads.
 //
 // This makes the window a scan cannot see (a file that changes or goes
 // between the two passes) deterministic in a test.
@@ -81,11 +79,6 @@ func init() {
 			os.Exit(99)
 		}
 		intersectNow = func() time.Time { return at }
-	}
-	// C4_TEST_FOLDER_TIME=null selects the null alternative for a folder an
-	// intersection makes or changes (measurement only).
-	if os.Getenv("C4_TEST_FOLDER_TIME") == "null" {
-		madeFolderTime = folderTimeNull
 	}
 	storePassHook = func(baseDir string, s store.Store) {
 		spec := os.Getenv("C4_TEST_STORE_PASS")

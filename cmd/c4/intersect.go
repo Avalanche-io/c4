@@ -206,8 +206,8 @@ var intersectNow = time.Now
 // order given. Any other folder was made or changed by the operation and
 // takes madeFolderTime. (The maintainer, 2026-11-24: "now is the mod time
 // of a c4m being created now unless the specific item in question has a
-// known other value". Keeping an unchanged folder's time is the reading
-// put to him with the change.)
+// known other value". An unchanged folder is an item with a known other
+// value: its stated time, a null one included.)
 func folderTime(id c4.ID, now time.Time, inputs ...*c4m.Entry) time.Time {
 	for _, in := range inputs {
 		if in != nil && in.IsDir() && in.C4ID == id {
@@ -218,18 +218,11 @@ func folderTime(id c4.ID, now time.Time, inputs ...*c4m.Entry) time.Time {
 }
 
 // madeFolderTime is the one place that decides the time of a folder an
-// operation makes or changes: the operation's time. The maintainer is
-// weighing it against idempotence ("Another argument is to prefer
-// idempotency, and we break that whenever we introduce `now`."), so a
-// null alternative, folderTimeNull, is built beside it for measurement;
-// test builds select it with C4_TEST_FOLDER_TIME=null (testhooks.go).
-var madeFolderTime = folderTimeOfOperation
-
-// folderTimeOfOperation, the default: the operation's time.
-func folderTimeOfOperation(now time.Time) time.Time { return now }
-
-// folderTimeNull, measured only: null.
-func folderTimeNull(time.Time) time.Time { return c4m.NullTimestamp() }
+// operation makes or changes: the operation's time (the maintainer,
+// 2026-11-24: "now is the mod time of a c4m being created now unless the
+// specific item in question has a known other value"). The same operation
+// run at two times gives two C4 IDs, which that ruling accepts.
+func madeFolderTime(now time.Time) time.Time { return now }
 
 // parentPath is the full path of p's parent folder ("a/b/" for "a/b/c"
 // and for "a/b/c/"), or "" at the root.
