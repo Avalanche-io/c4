@@ -2,6 +2,31 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ A destination folder the planner couldn't list was planned as if it were empty
+
+`reconcile.Plan` walks the destination to compare it with the
+description, and through 1.0.26 it skipped any folder it couldn't list.
+So nothing under such a folder was known: every file the description
+lists there was planned as a create, and no file the description doesn't
+name was planned for removal. A caller that plans and applies directly,
+as c4sh and the operator do, was then told the folder was reconciled
+while it still held files the description doesn't name (measured with a
+folder made mode 000 holding one such file: three operations planned,
+then "0 created, 0 removed", no error, the file still there). `c4 patch`
+never met this: its own scan of the destination refuses such a folder
+first.
+
+Now the plan is refused before anything changes, naming each folder:
+"can't read the folder PATH: open PATH: permission denied". A folder
+whose names can be read but whose entries can't be examined is refused
+the same way. A folder the planner can list but not write (0555) is
+planned and worked in as before. A listed file whose content can't be
+read is unchanged: it is planned as a create from the description, which
+`c4 patch`'s default refuses before writing ("not stored: …:
+unreadable"), and which `--no-store` carries out, making the file equal
+the description, as for any file that differs. Exit codes, exported names
+and C4 IDs are unchanged.
+
 ### ⚠ `c4 patch` reported a store it couldn't read as lacking the content
 
 Through 1.0.26, `c4 patch` asked each content source only whether it held
