@@ -78,8 +78,9 @@ it. A filtered c4m written with `Marshal` therefore read back at other
 paths, and materialised there: applied with `c4 patch`, the c4m
 `FilterByPath("*.exr")` gave for a scan holding `shots/s010/a.exr` and
 `shots/s010/b.exr` wrote `a.exr` and `b.exr` at the root of the
-destination folder, exit 0. Measured with the v1.0.26 tag's library, on a scan of `top.exr`,
-`docs/readme.txt` and `shots/s010/{a,b}.exr`, `shots/s020/c.exr`:
+destination folder, exit 0. Measured with the v1.0.26 tag's library, on
+a scan of `top.exr`, `docs/readme.txt` and `shots/s010/{a,b}.exr`,
+`shots/s020/c.exr`:
 - `FilterByPath("*.exr")` gave `top.exr` at depth 0 and the three frames at
   depth 2, written four spaces in; read back, they are children of the
   file `top.exr`;
