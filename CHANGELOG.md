@@ -2,6 +2,19 @@
 
 ## Unreleased (1.0.27)
 
+### `c4 patch` names the entries it leaves for unknown content
+
+An entry with a null C4 ID is content the c4m doesn't know. `c4 patch
+FILE DIR` leaves it as it is (it creates nothing for it and never
+overwrites an existing file), and through 1.0.26 nothing named it: a
+metadata scan patched into an empty folder created the folders, none of
+the files, and said only "Reconciled". Now one stderr line names them,
+with the count and the first five paths, in the form of the normaliser's
+`normalized:` lines: `unknown content: DIR: 3 entries with no C4 ID left
+as they are: sub/x.txt, sub/y.txt, top.txt`. rc, stdout and what is
+written are unchanged; whether such a run should exit non-zero is a
+question for the maintainer. **No C4 ID changes.**
+
 ### ⚠ A folder to remove that couldn't be examined was counted as skipped, with no error
 
 `reconcile.Apply` removes a folder the target doesn't name only when it is
