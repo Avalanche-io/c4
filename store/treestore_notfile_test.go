@@ -183,3 +183,32 @@ func TestTreeStoreBatchPutOverADirectoryIsReported(t *testing.T) {
 		t.Fatalf("Put and Sync both succeeded, and the object reads back as %q, %v", got, err)
 	}
 }
+
+// Open checks what it opened, not only what a stat saw a moment before: if
+// the entry at the object's path is replaced by a non-file between the stat
+// and the open, the handle is not the object. The open seam stands in for
+// that swap: the stat sees the object file, the open yields a directory.
+func TestTreeStoreOpenChecksWhatItOpened(t *testing.T) {
+	root := t.TempDir()
+	s, err := NewTreeStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.Put(bytes.NewReader([]byte("only copy\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	elsewhere := t.TempDir()
+	s.open = func(p string) (*os.File, error) {
+		if filepath.Base(p) == id.String() {
+			return os.Open(elsewhere)
+		}
+		return os.Open(p)
+	}
+	if rc, err := s.Open(id); err == nil {
+		rc.Close()
+		t.Fatal("Open: returned a directory handle as the object")
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Open: %v, want not-found", err)
+	}
+}
