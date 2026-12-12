@@ -38,6 +38,14 @@ func (r *Reconciler) Apply(plan *Plan, dirPath string) (*Result, error) {
 		return nil, err
 	}
 
+	// Bytes a create still reads are kept before anything destroys the
+	// file holding them (stage). If they cannot be kept, nothing is done.
+	unstage, err := r.stage(plan)
+	if err != nil {
+		folderPostPass(nil, opened, res, func(Operation) {})
+		return nil, err
+	}
+
 	// Collect directory operations for a post-pass. Directory metadata
 	// (especially timestamps) must be set AFTER all children are written,
 	// because writing children updates the directory mtime.
@@ -111,6 +119,7 @@ func (r *Reconciler) Apply(plan *Plan, dirPath string) (*Result, error) {
 		}
 	}
 	flush()
+	unstage(res)
 
 	// A collision set's winner is listed under exactly its own spelling,
 	// even where the folder already held the same file under another one

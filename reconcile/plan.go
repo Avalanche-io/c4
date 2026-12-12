@@ -324,8 +324,12 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 				ContentID: op.ContentID,
 			})
 			delete(needsContent, op.ContentID)
-			// Mark the remove as consumed.
+			// Mark the remove as consumed: its file goes to one name. A
+			// second name needing the same bytes is a copy, from them as
+			// staged before the move (see stage). Through 1.0.26 it became
+			// a second move of the same file, which failed.
 			removes[rmIdx].Type = -1 // sentinel
+			delete(removeByID, op.ContentID)
 		} else {
 			filteredCreates = append(filteredCreates, op)
 		}
@@ -497,7 +501,11 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 	ops = append(ops, removes...)
 	ops = append(ops, rmdirs...)
 
-	return &Plan{Operations: ops, Refused: refused, MayCollide: mayCollide, Unmeasured: unmeasured, Respell: respell}, nil
+	held := make(map[string]c4.ID, len(currentIDs))
+	for rel, id := range currentIDs {
+		held[filepath.Join(dirPath, filepath.FromSlash(rel))] = id
+	}
+	return &Plan{Operations: ops, Refused: refused, MayCollide: mayCollide, Unmeasured: unmeasured, Respell: respell, held: held}, nil
 }
 
 // trustedID returns the target entry's C4 ID without hashing when

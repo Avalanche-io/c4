@@ -156,6 +156,10 @@ type Plan struct {
 	// is not empty nothing is planned; the ID of each range without its
 	// list is in Missing too, since that list is the missing content.
 	Ranges []RangeProblem
+
+	// held is each destination file's C4 ID as Plan read it, by absolute
+	// path: what Apply stages before destroying it (see stage).
+	held map[string]c4.ID
 }
 
 // Collision is two sibling target names that may name one entry in the
@@ -197,12 +201,13 @@ type Saver interface {
 type Reconciler struct {
 	sources        []ContentSource
 	dryRun         bool
-	storeRemovals  Saver          // if set, store content before removing files
-	syncMode       store.SyncMode // created-file durability (default SyncEach)
-	wroteFiles     bool           // any create executed; gates the batch barrier
-	maxConcurrency int            // Apply worker cap: 0 = auto, 1 = sequential
-	trustMetadata  bool           // Plan may reuse target IDs on size+mtime match
-	root           string         // Apply's directory: no write may escape it
+	storeRemovals  Saver            // if set, store content before removing files
+	syncMode       store.SyncMode   // created-file durability (default SyncEach)
+	wroteFiles     bool             // any create executed; gates the batch barrier
+	maxConcurrency int              // Apply worker cap: 0 = auto, 1 = sequential
+	trustMetadata  bool             // Plan may reuse target IDs on size+mtime match
+	root           string           // Apply's directory: no write may escape it
+	staged         map[c4.ID]string // bytes Apply keeps before destroying them (stage)
 }
 
 // Option configures a Reconciler.
@@ -287,6 +292,9 @@ func (r *Reconciler) openContent(id c4.ID) (io.ReadCloser, ContentSource, error)
 // localPath searches all sources for a local filesystem path holding the
 // content for id.
 func (r *Reconciler) localPath(id c4.ID) (string, bool) {
+	if p, ok := r.staged[id]; ok {
+		return p, true
+	}
 	for _, src := range r.sources {
 		ls, ok := src.(LocalSource)
 		if !ok {
