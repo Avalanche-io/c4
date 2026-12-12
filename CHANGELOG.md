@@ -2,6 +2,52 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ The c4m `Validator` reads through the decoder
+
+`c4m.Validator` (`NewValidator`, `ValidateManifest`, `ValidateFile`) parsed
+lines itself, and through 1.0.26 its verdict and the decoder's differed on
+47 of the 83 c4m files under `c4m/testdata` (measured with the v1.0.26
+tag's library; no `c4` command calls the Validator, so this reaches
+library users only). It now decodes with `c4m.Decoder`: a line the
+decoder refuses is one fatal error at the decoder's line, and a line it
+reads is not parsed again, so on every file under `c4m/testdata` its
+verdict is the decoder's. Measured against the v1.0.26 tag:
+
+- **Refused through 1.0.26, read now** (35 of those files): patch chains
+  and `c4 diff` patches (`changeset-vector/chain.c4m`), inline ID lists
+  and folded ranges (`range-data-vector/folded.c4m`), symlink targets
+  holding `/` (`link-target-vector/canonical.c4m`), pretty times
+  (`link-target-vector/pretty.c4m`), an indent width other than 2
+  (`name-escape-vector/ok-indent-3.c4m`), the 1.0.21 padded null form
+  (`legacy/ten-dash-null-1.0.21.c4m`) and backslash names
+  (`backslash-name-vector/canonical.c4m`).
+- **Read through 1.0.26, refused now** (11): a mode letter out of place
+  (`damaged-line-vector/mode-wrong-letter.c4m`), a raw space, `"` or tab
+  in a name (`name-escape-vector/file-raw-quote.c4m`), `/` inside a name
+  (`name-rule-vector/dir-nested.c4m`), and, without `Strict`, a torn C4 ID
+  of 89 or 91 characters (`damaged-line-vector/id-89.c4m`).
+- **With `Strict`, refused through 1.0.26, read now** (3): files in
+  canonical order. The order check compared paths as plain strings and
+  ignored "files before directories", so it refused `c4 id`'s own output
+  (`changeset-vector/base.c4m`: "'sub/' should come before 'top.txt'").
+  It now checks the spec's order: files before directories, then natural
+  order.
+
+What the Validator adds to the decoder, on the entries as written, section
+by section: an entry below depth 0 must follow a directory at the depth
+above it (a filtered listing that dropped its folders, `FilterByPath` then
+`Marshal`, is refused: "entry "a.exr" at depth 1 has no parent directory at
+depth 0", which the decoder still reads); one path listed twice in one
+section is refused; and with `Strict`, siblings out of canonical order.
+Without `Strict`, order is not checked ("Parsers MAY accept non-sorted
+entries"). Gone, with no basis in the specification: the non-strict "files
+must come before directories" error, "indentation must be multiples of 2
+spaces", the flow-target path rules (no leading `/`, no `..` after the
+location label; nothing relied on the Validator for them, and the decoder
+reads such a target), and the two warnings, so `GetWarnings` returns
+none. `GetStats().MaxDepth` is the decoder's depth. The exported API is
+unchanged.
+
 ### ⚠ `c4 id -s` and `c4 patch` went on after their store's write barrier failed
 
 `c4 id -s` stores in a batch and makes it durable with one write barrier

@@ -50,7 +50,7 @@ Implements the C4 Manifest Format specification. Depends only on root `c4` and `
 | `Encoder` | Writes manifests to `io.Writer`. Supports canonical and pretty-print modes. |
 | `Decoder` | Reads manifests from `io.Reader`. Auto-sorts to canonical order. Handles block links. |
 | `PatchSection` | One section of a patch chain (base or delta), with the inline ID lists written in it (`RangeData`). |
-| `Validator` | Validates manifest structure, field ranges, and sort order. |
+| `Validator` | Reads through the `Decoder` (one reader of the format); adds the parent rule, one path per section, and with Strict canonical order. |
 
 ### Operations (c4m/operations.go)
 
