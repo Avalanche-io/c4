@@ -164,3 +164,45 @@ func TestDiffReverseSaysNotFoundOnlyWhenTheStateIsAbsent(t *testing.T) {
 		wantStoreReadError(t, code, stderr)
 	})
 }
+
+// With several stores (C4_STORE=A,B), one that holds the object but can't
+// serve it is an error too: c4 cat prints B's error, where it said "content
+// not found" (through 1.0.26). Absent from both stays "content not found";
+// held in A stays found.
+func TestCatWithTwoStoresSaysNotFoundOnlyWhenTheObjectIsAbsent(t *testing.T) {
+	skipUnlessModesRefuseReads(t)
+	bin := buildC4(t)
+	env, _, dir := storeEnv(t)
+	a, b := filepath.Join(dir, "A"), filepath.Join(dir, "B")
+	put := func(storeDir, text string) string {
+		f := filepath.Join(t.TempDir(), "f.txt")
+		os.WriteFile(f, []byte(text), 0o644)
+		e := map[string]string{"C4_STORE": storeDir, "HOME": env["HOME"], "USERPROFILE": env["USERPROFILE"]}
+		if _, stderr, code := runC4WithEnv(t, bin, e, "id", "-s", f); code != 0 {
+			t.Fatalf("id -s exit %d: %s", code, stderr)
+		}
+		return c4.Identify(strings.NewReader(text)).String()
+	}
+	inB := put(b, "held only in B\n")
+	inA := put(a, "held in A\n")
+	env["C4_STORE"] = a + "," + b
+
+	t.Run("absent from both", func(t *testing.T) {
+		absent := c4.Identify(strings.NewReader("never stored\n")).String()
+		_, stderr, code := runC4WithEnv(t, bin, env, "cat", absent)
+		if code == 0 || !strings.Contains(stderr, "content not found for "+absent) {
+			t.Fatalf("exit %d, want \"content not found\":\n%s", code, stderr)
+		}
+	})
+	lockShard(t, b, inB)
+	t.Run("held in B, which can't read it", func(t *testing.T) {
+		_, stderr, code := runC4WithEnv(t, bin, env, "cat", inB)
+		wantStoreReadError(t, code, stderr)
+	})
+	t.Run("held in A", func(t *testing.T) {
+		out, stderr, code := runC4WithEnv(t, bin, env, "cat", inA)
+		if code != 0 || out != "held in A\n" {
+			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, stderr)
+		}
+	})
+}
