@@ -63,6 +63,23 @@ func moveCopyCase(t *testing.T, bin string, prior, target map[string]string) (en
 	return
 }
 
+// revertIfStored holds every run that reports "prior state stored" to its
+// word: the revert it prints, run into the destination, gives back the
+// prior scan byte for byte.
+func revertIfStored(t *testing.T, bin string, env map[string]string, stderr, dest, prior string) {
+	t.Helper()
+	if !strings.Contains(stderr, "prior state stored: ") {
+		return
+	}
+	revert := revertCommand(t, stderr)
+	if _, out, code := runC4WithEnv(t, bin, env, revert...); code != 0 {
+		t.Fatalf("the printed revert %v: exit %d\n%s", revert, code, out)
+	}
+	if got, _, _ := runC4WithEnv(t, bin, env, "id", dest); got != prior {
+		t.Errorf("the revert did not restore the prior tree:\nwant:\n%s\ngot:\n%s", prior, got)
+	}
+}
+
 func TestPatchMovesNoBytesTheTargetStillNeeds(t *testing.T) {
 	bin := buildC4(t)
 	for _, c := range moveCopyCases {
@@ -73,8 +90,10 @@ func TestPatchMovesNoBytesTheTargetStillNeeds(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				env, tgtC4m, tgtText, dest := moveCopyCase(t, bin, c.prior, c.target)
+				prior, _, _ := runC4WithEnv(t, bin, env, "id", dest)
 				args := append(append([]string{"patch"}, flags...), tgtC4m, dest+"/")
-				if _, stderr, code := runC4WithEnv(t, bin, env, args...); code != 0 {
+				_, stderr, code := runC4WithEnv(t, bin, env, args...)
+				if code != 0 {
 					t.Errorf("c4 patch: exit %d\n%s", code, stderr)
 				}
 				if got, _, _ := runC4WithEnv(t, bin, env, "id", dest); got != tgtText {
@@ -83,6 +102,10 @@ func TestPatchMovesNoBytesTheTargetStillNeeds(t *testing.T) {
 				if left, _ := filepath.Glob(filepath.Join(dest, ".c4-stage-*")); len(left) > 0 {
 					t.Errorf("staging left behind: %v", left)
 				}
+				if flags == nil {
+					revertCommand(t, stderr) // with the store, a prior state is reported
+				}
+				revertIfStored(t, bin, env, stderr, dest, prior)
 			})
 		}
 	}
@@ -101,7 +124,7 @@ func TestPatchRevertRestoresTheTreeAMoveOverwrote(t *testing.T) {
 				t.Fatalf("c4 id: exit %d\n%s", code, stderr)
 			}
 			_, stderr, _ = runC4WithEnv(t, bin, env, "patch", tgtC4m, dest+"/")
-			revert := revertCommand(t, stderr)
+			revertCommand(t, stderr) // the run must report a prior state
 
 			onDisk := map[string]bool{}
 			entries, _ := os.ReadDir(dest)
@@ -120,12 +143,7 @@ func TestPatchRevertRestoresTheTreeAMoveOverwrote(t *testing.T) {
 				}
 			}
 
-			if _, stderr, code := runC4WithEnv(t, bin, env, revert...); code != 0 {
-				t.Fatalf("the printed revert %v: exit %d\n%s", revert, code, stderr)
-			}
-			if got, _, _ := runC4WithEnv(t, bin, env, "id", dest); got != prior {
-				t.Errorf("the revert did not restore the prior tree:\nwant:\n%s\ngot:\n%s", prior, got)
-			}
+			revertIfStored(t, bin, env, stderr, dest, prior)
 		})
 	}
 }
@@ -138,6 +156,7 @@ func TestPatchRefusesUnplaceableContentBeforeDestroyingAnything(t *testing.T) {
 	target := map[string]string{"y.txt": "X\n", "z.txt": "Y\n", "w.txt": "W, held nowhere\n"}
 	prior := map[string]string{"x.txt": "X\n", "y.txt": "Y\n"}
 	env, tgtC4m, _, dest := moveCopyCase(t, bin, prior, target)
+	priorScan, _, _ := runC4WithEnv(t, bin, env, "id", dest)
 	_, stderr, code := runC4WithEnv(t, bin, env, "patch", tgtC4m, dest+"/")
 	if code == 0 {
 		t.Fatalf("c4 patch exited 0 with W held nowhere\n%s", stderr)
@@ -160,4 +179,5 @@ func TestPatchRefusesUnplaceableContentBeforeDestroyingAnything(t *testing.T) {
 			t.Errorf("%s holds %q, it held %q", name, got[name], body)
 		}
 	}
+	revertIfStored(t, bin, env, stderr, dest, priorScan)
 }
