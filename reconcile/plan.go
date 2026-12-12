@@ -173,6 +173,11 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 			continue
 		}
 		for cur, ci := range currentFiles {
+			// The one guard against clearing an entry the target names: an
+			// entry the target lists under its own spelling is never an
+			// alias and never a kind change (kindOf), whatever another
+			// target path folds onto. The kind-change override below
+			// relies on this; nothing else stops it.
 			if _, taken := aliasOf[cur]; taken || targetPaths[cur] != nil {
 				continue
 			}
@@ -372,8 +377,9 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 		}
 		base := strings.TrimSuffix(relPath, "/")
 		asFile, asFolder := targetAccountedFor[base], targetAccountedFor[base+"/"]
-		if other, ok := kindOf[relPath]; ok && !asFile && !asFolder {
-			// the target names it under a spelling this folder folds onto it
+		if other, ok := kindOf[relPath]; ok {
+			// the target names it, as the other kind, under a spelling this
+			// folder folds onto it (and never under its own: see aliasOf)
 			asFile, asFolder = !strings.HasSuffix(other, "/"), strings.HasSuffix(other, "/")
 		}
 		absPath := filepath.Join(dirPath, filepath.FromSlash(relPath))
