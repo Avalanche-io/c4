@@ -19,7 +19,9 @@ first.
 Now the plan is refused before anything changes, naming each folder:
 "can't read the folder PATH: open PATH: permission denied". A folder
 whose names can be read but whose entries can't be examined is refused
-the same way. A folder the planner can list but not write (0555) is
+the same way. An entry that vanishes while the planner walks (a file
+renamed away between its folder's listing and its own examination) is
+absent, not unreadable, and refuses nothing, as before. A folder the planner can list but not write (0555) is
 planned and worked in as before. A listed file whose content can't be
 read is unchanged: it is planned as a create from the description, which
 `c4 patch`'s default refuses before writing ("not stored: …:
