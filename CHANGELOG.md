@@ -12,9 +12,12 @@ name was planned for removal. A caller that plans and applies directly,
 as c4sh and the operator do, was then told the folder was reconciled
 while it still held files the description doesn't name (measured with a
 folder made mode 000 holding one such file: three operations planned,
-then "0 created, 0 removed", no error, the file still there). `c4 patch`
-never met this: its own scan of the destination refuses such a folder
-first.
+then "0 created, 0 removed", no error, the file still there). With
+released c4sh 1.0.26, `c4sh cp x.c4m: DIR/` onto a folder holding such
+an unreadable subfolder exits 0, prints one "permission denied" line for
+a file it tried to create under that folder, and leaves the files the
+description doesn't name. `c4 patch` never met this: its own scan of the
+destination refuses such a folder first.
 
 Now the plan is refused before anything changes, naming each folder:
 "can't read the folder PATH: open PATH: permission denied". A folder
