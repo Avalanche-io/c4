@@ -308,8 +308,28 @@ func applyIngestSync(s store.Store) store.Store {
 	return s
 }
 
-// syncStore issues the ingest batch barrier: everything stored so far
-// becomes durable. No-op for stores without batch semantics.
+// barrierOrExit issues the ingest batch barrier before anything is
+// claimed: everything stored so far becomes durable, or the run ends
+// with rc 1 and nothing on stdout, before any "stored:", any C4 ID that
+// names stored content, or any c4m written as stored. Through 1.0.26 a
+// failed barrier only warned, and the run went on to claim what the
+// store didn't hold. No-op for stores without batch semantics.
+func barrierOrExit(s store.Store) {
+	if s == nil {
+		return
+	}
+	sy, ok := s.(store.Syncer)
+	if !ok {
+		return
+	}
+	if err := sy.Sync(); err != nil {
+		fatalf("Error: the store's write barrier failed; nothing claimed: %v", err)
+	}
+}
+
+// syncStore issues the ingest batch barrier after a reconcile has changed
+// the destination, and warns when it fails. No-op for stores without
+// batch semantics.
 func syncStore(s store.Store) {
 	if s == nil {
 		return

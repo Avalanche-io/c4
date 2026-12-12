@@ -140,7 +140,7 @@ func runID(args []string) {
 				s := getOrSetupStore()
 				if s != nil {
 					id := storeManifestSelf(s, m)
-					syncStore(s)
+					barrierOrExit(s)
 					reportStored(id)
 				}
 			}
@@ -158,7 +158,7 @@ func runID(args []string) {
 	if shouldStore {
 		if s := getOrSetupStore(); s != nil {
 			id := storeManifestSelf(s, combined)
-			syncStore(s)
+			barrierOrExit(s)
 			reportStored(id)
 		}
 	}
@@ -176,7 +176,7 @@ func doStdin(storeFlag bool) {
 			if err != nil {
 				fatalf("Error storing: %v", err)
 			}
-			syncStore(s)
+			barrierOrExit(s)
 			fmt.Println(id)
 			return
 		}
@@ -474,7 +474,7 @@ func storeManifestContent(manifest *c4m.Manifest, baseDir string) bool {
 	id := storeManifestSelf(s, manifest)
 
 	// Batch barrier: the whole ingest becomes durable in one flush.
-	syncStore(s)
+	barrierOrExit(s)
 	reportStored(id)
 	return len(lost) > 0
 }
