@@ -70,7 +70,10 @@ func (g *Generator) reobserve(f racyFile) (time.Time, bool) {
 	var id c4.ID
 	if g.mode == ModeFull {
 		if id, err = g.computeFileC4ID(f.path); err != nil {
+			// Unreadable now: its earlier ID is not kept, so it is
+			// recorded null, as a failed first read is.
 			e.Timestamp = c4m.NullTimestamp()
+			e.C4ID = c4.ID{}
 			return time.Time{}, true
 		}
 	}
