@@ -125,7 +125,11 @@ func TestPlanListsOperationsInOneOrder(t *testing.T) {
 		}
 	}
 	// The scene exercises every kind it can, so the order of each is held.
-	for _, k := range []Op{OpMkdir, OpMove, OpCreate, OpChmod, OpChtimes, OpRemove, OpRmdir} {
+	want := []Op{OpMkdir, OpMove, OpCreate, OpChtimes, OpRemove, OpRmdir}
+	if runtime.GOOS != "windows" {
+		want = append(want, OpChmod) // Plan plans no chmod on Windows
+	}
+	for _, k := range want {
 		if kinds[k] < 2 {
 			t.Errorf("the scene planned %d operations of kind %d; want two or more", kinds[k], k)
 		}
