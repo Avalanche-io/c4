@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -194,4 +195,113 @@ func TestPatchRefusesUnplaceableContentBeforeDestroyingAnything(t *testing.T) {
 		}
 	}
 	revertIfStored(t, bin, env, stderr, dest, priorScan)
+}
+
+// frames is n names shot.NNNN.exr from first, holding "frame K" for K
+// from 1: a frame sequence.
+func frames(first, n int) map[string]string {
+	m := make(map[string]string, n)
+	for k := 1; k <= n; k++ {
+		m[fmt.Sprintf("shot.%04d.exr", first+k-1)] = fmt.Sprintf("frame %d\n", k)
+	}
+	return m
+}
+
+// rotation is n names f00..f(n-1), holding "content K", each content moved
+// one name along when shift is 1.
+func rotation(n, shift int) map[string]string {
+	m := make(map[string]string, n)
+	for k := 0; k < n; k++ {
+		m[fmt.Sprintf("f%02d.txt", (k+shift)%n)] = fmt.Sprintf("content %d\n", k)
+	}
+	return m
+}
+
+// Renumbering a frame sequence, and moving contents among names, with one
+// worker and with the default (GOMAXPROCS, at most 16), with the store
+// and without: each ends in the target, rc 0, and loses nothing. Through
+// 1.0.26 a copy whose source another copy had already replaced lost its
+// bytes: renumbering 100 frames by one lost a third of them at the default
+// setting, and any swap lost one with a single worker.
+func TestPatchRenumberingAndRotatingLoseNothing(t *testing.T) {
+	bin := buildC4(t)
+	cases := []struct {
+		name          string
+		prior, target map[string]string
+	}{
+		{"100 frames renumbered +1", frames(1, 100), frames(2, 100)},
+		{"100 frames renumbered -1", frames(1, 100), frames(0, 100)},
+		{"100 frames renumbered +20, more than the workers", frames(1, 100), frames(21, 100)},
+		{"a swap", rotation(2, 0), rotation(2, 1)},
+		{"a three-way rotation", rotation(3, 0), rotation(3, 1)},
+		{"64 names rotated by one", rotation(64, 0), rotation(64, 1)},
+	}
+	for _, c := range cases {
+		for _, workers := range []string{"1", ""} {
+			for _, flags := range [][]string{nil, {"--no-store"}} {
+				name := c.name
+				if workers == "1" {
+					name += ", GOMAXPROCS=1"
+				} else {
+					name += ", default workers"
+				}
+				if flags == nil {
+					name += ", with the store"
+				} else {
+					name += ", with --no-store"
+				}
+				t.Run(name, func(t *testing.T) {
+					env, tgtC4m, tgtText, dest := moveCopyCase(t, bin, c.prior, c.target)
+					prior, _, _ := runC4WithEnv(t, bin, env, "id", dest)
+					if workers != "" {
+						env["GOMAXPROCS"] = workers
+					}
+					args := append(append([]string{"patch"}, flags...), tgtC4m, dest+"/")
+					_, stderr, code := runC4WithEnv(t, bin, env, args...)
+					if code != 0 {
+						t.Errorf("c4 patch: exit %d\n%s", code, firstLines(stderr, 4))
+					}
+					if got, _, _ := runC4WithEnv(t, bin, env, "id", dest); got != tgtText {
+						t.Errorf("the destination is not the target (%d of %d contents lost)", lost(t, dest, c.target), len(c.target))
+					}
+					if left, _ := filepath.Glob(filepath.Join(dest, ".c4-stage-*")); len(left) > 0 {
+						t.Errorf("staging left behind: %v", left)
+					}
+					if flags == nil {
+						revertCommand(t, stderr)
+					}
+					revertIfStored(t, bin, env, stderr, dest, prior)
+				})
+			}
+		}
+	}
+}
+
+// lost counts the target's contents found in no file under dest.
+func lost(t *testing.T, dest string, target map[string]string) int {
+	t.Helper()
+	have := map[string]bool{}
+	filepath.Walk(dest, func(p string, info os.FileInfo, err error) error {
+		if err == nil && info.Mode().IsRegular() {
+			if b, err := os.ReadFile(p); err == nil {
+				have[string(b)] = true
+			}
+		}
+		return nil
+	})
+	n := 0
+	for _, body := range target {
+		if !have[body] {
+			n++
+		}
+	}
+	return n
+}
+
+func firstLines(s string, n int) string {
+	lines := strings.SplitN(s, "\n", n+1)
+	if len(lines) > n {
+		lines = lines[:n]
+	}
+	return strings.Join(lines, "\n")
 }

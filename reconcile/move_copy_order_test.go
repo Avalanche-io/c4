@@ -88,6 +88,18 @@ var mcCases = []struct {
 	{"a three-way rotation",
 		map[string]string{"a.txt": "A\n", "b.txt": "B\n", "c.txt": "C\n"},
 		map[string]string{"a.txt": "C\n", "b.txt": "A\n", "c.txt": "B\n"}},
+	{"100 frames renumbered +1", mcFrames(1, 100), mcFrames(2, 100)},
+	{"100 frames renumbered -1", mcFrames(1, 100), mcFrames(0, 100)},
+	{"100 frames renumbered +20", mcFrames(1, 100), mcFrames(21, 100)},
+}
+
+// mcFrames is n names shot.NNNN.exr from first, holding "frame K".
+func mcFrames(first, n int) map[string]string {
+	m := make(map[string]string, n)
+	for k := 1; k <= n; k++ {
+		m[fmt.Sprintf("shot.%04d.exr", first+k-1)] = fmt.Sprintf("frame %d\n", k)
+	}
+	return m
 }
 
 // mcApply plans target over dest (holding prior) with the destination as
