@@ -321,8 +321,17 @@ func runPatchDirToC4m(dirPath, destPath string, mode scan.ScanMode, noStore bool
 // runPatchDirToDir scans source directory and reconciles dest to match.
 // Outputs the computed diff to stdout.
 func runPatchDirToDir(srcDir, destDir string, mode scan.ScanMode, dryRun, noStore, storeRemovals, quiet bool, sources []string, trust bool) {
+	// SRC is scanned, then stored, and the run goes on only if every file
+	// in it was read and stored as scanned: a file it couldn't take is
+	// refused before anything is stored or changed (refuseUntakenSource),
+	// as missing content is. Through 1.0.26 such a file was skipped as an
+	// entry with no C4 ID and the rest of DEST was made to match, exit 0.
 	shouldStore := !noStore && mode == scan.ModeFull
-	targetManifest := scanDirectory(srcDir, mode, false, shouldStore, nil, "", nil)
+	targetManifest := scanDirectory(srcDir, mode, false, false, nil, "", nil)
+	refuseUntakenSource(srcDir, destDir, untakenFiles(targetManifest, mode), "couldn't be read")
+	if shouldStore && storeManifestContent(targetManifest, srcDir) {
+		refuseUntakenSource(srcDir, destDir, untakenFiles(targetManifest, mode), "couldn't be stored as scanned")
+	}
 
 	// Scan dest for diff output and content source.
 	var destManifest *c4m.Manifest
@@ -391,6 +400,29 @@ func runPatchDirToDir(srcDir, destDir string, mode scan.ScanMode, dryRun, noStor
 	exitIfBarrierFailedAfterApply(destDir, result, barrierErr)
 	exitIfFailed(result)
 	exitIfRefused(refused)
+}
+
+// refuseUntakenSource ends a `c4 patch SRC/ DEST/` run whose scan or store
+// pass couldn't take every file in SRC, before DEST is scanned, captured
+// or changed: exit 2 (the exit `c4 id SRC` gives the same tree), the files
+// named on stderr, nothing on stdout.
+func refuseUntakenSource(srcDir, destDir string, paths []string, why string) {
+	if len(paths) == 0 {
+		return
+	}
+	const shown = 5
+	list := strings.Join(paths, ", ")
+	if len(paths) > shown {
+		list = fmt.Sprintf("%s, and %d more", strings.Join(paths[:shown], ", "), len(paths)-shown)
+	}
+	fmt.Fprintf(os.Stderr, "Error: %s: %s %s: %s; %s is untouched\n",
+		dirWithSlash(srcDir), count(len(paths), "file", "files"), why, list, dirWithSlash(destDir))
+	os.Exit(2)
+}
+
+// dirWithSlash writes a folder argument as one, ending in "/".
+func dirWithSlash(dir string) string {
+	return strings.TrimRight(dir, "/") + "/"
 }
 
 // runPatchChain handles 3+ args: multi-file chain resolution (original behavior).

@@ -834,18 +834,29 @@ func outputManifest(manifest *c4m.Manifest, ergonomic bool) {
 // level can tell unread from unrecorded. (1.0.x: through 1.0.23 such a
 // scan exited 0, so a script could not tell it from a complete one.)
 func reportPartial(m *c4m.Manifest, mode scan.ScanMode) bool {
-	if mode != scan.ModeFull {
-		return false
+	paths := untakenFiles(m, mode)
+	for _, p := range paths {
+		fmt.Fprintf(os.Stderr, "partial: %s recorded with nulls (unreadable)\n", p)
 	}
-	found := false
+	return len(paths) > 0
+}
+
+// untakenFiles lists, sorted, the files a full scan recorded with a null
+// C4 ID: ones it (or its store pass) couldn't read. Only the full level
+// can tell unread from unrecorded, so any other level lists none.
+func untakenFiles(m *c4m.Manifest, mode scan.ScanMode) []string {
+	if mode != scan.ModeFull {
+		return nil
+	}
+	var paths []string
 	for path, e := range c4m.EntryPaths(m.Entries) {
 		if e.IsDir() || e.IsSequence || e.Target != "" || !e.C4ID.IsNil() {
 			continue
 		}
-		fmt.Fprintf(os.Stderr, "partial: %s recorded with nulls (unreadable)\n", path)
-		found = true
+		paths = append(paths, path)
 	}
-	return found
+	sort.Strings(paths)
+	return paths
 }
 
 // storeRangeLists stores the ID list of every folded range m holds that m
