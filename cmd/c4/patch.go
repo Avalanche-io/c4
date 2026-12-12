@@ -237,19 +237,10 @@ func runPatchC4mToDir(target, dirPath string, mode scan.ScanMode, dryRun, noStor
 	targetManifest, ranges := reconcile.ExpandRanges(targetManifest, listSource)
 	refuseRanges(ranges)
 
-	// Capture dest's prior state before anything is applied. Runs
-	// before the diff is printed so the changeset's OldID matches the
-	// stored root record.
+	// Capture dest's prior state before anything is applied, so the
+	// changeset's OldID, printed if the run reaches the target, matches
+	// the stored root record.
 	preID := maybeCapturePreState(s, currentManifest, targetManifest, dirPath, noStore, dryRun)
-
-	// Output the diff to stdout (the changeset being applied).
-	if !quiet {
-		diff := c4m.PatchDiff(currentManifest, targetManifest)
-		if !diff.IsEmpty() {
-			fmt.Println(diff.OldID)
-			c4m.NewEncoder(os.Stdout).Encode(diff.Patch)
-		}
-	}
 
 	// Build content sources. The plan trusts size+mtime only when -c
 	// asked for it, consistent with the scan above.
@@ -286,6 +277,7 @@ func runPatchC4mToDir(target, dirPath string, mode scan.ScanMode, dryRun, noStor
 	reportUnknownContent(dirPath, targetManifest, plan.Refused)
 
 	if dryRun {
+		printChangeset(currentManifest, targetManifest, dirPath, quiet, nil, refused)
 		fmt.Fprintf(os.Stderr, "%d operations planned\n", len(plan.Operations))
 		for _, op := range plan.Operations {
 			fmt.Fprintf(os.Stderr, "  %s %s\n", opName(op.Type), op.Path)
@@ -299,6 +291,7 @@ func runPatchC4mToDir(target, dirPath string, mode scan.ScanMode, dryRun, noStor
 	}
 	barrierErr := barrierAfterApply(s)
 
+	printChangeset(currentManifest, targetManifest, dirPath, quiet, result, refused)
 	reportResult(dirPath, result)
 	reportPreState(preID, dirPath)
 	exitIfBarrierFailedAfterApply(dirPath, result, barrierErr)
@@ -344,15 +337,6 @@ func runPatchDirToDir(srcDir, destDir string, mode scan.ScanMode, dryRun, noStor
 	// Capture dest's prior state before anything is applied.
 	preID := maybeCapturePreState(s, destManifest, targetManifest, destDir, noStore, dryRun)
 
-	// Output the diff to stdout.
-	if !quiet {
-		diff := c4m.PatchDiff(destManifest, targetManifest)
-		if !diff.IsEmpty() {
-			fmt.Println(diff.OldID)
-			c4m.NewEncoder(os.Stdout).Encode(diff.Patch)
-		}
-	}
-
 	var opts []reconcile.Option
 	opts = append(opts, reconcile.WithDryRun(dryRun))
 	opts = append(opts, reconcile.WithTrustedMetadata(trust))
@@ -387,6 +371,7 @@ func runPatchDirToDir(srcDir, destDir string, mode scan.ScanMode, dryRun, noStor
 	reportUnknownContent(destDir, targetManifest, plan.Refused)
 
 	if dryRun {
+		printChangeset(destManifest, targetManifest, destDir, quiet, nil, refused)
 		fmt.Fprintf(os.Stderr, "%d operations planned\n", len(plan.Operations))
 		for _, op := range plan.Operations {
 			fmt.Fprintf(os.Stderr, "  %s %s\n", opName(op.Type), op.Path)
@@ -400,6 +385,7 @@ func runPatchDirToDir(srcDir, destDir string, mode scan.ScanMode, dryRun, noStor
 	}
 	barrierErr := barrierAfterApply(s)
 
+	printChangeset(destManifest, targetManifest, destDir, quiet, result, refused)
 	reportResult(destDir, result)
 	reportPreState(preID, destDir)
 	exitIfBarrierFailedAfterApply(destDir, result, barrierErr)
@@ -567,15 +553,6 @@ func runPatchReverse(source, dirPath string, storeRemovals, noStore bool, dryRun
 	// revertible.
 	preID := maybeCapturePreState(s, currentManifest, targetManifest, dirPath, noStore, dryRun)
 
-	// Output the reverse diff to stdout.
-	if !quiet {
-		diff := c4m.PatchDiff(currentManifest, targetManifest)
-		if !diff.IsEmpty() {
-			fmt.Println(diff.OldID)
-			c4m.NewEncoder(os.Stdout).Encode(diff.Patch)
-		}
-	}
-
 	// Build content sources and reconcile.
 	var opts []reconcile.Option
 	opts = append(opts, reconcile.WithDryRun(dryRun))
@@ -607,6 +584,7 @@ func runPatchReverse(source, dirPath string, storeRemovals, noStore bool, dryRun
 	reportUnknownContent(dirPath, targetManifest, plan.Refused)
 
 	if dryRun {
+		printChangeset(currentManifest, targetManifest, dirPath, quiet, nil, refused)
 		fmt.Fprintf(os.Stderr, "%d operations planned\n", len(plan.Operations))
 		for _, op := range plan.Operations {
 			fmt.Fprintf(os.Stderr, "  %s %s\n", opName(op.Type), op.Path)
@@ -620,6 +598,7 @@ func runPatchReverse(source, dirPath string, storeRemovals, noStore bool, dryRun
 	}
 	barrierErr := barrierAfterApply(s)
 
+	printChangeset(currentManifest, targetManifest, dirPath, quiet, result, refused)
 	reportResult(dirPath, result)
 	reportPreState(preID, dirPath)
 	exitIfBarrierFailedAfterApply(dirPath, result, barrierErr)
@@ -905,6 +884,56 @@ func reportUnknownContent(dirPath string, target *c4m.Manifest, refused []reconc
 		return
 	}
 	fmt.Fprintf(os.Stderr, "skipped: %s: %d entries with a null C4 ID, left as they are: %s\n", dirPath, len(paths), list)
+}
+
+// printChangeset prints the changeset on stdout, or says on stderr why
+// there is none. c4 patch prints a changeset on stdout only when the
+// destination now equals the target (and, for --dry-run, only for a plan
+// that would pass); anything else prints nothing on stdout, with the reason
+// on stderr. A refusal before any change never reaches here. result is nil
+// for a dry run; refused counts the entries the fold probe refused. -q
+// prints neither. Through 1.0.26 the changeset was printed before the plan,
+// so a refused plan, a run that failed part way and a run with refused
+// names each left on stdout a changeset naming changes that were not made.
+func printChangeset(current, target *c4m.Manifest, dirPath string, quiet bool, result *reconcile.Result, refused int) {
+	if quiet {
+		return
+	}
+	failed := 0
+	if result != nil {
+		failed = len(result.Errors)
+	}
+	if failed == 0 && refused == 0 {
+		diff := c4m.PatchDiff(current, target)
+		if !diff.IsEmpty() {
+			fmt.Println(diff.OldID)
+			c4m.NewEncoder(os.Stdout).Encode(diff.Patch)
+		}
+		return
+	}
+	var why []string
+	if result != nil {
+		why = append(why, count(result.Created+result.Moved+result.Updated+result.Removed, "change", "changes")+" made")
+	}
+	if failed > 0 {
+		why = append(why, fmt.Sprintf("%d failed", failed))
+	}
+	if refused > 0 {
+		why = append(why, count(refused, "entry", "entries")+" refused")
+	}
+	if result == nil {
+		fmt.Fprintf(os.Stderr, "no changeset: the plan does not reach the target: %s\n", strings.Join(why, ", "))
+		return
+	}
+	fmt.Fprintf(os.Stderr, "no changeset: %s is not the target: %s\n", dirPath, strings.Join(why, ", "))
+}
+
+// count says n and its noun: "1 entry", "2 entries".
+func count(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
 }
 
 func reportResult(dirPath string, result *reconcile.Result) {
