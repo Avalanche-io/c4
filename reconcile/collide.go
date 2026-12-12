@@ -63,7 +63,7 @@ func foldCollisions(dirPath string, targetPaths map[string]*c4m.Entry, measure b
 			continue
 		}
 		dir := filepath.Join(dirPath, filepath.FromSlash(parent))
-		if !mayFold(dir, members) {
+		if !measureEveryFolder && !mayFold(dir, members) {
 			continue // no two names there could fold: nothing to measure
 		}
 		sets, err := measureFolds(dir, members)
@@ -312,6 +312,11 @@ const probePrefix = ".c4-fold-probe-"
 
 // makeProbeDir makes a probe folder; a variable so a test can count them.
 var makeProbeDir = os.MkdirTemp
+
+// measureEveryFolder makes a real Plan measure every folder whose target
+// lists two or more children, skipping none; a test sets it to check that
+// skipping changes only the writes, never the answer.
+var measureEveryFolder = false
 
 func parentOf(p string) string {
 	b := strings.TrimSuffix(p, "/")

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -318,5 +320,147 @@ func TestANameOnlyOnDiskCountsAsASibling(t *testing.T) {
 	}
 	if len(*probes) != 1 {
 		t.Errorf("%d probes, want 1, for README.md beside Readme.md listed only on disk", len(*probes))
+	}
+}
+
+// ligaturePairs are names APFS takes for one through its compatibility
+// folding, outside case, ß/ss and the Unicode forms: ﬁ and fi, ﬀ and ff,
+// ﬅ and st, ŉ and ʼn.
+var ligaturePairs = [][2]string{
+	{"file", "ﬁle"},
+	{"ff.txt", "ﬀ.txt"},
+	{"st.txt", "ﬅ.txt"},
+	{"ʼn.txt", "ŉ.txt"},
+}
+
+// refusedBy plans target into a copy of the destination prep makes, and
+// returns the refused paths, with every folder measured or with the skip.
+func refusedBy(t *testing.T, target *c4m.Manifest, src *store.RAM, prep func(dir string), every bool) []string {
+	t.Helper()
+	dest := t.TempDir()
+	prep(dest)
+	measureEveryFolder = every
+	defer func() { measureEveryFolder = false }()
+	plan, err := New(WithSource(src)).Plan(target, dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range plan.Refused {
+		got = append(got, r.Path)
+	}
+	sort.Strings(got)
+	return got
+}
+
+// The skip may change only what planning writes, never its answer: for
+// every pair in the fold tests and the ligatures, and every way the
+// destination may already hold them, the names refused with the skip are
+// the names refused with every folder measured.
+func TestSkippingAMeasurementNeverChangesWhatIsRefused(t *testing.T) {
+	src := store.NewRAM()
+	put := func(name string) *c4m.Entry {
+		c := "bytes of " + name + "\n"
+		id, err := src.Put(strings.NewReader(c))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &c4m.Entry{Name: name, Mode: 0o644, Timestamp: probeSettled, Size: int64(len(c)), C4ID: id}
+	}
+	var pairs [][2]string
+	pairs = append(pairs, collidingPairs...)
+	pairs = append(pairs, foldPairs...)
+	pairs = append(pairs, ligaturePairs...)
+	for _, p := range pairs {
+		a, b := p[0], p[1]
+		for _, held := range []string{"nothing", "the first", "the second", "both"} {
+			for _, names := range [][]string{{a, b}, {a, "other.txt"}, {b, "other.txt"}} {
+				target := c4m.NewManifest()
+				for _, n := range names {
+					target.AddEntry(put(n))
+				}
+				target.SortEntries()
+				prep := func(dir string) {
+					write := func(n string) { os.WriteFile(filepath.Join(dir, n), []byte("held "+n+"\n"), 0o644) }
+					switch held {
+					case "the first":
+						write(a)
+					case "the second":
+						write(b)
+					case "both":
+						write(a)
+						write(b)
+					}
+					settleTree(t, dir)
+				}
+				skip := refusedBy(t, target, src, prep, false)
+				every := refusedBy(t, target, src, prep, true)
+				if !reflect.DeepEqual(skip, every) {
+					t.Errorf("%q and %q, holding %s, target %q: refused %q with the skip, %q with every folder measured", a, b, held, names, skip, every)
+				}
+			}
+		}
+	}
+}
+
+// A ligature pair this volume takes for one is refused, as every other
+// fold is: the byte-order last is written and the other refused, measured.
+func TestALigaturePairIsRefusedWhereTheFolderFoldsIt(t *testing.T) {
+	for _, p := range ligaturePairs {
+		dest := t.TempDir()
+		if !pairFolds(t, dest, p[0], p[1]) {
+			t.Logf("this volume keeps %q and %q apart", p[0], p[1])
+			continue
+		}
+		src := store.NewRAM()
+		target := c4m.NewManifest()
+		for _, n := range p {
+			c := "bytes of " + n + "\n"
+			id, err := src.Put(strings.NewReader(c))
+			if err != nil {
+				t.Fatal(err)
+			}
+			target.AddEntry(&c4m.Entry{Name: n, Mode: 0o644, Timestamp: probeSettled, Size: int64(len(c)), C4ID: id})
+		}
+		target.SortEntries()
+		lo := p[0]
+		if p[1] < lo {
+			lo = p[1]
+		}
+		plan, err := New(WithSource(src)).Plan(target, dest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(plan.Refused) != 1 || plan.Refused[0].Path != lo {
+			t.Errorf("%q and %q: refused %+v, want %q refused (measured)", p[0], p[1], plan.Refused, lo)
+		}
+	}
+}
+
+// One new name beside a thousand the folder already lists is measured.
+func TestOneNewNameBesideAThousandIsMeasured(t *testing.T) {
+	dest := t.TempDir()
+	for i := 0; i < 1000; i++ {
+		os.WriteFile(filepath.Join(dest, fmt.Sprintf("f%04d", i)), []byte(fmt.Sprintf("%d\n", i)), 0o644)
+	}
+	settleTree(t, dest)
+	target := probeScanOf(t, dest)
+	src := store.NewRAM()
+	id, err := src.Put(strings.NewReader("new\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target.AddEntry(&c4m.Entry{Name: "new.txt", Mode: 0o644, Timestamp: probeSettled, Size: 4, C4ID: id})
+	target.SortEntries()
+	before := probeFolderTimes(t, dest)
+	probes := countProbes(t)
+	if _, err := New(WithSource(src)).Plan(target, dest); err != nil {
+		t.Fatal(err)
+	}
+	if len(*probes) != 1 {
+		t.Errorf("%d probes, want 1, for one new name beside a thousand listed", len(*probes))
+	}
+	if ch := changedFolders(before, probeFolderTimes(t, dest)); len(ch) != 0 {
+		t.Errorf("planning changed these folders' times: %v", ch)
 	}
 }
