@@ -3,12 +3,15 @@ package store
 import (
 	"bytes"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 
 	"github.com/Avalanche-io/c4"
@@ -67,6 +70,7 @@ func TestTreeStoreSplitKeepsObjectsVisible(t *testing.T) {
 
 	var stop int32
 	var calls, misses, openMisses int64
+	var openErrs []string // each failed Open, named: which error a CI hit met
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
@@ -81,6 +85,7 @@ func TestTreeStoreSplitKeepsObjectsVisible(t *testing.T) {
 					f, err := o.Open(id)
 					if err != nil {
 						openMisses++
+						openErrs = append(openErrs, describeOpenErr(err))
 						continue
 					}
 					f.Close()
@@ -95,9 +100,26 @@ func TestTreeStoreSplitKeepsObjectsVisible(t *testing.T) {
 		t.Fatalf("precondition: no split happened: %v", err)
 	}
 	if misses != 0 || openMisses != 0 {
-		t.Errorf("during one split, %d of %d Has calls on objects present throughout returned false, and %d Open calls failed",
-			misses, calls, openMisses)
+		t.Errorf("during one split, %d of %d Has calls on objects present throughout returned false, and %d Open calls failed:\n%s",
+			misses, calls, openMisses, strings.Join(openErrs, "\n"))
 	}
+}
+
+// describeOpenErr names a failed Open's error for a test's failure message:
+// the *os.PathError op, the errno, whether it reads as not-exist, and
+// whether Open took it for a rename in progress (moving). A failure seen
+// only on CI then says which error it was.
+func describeOpenErr(err error) string {
+	op, errno := "-", "-"
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		op = pe.Op
+	}
+	var en syscall.Errno
+	if errors.As(err, &en) {
+		errno = fmt.Sprintf("%d", uintptr(en))
+	}
+	return fmt.Sprintf("  op=%s errno=%s notexist=%v moving=%v: %v", op, errno, os.IsNotExist(err), moving(err), err)
 }
 
 // (b) Every ID Put returned is found by a fresh store after several
