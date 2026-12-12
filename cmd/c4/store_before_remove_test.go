@@ -89,6 +89,16 @@ func patchCase(t *testing.T, bin, form string) (env map[string]string, storeDir,
 			t.Fatal(err)
 		}
 	case "dir":
+		// Stored before the fault goes in, as the other forms are, so the
+		// scan of the target under the fault stores nothing new. Its
+		// listings' C4 IDs change with each run's file times, and one
+		// landing in a faulted shard made the scan's own barrier fail
+		// first (fatal since the barrier rule): right behaviour, but not
+		// the failure these cases are about, about 1 run in 150.
+		_, stderr, code := runC4WithEnv(t, bin, env, "id", "-s", target)
+		if code != 0 {
+			t.Fatalf("id -s exit %d: %s", code, stderr)
+		}
 		tgt = target
 	case "revert":
 		_, stderr, code := runC4WithEnv(t, bin, env, "id", "-s", target)
