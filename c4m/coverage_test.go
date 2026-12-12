@@ -1408,9 +1408,12 @@ func TestValidatorEntryEdgeCases2(t *testing.T) {
 		}
 	})
 	t.Run("odd indentation", func(t *testing.T) {
+		// "The indent width is detected from the first indented line and
+		// must remain consistent. Depth = indent / width." A width of 3 is
+		// a width; file.txt is dir/'s child. Refused through 1.0.26.
 		v := NewValidator(true)
-		if err := v.ValidateManifest(strings.NewReader("drwxr-xr-x 2025-01-01T00:00:00Z 4096 dir/\n   -rw-r--r-- 2025-01-01T00:00:00Z 100 file.txt\n")); err == nil {
-			t.Error("Expected error for odd indentation")
+		if err := v.ValidateManifest(strings.NewReader("drwxr-xr-x 2025-01-01T00:00:00Z 4096 dir/\n   -rw-r--r-- 2025-01-01T00:00:00Z 100 file.txt\n")); err != nil {
+			t.Errorf("an indent width of 3 was refused: %v", err)
 		}
 	})
 	t.Run("invalid depth jump", func(t *testing.T) {

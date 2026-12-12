@@ -17,6 +17,12 @@ type Decoder struct {
 	reader      *bufio.Reader
 	lineNum     int
 	indentWidth int // detected indent width
+
+	// The Validator's view of what is written (validator.go). Unset, as
+	// every other caller leaves them, Decode is unchanged.
+	onEntry func(line, section int, e *Entry) // each entry as written, before its section is applied or sorted; section 0 before the first boundary
+	quiet   bool                              // no "entries reordered" note on stderr
+	section int
 }
 
 // NewDecoder creates a new Decoder that reads from r.
@@ -113,6 +119,7 @@ func (d *Decoder) Decode() (*Manifest, error) {
 				section = nil
 				patchMode = true
 				pastBoundary = true
+				d.section++
 			}
 			firstLine = false
 			continue
@@ -136,6 +143,9 @@ func (d *Decoder) Decode() (*Manifest, error) {
 			return nil, fmt.Errorf("%w: %v", ErrInvalidEntry, parseErr)
 		}
 		if entry != nil {
+			if d.onEntry != nil {
+				d.onEntry(d.lineNum, d.section, entry)
+			}
 			section = append(section, entry)
 		}
 		firstLine = false
@@ -161,7 +171,7 @@ func (d *Decoder) Decode() (*Manifest, error) {
 	before := make([]*Entry, len(m.Entries))
 	copy(before, m.Entries)
 	m.SortEntries()
-	if !entriesOrderEqual(before, m.Entries) {
+	if !entriesOrderEqual(before, m.Entries) && !d.quiet {
 		fmt.Fprintln(os.Stderr, "c4m: note: entries reordered to canonical order")
 	}
 

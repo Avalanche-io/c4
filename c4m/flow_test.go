@@ -405,36 +405,24 @@ func TestFlowValidatorAcceptsValidTargets(t *testing.T) {
 	}
 }
 
-func TestFlowValidatorRejectsInvalidTargets(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		errIn string
-	}{
-		{
-			name:  "path traversal in flow target",
-			input: "drwxr-xr-x 2024-01-01T00:00:00Z 0 footage/ -> nas:../escape/ -\n",
-			errIn: "..",
-		},
-		{
-			name:  "leading slash in flow target path",
-			input: "drwxr-xr-x 2024-01-01T00:00:00Z 0 footage/ -> nas:/absolute -\n",
-			errIn: "/",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			v := NewValidator(false)
-			err := v.ValidateManifest(strings.NewReader(tt.input))
-			if err == nil {
-				t.Error("expected validation error")
-				return
+// A flow target's path is read as the decoder reads it. The spec's "Flow
+// Links" gives the location label's form and nothing about the path, and
+// nothing relies on the Validator for one: no materialiser acts on a flow
+// target, and reconcile's beneath guards every path it writes. Through
+// 1.0.26 the Validator alone refused a path with ".." or a leading "/".
+func TestFlowValidatorFollowsTheDecoderOnTargetPaths(t *testing.T) {
+	for _, input := range []string{
+		"drwxr-xr-x 2024-01-01T00:00:00Z 0 footage/ -> nas:../escape/ -\n",
+		"drwxr-xr-x 2024-01-01T00:00:00Z 0 footage/ -> nas:/absolute -\n",
+	} {
+		if _, err := Unmarshal([]byte(input)); err != nil {
+			t.Fatalf("the decoder refuses %q: %v", input, err)
+		}
+		for _, strict := range []bool{false, true} {
+			if err := NewValidator(strict).ValidateManifest(strings.NewReader(input)); err != nil {
+				t.Errorf("strict=%v: %q refused: %v", strict, input, err)
 			}
-			if !strings.Contains(err.Error(), tt.errIn) {
-				t.Errorf("error %q should contain %q", err, tt.errIn)
-			}
-		})
+		}
 	}
 }
 

@@ -16,31 +16,31 @@ func TestMissingFields(t *testing.T) {
 			name:    "missing size in file entry",
 			line:    "-rw-r--r-- 2025-09-19T12:00:00Z file.txt",
 			wantErr: true,
-			errMsg:  "insufficient fields",
+			errMsg:  "invalid size",
 		},
 		{
 			name:    "missing size in directory entry",
 			line:    "drwxr-xr-x 2025-09-19T12:00:00Z dirname/",
 			wantErr: true,
-			errMsg:  "insufficient fields",
+			errMsg:  "invalid size",
 		},
 		{
 			name:    "missing timestamp",
 			line:    "-rw-r--r-- 100 file.txt",
 			wantErr: true,
-			errMsg:  "insufficient fields",
+			errMsg:  "cannot parse timestamp",
 		},
 		{
 			name:    "missing mode",
 			line:    "2025-09-19T12:00:00Z 100 file.txt",
 			wantErr: true,
-			errMsg:  "insufficient fields",
+			errMsg:  "invalid entry",
 		},
 		{
 			name:    "only mode provided",
 			line:    "-rw-r--r--",
 			wantErr: true,
-			errMsg:  "insufficient fields",
+			errMsg:  "line too short",
 		},
 		{
 			name:    "valid minimum file entry",
@@ -77,16 +77,11 @@ func TestMissingFields(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			validator := NewValidator(false)
-			validator.errors = nil
-			validator.lineNum = 1
-			validator.seenPaths = make(map[string]int)
-			validator.depthStack = []string{}
-			validator.seenDirAtDepth = make(map[int]bool)
-			validator.validateEntry(tt.line)
+			_ = validator.ValidateManifest(strings.NewReader(tt.line + "\n"))
 
 			hasError := len(validator.errors) > 0
 			if hasError != tt.wantErr {
-				t.Errorf("validateEntry() hasError = %v, wantErr %v", hasError, tt.wantErr)
+				t.Errorf("ValidateManifest() hasError = %v, wantErr %v", hasError, tt.wantErr)
 				if hasError {
 					t.Logf("Errors: %v", validator.errors)
 				}
@@ -122,28 +117,33 @@ func TestDirectoryNameParsing(t *testing.T) {
 			wantErr:  false,
 		},
 		{
-			name:     "directory with spaces",
-			line:     "drwxr-xr-x 2025-09-19T12:00:00Z 0 my directory name/",
+			name:     "directory with spaces, escaped",
+			line:     "drwxr-xr-x 2025-09-19T12:00:00Z 0 my\\ directory\\ name/",
 			wantName: "my directory name/",
 			wantErr:  false,
 		},
 		{
+			// A raw space ends the name field (SPECIFICATION.md, "c4m
+			// field-boundary escaping"). Accepted through 1.0.26.
+			name:    "directory with raw spaces",
+			line:    "drwxr-xr-x 2025-09-19T12:00:00Z 0 my directory name/",
+			wantErr: true,
+		},
+		{
 			name:     "directory starting with number",
-			line:     "drwxr-xr-x 2025-09-19T12:00:00Z 100 0 dirname/",
+			line:     "drwxr-xr-x 2025-09-19T12:00:00Z 100 0\\ dirname/",
 			wantName: "0 dirname/",
 			wantErr:  false,
 		},
 		{
 			name:     "quoted directory (non-canonical)",
 			line:     "drwxr-xr-x 2025-09-19T12:00:00Z 0 \"dirname\"/",
-			wantName: "dirname/",
-			wantErr:  false, // Should parse with warning
+			wantErr:  true, // "No quoting mechanism exists"; a raw '"' is refused. Accepted with a warning through 1.0.26.
 		},
 		{
 			name:     "quoted directory including slash",
 			line:     "drwxr-xr-x 2025-09-19T12:00:00Z 0 \"dirname/\"",
-			wantName: "dirname/",
-			wantErr:  false, // Should parse with warning
+			wantErr:  true, // as above
 		},
 		{
 			name:     "invalid name: current directory",
@@ -159,7 +159,7 @@ func TestDirectoryNameParsing(t *testing.T) {
 		},
 		{
 			name:     "directory with complex name",
-			line:     "drwxr-xr-x 2025-09-19T12:00:00Z 256 my-project_v2.0 (beta)/",
+			line:     "drwxr-xr-x 2025-09-19T12:00:00Z 256 my-project_v2.0\\ (beta)/",
 			wantName: "my-project_v2.0 (beta)/",
 			wantErr:  false,
 		},
@@ -168,17 +168,11 @@ func TestDirectoryNameParsing(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			validator := NewValidator(false)
-			validator.errors = nil
-			validator.lineNum = 1
-			validator.seenPaths = make(map[string]int)
-			validator.depthStack = []string{}
-			validator.seenDirAtDepth = make(map[int]bool)
-
-			validator.validateEntry(tt.line)
+			_ = validator.ValidateManifest(strings.NewReader(tt.line + "\n"))
 
 			hasError := len(validator.errors) > 0
 			if hasError != tt.wantErr {
-				t.Errorf("validateEntry() hasError = %v, wantErr %v", hasError, tt.wantErr)
+				t.Errorf("ValidateManifest() hasError = %v, wantErr %v", hasError, tt.wantErr)
 				if hasError {
 					t.Logf("Errors: %v", validator.errors)
 				}
@@ -224,7 +218,7 @@ func TestSizeFieldValidation(t *testing.T) {
 			name:    "negative size",
 			line:    "-rw-r--r-- 2025-09-19T12:00:00Z -100 file.txt",
 			wantErr: true,
-			errMsg:  "size cannot be less than -1",
+			errMsg:  "invalid size",
 		},
 		{
 			name:    "file with zero size",
@@ -241,17 +235,11 @@ func TestSizeFieldValidation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			validator := NewValidator(false)
-			validator.errors = nil
-			validator.lineNum = 1
-			validator.seenPaths = make(map[string]int)
-			validator.depthStack = []string{}
-			validator.seenDirAtDepth = make(map[int]bool)
-
-			validator.validateEntry(tt.line)
+			_ = validator.ValidateManifest(strings.NewReader(tt.line + "\n"))
 
 			hasError := len(validator.errors) > 0
 			if hasError != tt.wantErr {
-				t.Errorf("validateEntry() hasError = %v, wantErr %v", hasError, tt.wantErr)
+				t.Errorf("ValidateManifest() hasError = %v, wantErr %v", hasError, tt.wantErr)
 				if hasError {
 					t.Logf("Errors: %v", validator.errors)
 				}
@@ -284,31 +272,31 @@ func TestInvalidDirectoryNames(t *testing.T) {
 			name:    "current directory",
 			line:    "drwxr-xr-x 2025-09-19T12:00:00Z 0 ./",
 			wantErr: true,
-			errMsg:  "path component",
+			errMsg:  "is a path, not an entry name",
 		},
 		{
 			name:    "parent directory",
 			line:    "drwxr-xr-x 2025-09-19T12:00:00Z 0 ../",
 			wantErr: true,
-			errMsg:  "path component",
+			errMsg:  "is a path, not an entry name",
 		},
 		{
 			name:    "root directory",
 			line:    "drwxr-xr-x 2025-09-19T12:00:00Z 0 /",
 			wantErr: true,
-			errMsg:  "the c4m file itself is the root",
+			errMsg:  "is a path, not an entry name",
 		},
 		{
 			name:    "empty directory name",
 			line:    "drwxr-xr-x 2025-09-19T12:00:00Z 0 /",
 			wantErr: true,
-			errMsg:  "the c4m file itself is the root",
+			errMsg:  "is a path, not an entry name",
 		},
 		{
 			name:    "embedded path separator",
 			line:    "-rw-r--r-- 2025-09-19T12:00:00Z 100 sub/file.txt",
 			wantErr: true,
-			errMsg:  "path separator",
+			errMsg:  "holds '/'",
 		},
 		{
 			// Only "/" separates paths in c4m: a backslash is a literal
@@ -321,13 +309,13 @@ func TestInvalidDirectoryNames(t *testing.T) {
 			name:    "leading slash in name",
 			line:    "-rw-r--r-- 2025-09-19T12:00:00Z 100 /etc/passwd",
 			wantErr: true,
-			errMsg:  "path separator",
+			errMsg:  "holds '/'",
 		},
 		{
 			name:    "path traversal embedded",
 			line:    "-rw-r--r-- 2025-09-19T12:00:00Z 100 foo/../bar",
 			wantErr: true,
-			errMsg:  "path separator",
+			errMsg:  "holds '/'",
 		},
 		{
 			name:    "valid directory",
@@ -339,17 +327,11 @@ func TestInvalidDirectoryNames(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			validator := NewValidator(true) // Strict mode
-			validator.errors = nil
-			validator.lineNum = 1
-			validator.seenPaths = make(map[string]int)
-			validator.depthStack = []string{}
-			validator.seenDirAtDepth = make(map[int]bool)
-
-			validator.validateEntry(tt.line)
+			_ = validator.ValidateManifest(strings.NewReader(tt.line + "\n"))
 
 			hasError := len(validator.errors) > 0
 			if hasError != tt.wantErr {
-				t.Errorf("validateEntry() hasError = %v, wantErr %v", hasError, tt.wantErr)
+				t.Errorf("ValidateManifest() hasError = %v, wantErr %v", hasError, tt.wantErr)
 				if hasError {
 					t.Logf("Errors: %v", validator.errors)
 				}
