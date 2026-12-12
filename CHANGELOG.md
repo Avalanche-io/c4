@@ -32,6 +32,15 @@ such a file is named on stderr ("partial: b.txt recorded with nulls
 (unreadable)") and the run exits 2, as `c4 id DIR` already does. The patch
 is still written. **No C4 ID changes.**
 
+### A scanned file whose re-read failed kept its first read's C4 ID
+
+A scan re-reads a file whose time is within the second it started, until
+the file holds still. When that re-read couldn't open or read the file,
+its time was recorded null but the C4 ID from the first read was kept,
+though the bytes may have changed in between. Now the ID is recorded null
+too, as for a first read that fails. **C4 IDs change only for such a
+file:** its ID is null where it was the first read's.
+
 ### ⚠ `reconcile`'s planner built a folder carried by reference empty
 
 `reconcile.Plan`, which every materialiser calls (among them `c4sh cp
