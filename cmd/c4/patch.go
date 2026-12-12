@@ -297,10 +297,11 @@ func runPatchC4mToDir(target, dirPath string, mode scan.ScanMode, dryRun, noStor
 	if err != nil {
 		fatalf("Error applying reconciliation: %v", err)
 	}
-	syncStore(s)
+	barrierErr := barrierAfterApply(s)
 
 	reportResult(dirPath, result)
 	reportPreState(preID, dirPath)
+	exitIfBarrierFailedAfterApply(dirPath, result, barrierErr)
 	exitIfFailed(result)
 	exitIfRefused(refused)
 }
@@ -397,10 +398,11 @@ func runPatchDirToDir(srcDir, destDir string, mode scan.ScanMode, dryRun, noStor
 	if err != nil {
 		fatalf("Error applying reconciliation: %v", err)
 	}
-	syncStore(s)
+	barrierErr := barrierAfterApply(s)
 
 	reportResult(destDir, result)
 	reportPreState(preID, destDir)
+	exitIfBarrierFailedAfterApply(destDir, result, barrierErr)
 	exitIfFailed(result)
 	exitIfRefused(refused)
 }
@@ -616,10 +618,11 @@ func runPatchReverse(source, dirPath string, storeRemovals, noStore bool, dryRun
 	if err != nil {
 		fatalf("Error applying reconciliation: %v", err)
 	}
-	syncStore(s)
+	barrierErr := barrierAfterApply(s)
 
 	reportResult(dirPath, result)
 	reportPreState(preID, dirPath)
+	exitIfBarrierFailedAfterApply(dirPath, result, barrierErr)
 	exitIfFailed(result)
 	exitIfRefused(refused)
 }

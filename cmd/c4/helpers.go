@@ -12,6 +12,7 @@ import (
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
 	"github.com/Avalanche-io/c4/internal/identify"
+	"github.com/Avalanche-io/c4/reconcile"
 	"github.com/Avalanche-io/c4/scan"
 	"github.com/Avalanche-io/c4/store"
 )
@@ -327,18 +328,35 @@ func barrierOrExit(s store.Store) {
 	}
 }
 
-// syncStore issues the ingest batch barrier after a reconcile has changed
-// the destination, and warns when it fails. No-op for stores without
-// batch semantics.
-func syncStore(s store.Store) {
+// barrierAfterApply issues the ingest batch barrier after a reconcile has
+// changed the destination and returns its error, so the run can report the
+// change before it says the barrier failed. No-op for stores without batch
+// semantics.
+func barrierAfterApply(s store.Store) error {
 	if s == nil {
-		return
+		return nil
 	}
 	sy, ok := s.(store.Syncer)
 	if !ok {
+		return nil
+	}
+	return sy.Sync()
+}
+
+// exitIfBarrierFailedAfterApply ends a run whose barrier failed after the
+// destination was changed: rc 1, saying the destination is changed, with
+// nothing stored during the run claimed. It is called after the result and
+// the prior-state line, which are true (the capture's own barrier and its
+// read-back ran before the apply); the files whose bytes were not stored
+// are the "kept" errors in the result. It says the destination was
+// changed only when the result counts a change. Nothing is undone.
+// Through 1.0.26 such a barrier only warned, before the result.
+func exitIfBarrierFailedAfterApply(dirPath string, result *reconcile.Result, err error) {
+	if err == nil {
 		return
 	}
-	if err := sy.Sync(); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: store sync: %v\n", err)
+	if result.Created+result.Moved+result.Removed+result.Updated == 0 {
+		fatalf("Error: the store's write barrier failed after an apply that changed nothing in %s: %v; nothing stored during the run is claimed (files reported kept above are still in %s)", dirPath, err, dirPath)
 	}
+	fatalf("Error: %s was changed; the store's write barrier failed after it: %v; nothing stored during the run is claimed (files reported kept above are still in %s)", dirPath, err, dirPath)
 }
