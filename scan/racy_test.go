@@ -268,3 +268,29 @@ func TestRacySingleFile(t *testing.T) {
 		t.Fatalf("single-file ID %s, want v2 %s", got, idOf("v2-bbbb"))
 	}
 }
+
+// A racy file re-read that fails is recorded null, ID included: the ID from
+// its earlier read is not kept for bytes that may since have changed. A
+// file the re-read can stat but not open stands for any failed read.
+func TestReobserveThatCannotReadDropsTheEarlierID(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a file's mode does not refuse reads on Windows")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root reads whatever the mode")
+	}
+	p := filepath.Join(t.TempDir(), "f.txt")
+	if err := os.WriteFile(p, []byte("first\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e := &c4m.Entry{Name: "f.txt", C4ID: c4.Identify(strings.NewReader("first\n"))}
+	os.Chmod(p, 0)
+	t.Cleanup(func() { os.Chmod(p, 0o644) })
+	g := NewGenerator()
+	if _, settled := g.reobserve(racyFile{path: p, entry: e}); !settled {
+		t.Fatal("a re-read that fails should settle the file")
+	}
+	if !e.C4ID.IsNil() || !e.TimestampIsNull() {
+		t.Fatalf("after a failed re-read: ID %s, timestamp %v; want both null", e.C4ID, e.Timestamp)
+	}
+}
