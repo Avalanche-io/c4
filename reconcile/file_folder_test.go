@@ -173,6 +173,7 @@ func TestReplacingAFolderWithAFileSetsNoFileMetadataOnTheFolder(t *testing.T) {
 	if err := os.Chtimes(x, old, old); err != nil {
 		t.Fatal(err)
 	}
+	set := statOf(t, x) // as it reads back (on Windows a folder is drwxrwxrwx whatever was asked)
 	r := New(WithSource(NewDirSource(t0, filepath.Join(root, "t0"))))
 	p, err := r.Plan(t0, dst)
 	if err != nil {
@@ -189,8 +190,8 @@ func TestReplacingAFolderWithAFileSetsNoFileMetadataOnTheFolder(t *testing.T) {
 	if !after.isDir {
 		t.Fatalf("x is no longer a folder")
 	}
-	if after.mode.Perm() != 0700 {
-		t.Errorf("the folder x has mode %v, was 0700: the file entry's mode was set on it", after.mode.Perm())
+	if after.mode != set.mode {
+		t.Errorf("the folder x has mode %v, was %v: the file entry's mode was set on it", after.mode, set.mode)
 	}
 	if !after.mtime.Equal(old) && !after.mtime.After(time.Now().Add(-time.Hour)) {
 		t.Errorf("the folder x has time %v, was %v: the file entry's time was set on it", after.mtime, old)
