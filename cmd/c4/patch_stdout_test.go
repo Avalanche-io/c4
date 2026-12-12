@@ -195,6 +195,15 @@ func TestPatchStdoutOnSuccessIsTheChangeset(t *testing.T) {
 		})
 	}
 
+	t.Run("-q prints nothing", func(t *testing.T) {
+		c := newStdoutCase(t, bin, files)
+		target := c.describe(t, c.path("t"), "T.c4m", true)
+		out, stderr, code := c.run(t, "patch", "-q", target, c.path("d")+"/")
+		if code != 0 || out != "" {
+			t.Errorf("-q: rc %d, stdout:\n%s%s", code, out, stderr)
+		}
+	})
+
 	// The docs' round trip: keep stdout as a changeset file, revert with it.
 	t.Run("c4m DIR > changeset.c4m, then -r changeset.c4m", func(t *testing.T) {
 		c := newStdoutCase(t, bin, files)
