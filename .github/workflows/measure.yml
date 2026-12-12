@@ -1,0 +1,49 @@
+name: Measure (not for merging)
+
+# Concurrent same-ID store publishes and scan progress Elapsed, measured on
+# each OS before and after two candidate patches in .measure/. Throwaway.
+on:
+  pull_request:
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+      - name: Build the base
+        run: go build -o "$RUNNER_TEMP/c4-base.exe" ./cmd/c4
+      - name: Base, unit test x50
+        run: bash .measure/unit.sh "${{ matrix.os }} base" 50
+      - name: Base, command, 12 contents
+        run: bash .measure/same-id.sh "$RUNNER_TEMP/c4-base.exe" 8 200 240 12 "${{ matrix.os }} base A"
+      - name: Base, command, 1000 contents
+        run: bash .measure/same-id.sh "$RUNNER_TEMP/c4-base.exe" 8 30 4000 1000 "${{ matrix.os }} base B"
+      - name: Base, progress test x100
+        run: bash .measure/progress.sh "${{ matrix.os }} base" 100
+      - name: Apply both candidate patches and build
+        run: |
+          git apply .measure/recheck.patch
+          git apply .measure/progress-elapsed.patch
+          git diff --stat
+          go build -o "$RUNNER_TEMP/c4-recheck.exe" ./cmd/c4
+      - name: Patched, store and scan suites
+        run: go test -count=1 -timeout 45m ./store/ ./scan/
+      - name: Patched, unit test x50
+        run: bash .measure/unit.sh "${{ matrix.os }} recheck" 50
+      - name: Patched, command, 12 contents
+        run: bash .measure/same-id.sh "$RUNNER_TEMP/c4-recheck.exe" 8 200 240 12 "${{ matrix.os }} recheck A"
+      - name: Patched, command, 1000 contents
+        run: bash .measure/same-id.sh "$RUNNER_TEMP/c4-recheck.exe" 8 30 4000 1000 "${{ matrix.os }} recheck B"
+      - name: Patched, progress test x100
+        run: bash .measure/progress.sh "${{ matrix.os }} fixed" 100

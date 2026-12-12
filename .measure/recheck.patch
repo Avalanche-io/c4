@@ -1,0 +1,39 @@
+diff --git a/store/treestore.go b/store/treestore.go
+index 9d651e0..4ad29d7 100644
+--- a/store/treestore.go
++++ b/store/treestore.go
+@@ -536,13 +536,30 @@ func (s *TreeStore) publish(tmpName, p string, id c4.ID) (published bool, at str
+ 	if err == nil {
+ 		return true, p, nil
+ 	}
+-	if found, ok := s.locate(id); ok {
+-		os.Remove(tmpName)
+-		return false, found, nil
++	// A refusal met while another writer's rename of the same name is in
++	// flight can come before that rename lands, so the first look can still
++	// find nothing: look again a bounded number of times, and try the rename
++	// again in case the other writer's never lands. Still absent after the
++	// bound is an error, as before.
++	for wait := time.Millisecond; ; wait *= 2 {
++		if found, ok := s.locate(id); ok {
++			os.Remove(tmpName)
++			return false, found, nil
++		}
++		if wait > publishRecheck {
++			return false, "", err
++		}
++		time.Sleep(wait)
++		if err = rename(tmpName, p); err == nil {
++			return true, p, nil
++		}
+ 	}
+-	return false, "", err
+ }
+ 
++// publishRecheck bounds publish's re-checks: waits of 1, 2, 4 ... 64 ms,
++// 127 ms in all, before a refused rename with the object absent is an error.
++const publishRecheck = 64 * time.Millisecond
++
+ // holdName makes the directory entry of an object this writer relies on,
+ // in dir, durable by the time the caller's claim can be made: an object
+ // it just published, or one it skipped because it was already there.
