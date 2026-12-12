@@ -22,6 +22,16 @@ the destination as a scan saw it. A probed folder's access time becomes its modi
 time and its change time moves; neither is recorded by c4. **No C4 ID
 changes.**
 
+### ⚠ `c4 diff` wrote a null C4 ID for a file it couldn't read, without a word
+
+`c4 diff GUIDE DIR` (and `c4 diff DIR GUIDE`, and the directory of
+`c4 diff -r`) recorded a file on a directory side that couldn't be opened
+or read with a null C4 ID, and wrote it into the patch as a change, with
+exit 0 and no message. A patch someone applies could then carry it. Now
+such a file is named on stderr ("partial: b.txt recorded with nulls
+(unreadable)") and the run exits 2, as `c4 id DIR` already does. The patch
+is still written. **No C4 ID changes.**
+
 ### ⚠ `reconcile`'s planner built a folder carried by reference empty
 
 `reconcile.Plan`, which every materialiser calls (among them `c4sh cp
@@ -802,7 +812,10 @@ not. **C4 IDs change for a non-canonical c4m file identified as a file,
 on stdin or through the store.** Every path now hashes and stores the
 bytes, and `c4 cat FILE` without `-e` or `-r` writes the file's bytes. A
 `.c4m` file given to `c4 id` as an argument is still read as a
-description and printed in canonical form, as on master.
+description and printed in canonical form, as on master. Stdin, or a file
+given to `c4 id`, that can't be read is still an error with nothing on
+stdout ("Error reading stdin: …", "Error reading FILE: …"), as in 1.0.26;
+an ID is never printed for bytes that weren't all read.
 
 ### A childless directory's null size is no longer hashed as 0 ⚠
 
