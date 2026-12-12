@@ -42,7 +42,7 @@ func (r *Reconciler) Apply(plan *Plan, dirPath string) (*Result, error) {
 	// file holding them (stage). If they cannot be kept, nothing is done.
 	unstage, err := r.stage(plan)
 	if err != nil {
-		folderPostPass(nil, opened, res, func(Operation) {})
+		folderPostPass(nil, opened, nil, res, func(Operation) {})
 		return nil, err
 	}
 
@@ -59,6 +59,9 @@ func (r *Reconciler) Apply(plan *Plan, dirPath string) (*Result, error) {
 	// becomes the epoch, so the tree reads back at the target's ID; on
 	// a directory that already existed a null never overwrites.
 	freshDirs := make(map[string]bool)
+	// Folders this apply removed: the post-pass has nothing to set back
+	// for them.
+	removedDirs := make(map[string]bool)
 	flush := func() {
 		r.applyCreates(creates, res)
 		creates = creates[:0]
@@ -113,8 +116,12 @@ func (r *Reconciler) Apply(plan *Plan, dirPath string) (*Result, error) {
 				res.Errors = append(res.Errors, err)
 			}
 		case OpRmdir:
+			before := res.Removed
 			if err := r.applyRmdir(op, res); err != nil {
 				res.Errors = append(res.Errors, err)
+			}
+			if res.Removed > before {
+				removedDirs[op.Path] = true
 			}
 		}
 	}
@@ -136,7 +143,7 @@ func (r *Reconciler) Apply(plan *Plan, dirPath string) (*Result, error) {
 	// Post-pass: set directory metadata. Process deepest first so that
 	// setting a child directory's timestamp doesn't reset its parent's.
 	if !r.dryRun {
-		folderPostPass(dirOps, opened, res, func(op Operation) {
+		folderPostPass(dirOps, opened, removedDirs, res, func(op Operation) {
 			if op.Type == OpChmod {
 				if err := r.applyChmod(op, res); err != nil {
 					res.Errors = append(res.Errors, err)
