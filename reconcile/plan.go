@@ -177,7 +177,11 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 			// entry the target lists under its own spelling is never an
 			// alias and never a kind change (kindOf), whatever another
 			// target path folds onto. The kind-change override below
-			// relies on this; nothing else stops it.
+			// relies on this; nothing else stops it, and no second guard
+			// should be added there: two guards for this rule mask each
+			// other, so no test could falsify either. This one is pinned
+			// by TestKindChangeNeverClearsAnEntryTheTargetNamesFolded,
+			// which fails when it is dropped.
 			if _, taken := aliasOf[cur]; taken || targetPaths[cur] != nil {
 				continue
 			}
