@@ -6,6 +6,8 @@ package main
 // Test-only hooks, compiled in only with -tags c4testhooks (buildC4Hooked in
 // the tests). A release build has none of this.
 //
+// C4_TEST_FAIL_READ: see failingRead below.
+//
 // C4_TEST_STORE_PASS names actions to run between the scan and the store
 // pass of `c4 id -s`, separated by ";". Paths are relative to the scanned
 // directory:
@@ -21,6 +23,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +31,43 @@ import (
 	"github.com/Avalanche-io/c4/store"
 )
 
+// C4_TEST_FAIL_READ names a file (its base name) whose reads, through
+// openIdentified, fail after its first 10 bytes.
+//
+// The failing reader wraps the opened file and does not embed it. An
+// embedded *os.File would give the wrapper a WriteTo method, so io.Copy
+// would call the file's own WriteTo, never this Read, and the failure
+// would never fire: an instrument built that way measured nothing.
+type failingRead struct {
+	rc io.ReadCloser
+	n  int
+}
+
+func (f *failingRead) Read(p []byte) (int, error) {
+	if f.n >= 10 {
+		return 0, fmt.Errorf("injected read failure (C4_TEST_FAIL_READ)")
+	}
+	if len(p) > 10-f.n {
+		p = p[:10-f.n]
+	}
+	k, err := f.rc.Read(p)
+	f.n += k
+	return k, err
+}
+
+func (f *failingRead) Close() error { return f.rc.Close() }
+
 func init() {
+	if name := os.Getenv("C4_TEST_FAIL_READ"); name != "" {
+		open := openIdentified
+		openIdentified = func(path string) (io.ReadCloser, error) {
+			rc, err := open(path)
+			if err != nil || filepath.Base(path) != name {
+				return rc, err
+			}
+			return &failingRead{rc: rc}, nil
+		}
+	}
 	storePassHook = func(baseDir string, s store.Store) {
 		spec := os.Getenv("C4_TEST_STORE_PASS")
 		if spec == "" {

@@ -145,7 +145,7 @@ func guidedScan(dirPath string, ref *c4m.Manifest, mode scan.ScanMode) *c4m.Mani
 			entry.C4ID = refEntry.C4ID
 		} else if mode == scan.ModeFull {
 			fullPath := filepath.Join(dirPath, filepath.FromSlash(path))
-			f, err := os.Open(fullPath)
+			f, err := openIdentified(fullPath)
 			if err != nil {
 				continue
 			}
@@ -225,13 +225,17 @@ func tryParseC4m(data []byte) *c4m.Manifest {
 // re-rendered text, so a pretty (-e) c4m file got an ID that named other
 // bytes (design/no-self-id.md on master; Joshua, 2026-11-03).
 func identifyFileBytes(path string) c4.ID {
-	f, err := os.Open(path)
+	f, err := openIdentified(path)
 	if err != nil {
 		fatalf("Error reading %s: %v", path, err)
 	}
 	defer f.Close()
 	return c4.Identify(f)
 }
+
+// openIdentified opens a file whose bytes are to be identified. A test
+// build (testhooks.go) wraps it to make a read fail part way.
+var openIdentified = func(path string) (io.ReadCloser, error) { return os.Open(path) }
 
 // storeFileBytes stores a file's bytes and returns their C4 ID. Through
 // 1.0.26 a file whose bytes parsed as c4m was stored re-rendered, so
