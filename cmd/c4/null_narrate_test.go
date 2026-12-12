@@ -14,7 +14,7 @@ import (
 // the normaliser's `normalized:` lines; rc and stdout are unchanged.
 // Through 1.0.26 nothing named those entries.
 
-const unknownPrefix = "unknown content: "
+const unknownPrefix = "skipped: "
 
 // unknownLines are the stderr lines that name entries left for unknown
 // content.
@@ -83,9 +83,12 @@ func TestPatchNamesEntriesLeftForUnknownContent(t *testing.T) {
 		}
 		lines := unknownLines(stderr)
 		if len(lines) != 1 {
-			t.Fatalf("%d unknown-content lines, want one:\n%s", len(lines), stderr)
+			t.Fatalf("%d skipped lines, want one:\n%s", len(lines), stderr)
 		}
-		for _, want := range []string{"3 entries", "sub/x.txt", "sub/y.txt", "top.txt"} {
+		if want := "skipped: " + dest + "/: 3 entries with a null C4 ID, left as they are: sub/x.txt, sub/y.txt, top.txt"; lines[0] != want {
+			t.Errorf("the line is\n%q, want\n%q", lines[0], want)
+		}
+		for _, want := range []string{"3 entries with a null C4 ID, left as they are: ", "sub/x.txt, sub/y.txt, top.txt"} {
 			if !strings.Contains(lines[0], want) {
 				t.Errorf("the line does not say %q: %s", want, lines[0])
 			}

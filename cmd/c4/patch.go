@@ -862,7 +862,7 @@ func exitIfFailed(result *reconcile.Result) {
 // target have a null C4 ID: content the c4m doesn't know, which reconcile
 // leaves as it is (it creates nothing for such an entry and never
 // overwrites an existing file). The line gives the count and the first
-// paths, in the form of the normaliser's "normalized:" lines; entries
+// paths, in the form of the normaliser's "normalized:" lines ("skipped:"); entries
 // already refused for a fold are left to that report. rc and stdout are
 // unchanged. Through 1.0.26 nothing named these entries.
 func reportUnknownContent(dirPath string, target *c4m.Manifest, refused []reconcile.Refusal) {
@@ -894,11 +894,11 @@ func reportUnknownContent(dirPath string, target *c4m.Manifest, refused []reconc
 	if len(paths) > shown {
 		list = fmt.Sprintf("%s, and %d more", strings.Join(paths[:shown], ", "), len(paths)-shown)
 	}
-	noun := "entries"
 	if len(paths) == 1 {
-		noun = "entry"
+		fmt.Fprintf(os.Stderr, "skipped: %s: 1 entry with a null C4 ID, left as it is: %s\n", dirPath, list)
+		return
 	}
-	fmt.Fprintf(os.Stderr, "unknown content: %s: %d %s with no C4 ID left as they are: %s\n", dirPath, len(paths), noun, list)
+	fmt.Fprintf(os.Stderr, "skipped: %s: %d entries with a null C4 ID, left as they are: %s\n", dirPath, len(paths), list)
 }
 
 func reportResult(dirPath string, result *reconcile.Result) {

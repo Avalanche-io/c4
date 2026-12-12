@@ -10,8 +10,8 @@ overwrites an existing file), and through 1.0.26 nothing named it: a
 metadata scan patched into an empty folder created the folders, none of
 the files, and said only "Reconciled". Now one stderr line names them,
 with the count and the first five paths, in the form of the normaliser's
-`normalized:` lines: `unknown content: DIR: 3 entries with no C4 ID left
-as they are: sub/x.txt, sub/y.txt, top.txt`. rc, stdout and what is
+`normalized:` lines: `skipped: DIR/: 3 entries with a null C4 ID, left as
+they are: sub/x.txt, sub/y.txt, top.txt`. rc, stdout and what is
 written are unchanged; whether such a run should exit non-zero is a
 question for the maintainer. **No C4 ID changes.**
 
