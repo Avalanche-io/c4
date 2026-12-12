@@ -149,3 +149,37 @@ func TestTreeStoreRealCopyFoundBesideANonFile(t *testing.T) {
 		t.Fatalf("Open: read %q, %v", got, err)
 	}
 }
+
+// The same in batch mode, which c4 patch's prior-state capture uses: Put
+// queues the object and the barrier (Sync) publishes it. A directory at the
+// object's path makes the publishing rename fail, and Put or Sync must say
+// so. Through 1.0.26 Put found the directory, took the object as held,
+// queued nothing, and Sync had nothing to fail on: the object was never
+// stored and nothing said so.
+func TestTreeStoreBatchPutOverADirectoryIsReported(t *testing.T) {
+	data := []byte("only copy\n")
+	id := c4.Identify(bytes.NewReader(data))
+	root := t.TempDir()
+	s, err := NewTreeStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetSyncMode(SyncBatch)
+	if err := os.Mkdir(filepath.Join(root, id.String()), 0o555); err != nil {
+		t.Fatal(err)
+	}
+	_, perr := s.Put(bytes.NewReader(data))
+	serr := s.Sync()
+	if perr != nil || serr != nil {
+		return // reported
+	}
+	rc, err := s.Open(id)
+	if err != nil {
+		t.Fatalf("Put and Sync both succeeded, and Open says %v", err)
+	}
+	got, err := io.ReadAll(rc)
+	rc.Close()
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("Put and Sync both succeeded, and the object reads back as %q, %v", got, err)
+	}
+}
