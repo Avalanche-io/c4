@@ -23,8 +23,7 @@ the files, and said only "Reconciled". Now one stderr line names them,
 with the count and the first five paths, in the form of the normaliser's
 `normalized:` lines: `skipped: DIR/: 3 entries with a null C4 ID, left as
 they are: sub/x.txt, sub/y.txt, top.txt`. rc, stdout and what is
-written are unchanged; whether such a run should exit non-zero is a
-question for the maintainer. **No C4 ID changes.**
+written are unchanged. **No C4 ID changes.**
 
 ### ⚠ A folder to remove that couldn't be examined was counted as skipped, with no error
 
