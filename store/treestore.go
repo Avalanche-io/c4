@@ -185,8 +185,7 @@ func (s *TreeStore) Open(id c4.ID) (io.ReadCloser, error) {
 	if ok {
 		return os.Open(tmpName)
 	}
-	p, unknown := s.pathErr(id)
-	f, err := s.openPath(p)
+	f, err := s.openPath(s.path(id))
 	if err == nil || !os.IsNotExist(err) && !moving(err) {
 		return f, err
 	}
@@ -205,12 +204,11 @@ func (s *TreeStore) Open(id c4.ID) (io.ReadCloser, error) {
 	// TestTreeStoreOpenRemovedMidSearch, TestTreeStoreOpenRetryIsBounded).
 	//
 	// A stat that failed other than not-exist (an I/O or permission error on
-	// a shard directory or the object file), on the first descent or in a
-	// search, means the store can't tell whether the object is there: when
-	// the search finds no copy, Open returns the first such error, never
-	// not-found. Through 1.0.26 such a stat ended the descent as not-exist
-	// would, and the search skipped it, so an object the store held read as
-	// absent.
+	// a shard directory or the object file) in a search means the store
+	// can't tell whether the object is there: when the search finds no
+	// copy, Open returns the first such error, never not-found. Through
+	// 1.0.26 such a stat ended the descent as not-exist would, and the search
+	// skipped it, so an object the store held read as absent.
 	//
 	// On Windows an open can also meet the split's rename itself: the
 	// rename holds the file, and the open fails with a sharing violation
@@ -219,7 +217,7 @@ func (s *TreeStore) Open(id c4.ID) (io.ReadCloser, error) {
 	// that error, never not-found. Measured 2026-11-16 on master's code
 	// with this lookup (c4 #186): 4 to 9 such failures in 6 root splits on
 	// every Windows leg (TestTreeStoreOpenWaitsOutARename).
-	var held error
+	var held, unknown error
 	for i := 0; i < openFollows(id); i++ {
 		p, ok, serr := s.foldFind(id)
 		if unknown == nil {
@@ -620,32 +618,23 @@ func (s *TreeStore) Walk(fn func(id c4.ID, size int64) error) error {
 
 // path resolves the storage path for an ID by walking the trie.
 // It follows 2-char prefix subdirectories until reaching a leaf.
+//
+// A stat that fails other than not-exist ends the descent here too, and
+// path doesn't report it: path is a first guess (and a write target).
+// When the open there misses, Open's search (foldSearch) stats the same
+// directories, carries the error and reports it.
 func (s *TreeStore) path(id c4.ID) string {
-	p, _ := s.pathErr(id)
-	return p
-}
-
-// pathErr is path, with the error of a shard directory's stat that failed
-// other than not-exist (an I/O or permission error). The descent stops
-// there, at the deepest directory it could read, as it stops at the first
-// directory that doesn't exist, and the error goes to the caller that has
-// to tell absent from unknown (Open). Through 1.0.26 any stat error ended
-// the descent as not-exist does, and was dropped.
-func (s *TreeStore) pathErr(id c4.ID) (string, error) {
 	str := id.String()
 	dir := s.root
 	for i := 0; i+2 <= len(str); i += 2 {
 		sub := filepath.Join(dir, str[i:i+2])
 		info, err := s.statPath(sub)
-		if err != nil && !os.IsNotExist(err) {
-			return filepath.Join(dir, str), err
-		}
 		if err != nil || !info.IsDir() {
 			break
 		}
 		dir = sub
 	}
-	return filepath.Join(dir, str), nil
+	return filepath.Join(dir, str)
 }
 
 // locate returns the path of id's object file and true when it exists.
