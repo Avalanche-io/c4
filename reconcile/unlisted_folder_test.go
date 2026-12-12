@@ -188,3 +188,52 @@ func TestPlanWorksInAFolderItCanListButNotWrite(t *testing.T) {
 		t.Errorf("sub's mode %v after the apply, want its recorded 0555", info.Mode().Perm())
 	}
 }
+
+// A walk error's decision, tested directly, since a race through the walk
+// can't be made deterministic: an entry that vanished (its lstat or its
+// folder's listing not-exist) is absent and refuses nothing; any other
+// error refuses, naming the folder that couldn't be read, or the folder
+// holding an entry that couldn't be examined.
+func TestUnlistedFolderOfAWalkError(t *testing.T) {
+	root := t.TempDir()
+	sub := filepath.Join(root, "sub")
+	if err := os.Mkdir(sub, 0755); err != nil {
+		t.Fatal(err)
+	}
+	subInfo, err := os.Lstat(sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootInfo, err := os.Lstat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := filepath.Join(sub, "renamed-away.tmp")
+	_, vanished := os.Lstat(gone) // a real lstat of an entry that isn't there
+	if !os.IsNotExist(vanished) {
+		t.Fatalf("precondition: lstat of a missing entry gave %v", vanished)
+	}
+	_, vanishedDir := os.Open(filepath.Join(root, "removed-folder"))
+	denied := func(op, p string) error { return &os.PathError{Op: op, Path: p, Err: os.ErrPermission} }
+	for _, tc := range []struct {
+		name       string
+		path       string
+		info       os.FileInfo
+		err        error
+		wantRefuse bool
+		wantFolder string
+	}{
+		{"an entry that vanished after its folder was listed", gone, nil, vanished, false, ""},
+		{"a folder removed before it was read", filepath.Join(root, "removed-folder"), subInfo, vanishedDir, false, ""},
+		{"a folder that couldn't be read", sub, subInfo, denied("open", sub), true, sub},
+		{"an entry that couldn't be examined", filepath.Join(sub, "x.txt"), nil, denied("lstat", filepath.Join(sub, "x.txt")), true, sub},
+		{"a destination that couldn't be read", root, rootInfo, denied("open", root), true, root},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			folder, refuse := unlistedFolder(root, tc.path, tc.info, tc.err)
+			if refuse != tc.wantRefuse || folder != tc.wantFolder {
+				t.Errorf("unlistedFolder(%s, %v) = (%q, %v), want (%q, %v)", tc.path, tc.err, folder, refuse, tc.wantFolder, tc.wantRefuse)
+			}
+		})
+	}
+}
