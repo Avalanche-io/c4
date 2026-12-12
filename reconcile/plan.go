@@ -187,6 +187,21 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 			}
 		}
 	}
+	// A respell renames what the folder holds under a folded spelling to
+	// the target's exact one. It never renames an entry of the other kind
+	// (a file where the target's folder of that name folds, or the
+	// reverse): that entry is not the target's, and renaming it would
+	// change what the plan otherwise leaves alone. Through 1.0.26 a
+	// target naming file X and folder x/ respelled the file X to x.
+	keptRespell := respell[:0]
+	for _, p := range respell {
+		info, err := os.Lstat(filepath.Join(dirPath, filepath.FromSlash(strings.TrimSuffix(p, "/"))))
+		if err == nil && info.IsDir() != strings.HasSuffix(p, "/") {
+			continue
+		}
+		keptRespell = append(keptRespell, p)
+	}
+	respell = keptRespell
 	// Respell top-down, so a directory has its exact name before its
 	// children are respelled inside it.
 	sort.Slice(respell, func(i, j int) bool {
