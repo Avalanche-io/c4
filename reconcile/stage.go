@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/Avalanche-io/c4"
 )
@@ -23,6 +24,10 @@ import (
 
 // stagePrefix names the hidden folders staged bytes are kept in.
 const stagePrefix = ".c4-stage-"
+
+// makeStageDir makes a staging folder; a variable so a test can make it
+// fail.
+var makeStageDir = os.MkdirTemp
 
 // destroys returns the paths op overwrites, moves away or removes.
 func destroys(op Operation) []string {
@@ -57,10 +62,16 @@ func (r *Reconciler) stage(plan *Plan) (unstage func(res *Result), err error) {
 	}
 
 	staged := make(map[c4.ID]string)
-	folders := make(map[string]string) // a destroyed file's folder -> its stage folder
+	folders := make(map[string]string)  // a destroyed file's folder -> its stage folder
+	times := make(map[string]time.Time) // that folder's time before its stage folder was made
+	// undo takes everything staged away and gives each folder back its
+	// time: when staging fails, nothing has run, and nothing is changed.
 	undo := func() {
 		for _, sf := range folders {
 			os.RemoveAll(sf)
+		}
+		for dir, t := range times {
+			os.Chtimes(dir, t, t)
 		}
 	}
 	for _, op := range plan.Operations {
@@ -75,7 +86,10 @@ func (r *Reconciler) stage(plan *Plan) (unstage func(res *Result), err error) {
 			dir := filepath.Dir(p)
 			sf, ok := folders[dir]
 			if !ok {
-				sf, err = os.MkdirTemp(dir, stagePrefix)
+				if info, err := os.Stat(dir); err == nil {
+					times[dir] = info.ModTime()
+				}
+				sf, err = makeStageDir(dir, stagePrefix)
 				if err != nil {
 					undo()
 					return nil, fmt.Errorf("staging the bytes of %s, which the target still needs, before it is overwritten: %w", p, err)

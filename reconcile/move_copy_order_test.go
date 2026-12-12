@@ -30,7 +30,10 @@ func mcTree(t *testing.T, dir string, files map[string]string) {
 		t.Fatal(err)
 	}
 	for name, body := range files {
-		p := filepath.Join(dir, name)
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -91,7 +94,9 @@ var mcCases = []struct {
 // a source, as c4 patch does, applies it, and checks the result.
 func mcApply(t *testing.T, dest string, prior, want map[string]string, target *c4m.Manifest, opts ...Option) {
 	t.Helper()
-	mcTree(t, dest, prior)
+	if prior != nil {
+		mcTree(t, dest, prior)
+	}
 	saved := store.NewRAM()
 	opts = append([]Option{WithSource(NewDirSource(mcScan(t, dest), dest))}, opts...)
 	r := New(opts...)
@@ -267,5 +272,159 @@ func TestApplyNeverLosesBytesTheTargetNeedsProperty(t *testing.T) {
 				t.Logf("trial %d: %q -> %q", trial, prior, want)
 			}
 		}
+	}
+}
+
+// Every overwrite reconcile makes replaces the name's directory entry (a
+// new file renamed into place) and never writes into the existing file,
+// so another link to that file, as a staged one is, keeps its bytes. Run
+// on every platform CI covers.
+func TestApplyNeverWritesIntoAFileItReplaces(t *testing.T) {
+	root := t.TempDir()
+	for _, c := range []struct {
+		name          string
+		prior, target map[string]string
+	}{
+		{"a create over the name", map[string]string{"y.txt": "Y\n", "x.txt": "X\n"}, map[string]string{"y.txt": "X\n", "x.txt": "X\n"}},
+		{"a move onto the name", map[string]string{"y.txt": "Y\n", "x.txt": "X\n"}, map[string]string{"y.txt": "X\n"}},
+		{"a removal of the name", map[string]string{"y.txt": "Y\n", "x.txt": "X\n"}, map[string]string{"x.txt": "X\n"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			base := filepath.Join(root, strings.ReplaceAll(c.name, " ", "-"))
+			tgtDir, dest := filepath.Join(base, "target"), filepath.Join(base, "dest")
+			mcTree(t, tgtDir, c.target)
+			mcTree(t, dest, c.prior)
+			other := filepath.Join(base, "other-link")
+			if err := os.Link(filepath.Join(dest, "y.txt"), other); err != nil {
+				t.Skipf("no hard links here: %v", err)
+			}
+			mcApply(t, dest, c.prior, c.target, mcScan(t, tgtDir))
+			b, err := os.ReadFile(other)
+			if err != nil || c4.Identify(strings.NewReader(string(b))) != c4.Identify(strings.NewReader("Y\n")) {
+				t.Errorf("another link to the replaced y.txt now holds %q (%v): reconcile wrote into the file", b, err)
+			}
+		})
+	}
+}
+
+// Staged bytes are checked against their C4 ID when a create reads them,
+// as a store's are: a file altered in place after Plan read it (so its
+// staged link holds the altered bytes) is refused, not written.
+func TestApplyChecksStagedBytesAgainstTheirID(t *testing.T) {
+	root := t.TempDir()
+	tgtDir, dest := filepath.Join(root, "target"), filepath.Join(root, "dest")
+	mcTree(t, tgtDir, map[string]string{"y.txt": "X\n", "z.txt": "Y\n"})
+	mcTree(t, dest, map[string]string{"x.txt": "X\n", "y.txt": "Y\n"})
+	r := New(WithSource(NewDirSource(mcScan(t, dest), dest)))
+	plan, err := r.Plan(mcScan(t, tgtDir), dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Altered in place, the same file: what staging links is not Y.
+	f, err := os.OpenFile(filepath.Join(dest, "y.txt"), os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WriteString("not Y\n")
+	f.Close()
+	res, err := r.Apply(plan, dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := false
+	for _, e := range res.Errors {
+		refused = refused || strings.Contains(e.Error(), "does not match its ID")
+	}
+	if !refused {
+		t.Errorf("no content-check error: %v", res.Errors)
+	}
+	if b, err := os.ReadFile(filepath.Join(dest, "z.txt")); err == nil && string(b) != "Y\n" {
+		t.Errorf("z.txt was written with %q", b)
+	}
+}
+
+// A run that stops between staging and cleanup (a kill, a power cut)
+// leaves the hidden folder, holding the bytes, in the destination; a scan
+// shows it, as it shows anything there. The next Apply of the same target
+// moves those bytes where the target wants them and removes the folder.
+func TestApplyAfterAnInterruptedRunReachesTheTarget(t *testing.T) {
+	root := t.TempDir()
+	tgtDir, dest := filepath.Join(root, "target"), filepath.Join(root, "dest")
+	want := map[string]string{"y.txt": "X\n", "z.txt": "Y\n"}
+	mcTree(t, tgtDir, want)
+	target := mcScan(t, tgtDir)
+	mcTree(t, dest, map[string]string{"x.txt": "X\n", "y.txt": "Y\n"})
+	r := New(WithSource(NewDirSource(mcScan(t, dest), dest)))
+	plan, err := r.Plan(target, dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The interruption: staging done, the move onto y.txt done, nothing
+	// after it (no copy, no cleanup).
+	if _, err := r.stage(plan); err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range plan.Operations {
+		if op.Type == OpMove {
+			if err := r.applyMove(op, &Result{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	r.staged = nil
+	left, _ := filepath.Glob(filepath.Join(dest, ".c4-stage-*", "*"))
+	if len(left) != 1 {
+		t.Fatalf("after the interruption, staged files: %v", left)
+	}
+	if mcScan(t, dest).ComputeC4ID() == target.ComputeC4ID() {
+		t.Fatal("the interrupted destination already scans as the target")
+	}
+	mcApply(t, dest, nil, want, target, WithMaxConcurrency(1))
+}
+
+// When staging fails, nothing has run: Apply returns the error, every file
+// is as it was, no staging is left, and the folder it was made in has its
+// own time back.
+func TestApplyChangesNothingWhenStagingFails(t *testing.T) {
+	root := t.TempDir()
+	tgtDir, dest := filepath.Join(root, "target"), filepath.Join(root, "dest")
+	mcTree(t, tgtDir, map[string]string{"sub/y.txt": "X\n", "sub/z.txt": "Y\n"})
+	os.Chtimes(filepath.Join(tgtDir, "sub"), mcTime, mcTime)
+	mcTree(t, dest, map[string]string{"sub/x.txt": "X\n", "sub/y.txt": "Y\n", "sub/w.txt": "W\n"})
+	os.Chtimes(filepath.Join(dest, "sub"), mcTime, mcTime)
+	before := mcScan(t, dest)
+	r := New(WithSource(NewDirSource(before, dest)))
+	plan, err := r.Plan(mcScan(t, tgtDir), dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The plan's folder probe (Plan) may already have touched sub/'s time:
+	// that is Plan's, not staging's. Staging must leave it as it finds it.
+	info, _ := os.Stat(filepath.Join(dest, "sub"))
+	planned := info.ModTime()
+	saved := makeStageDir
+	defer func() { makeStageDir = saved }()
+	makeStageDir = func(dir, pattern string) (string, error) {
+		p, err := os.MkdirTemp(dir, pattern) // made, then refused, as a full disk might
+		if err == nil {
+			os.Remove(p)
+		}
+		return "", fmt.Errorf("no room")
+	}
+	time.Sleep(10 * time.Millisecond)
+	if _, err := r.Apply(plan, dest); err == nil || !strings.Contains(err.Error(), "no room") {
+		t.Fatalf("Apply: %v, want the staging error", err)
+	}
+	got := mcFiles(t, filepath.Join(dest, "sub"))
+	for name, body := range map[string]string{"x.txt": "X\n", "y.txt": "Y\n", "w.txt": "W\n"} {
+		if got[name] != body {
+			t.Errorf("sub/%s holds %q, it held %q", name, got[name], body)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(dest, "sub", ".c4-stage-*")); len(left) > 0 {
+		t.Errorf("staging left behind: %v", left)
+	}
+	if info, _ := os.Stat(filepath.Join(dest, "sub")); !info.ModTime().Equal(planned) {
+		t.Errorf("sub/'s time is %s, it was %s when Apply began", info.ModTime(), planned)
 	}
 }
