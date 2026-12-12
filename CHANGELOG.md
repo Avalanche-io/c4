@@ -76,6 +76,24 @@ though the bytes may have changed in between. Now the ID is recorded null
 too, as for a first read that fails. **C4 IDs change only for such a
 file:** its ID is null where it was the first read's.
 
+### A store that couldn't be read was reported as lacking the content
+
+`c4 cat`, `c4 patch -r` and `c4 diff -r` said the object was "not found"
+for any store failure, and a listing the store couldn't read was reported
+as "not in store", so a refused run blamed missing content. Since the store
+carries its read errors (#235), the difference is known: measured with a
+store whose folder for the object can't be read, `c4 cat <ID>` printed
+"Error: content not found for <ID>".
+
+Now "not found" (and "not in store") is said only when the store reports
+the object absent (`fs.ErrNotExist`). Any other failure is printed as the
+store gave it: "Error: can't read <ID> from the store: open …: permission
+denied", and for a listing "can't read it from the store: …". `c4 patch -r`
+and `c4 diff -r` read the stored state instead of asking `Has`, which
+answers false for a store it can't read. A store made of several stores
+now reports an object none of them holds as `fs.ErrNotExist` too. Exit
+codes are unchanged.
+
 ### ⚠ `reconcile`'s planner built a folder carried by reference empty
 
 `reconcile.Plan`, which every materialiser calls (among them `c4sh cp
