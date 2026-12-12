@@ -233,3 +233,60 @@ func TestPlanWithoutAKindChangeKeepsItsOrder(t *testing.T) {
 		})
 	}
 }
+
+// On a folder that folds names, a target naming BOTH a file X and a folder
+// x/ (or a folder X/ and a file x) in one folder, applied onto a
+// destination holding the X it names, never clears that X: a kind-change
+// clear applies only to a destination entry the target does not name
+// under any spelling. The run changes nothing; a scan before equals a
+// scan after. (Such a target can't be made on a folding disk, so it is
+// built through the c4m API from two scans.)
+func TestKindChangeNeverClearsAnEntryTheTargetNamesFolded(t *testing.T) {
+	probe := t.TempDir()
+	if err := ioutil.WriteFile(filepath.Join(probe, "X"), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(probe, "x")); err != nil {
+		t.Skip("this filesystem doesn't fold case")
+	}
+	for _, tc := range []struct {
+		name          string
+		first, second map[string]string // the two trees whose entries the target joins
+		dest          map[string]string
+	}{
+		{"file X and folder x/, onto file X", map[string]string{"X": "a file named X\n"}, map[string]string{"x/y": "y\n"}, map[string]string{"X": "a file named X\n"}},
+		{"folder X/ and file x, onto folder X/", map[string]string{"X/y": "y\n"}, map[string]string{"x": "a file named x\n"}, map[string]string{"X/y": "y\n"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			a := kindTree(t, root, "a", tc.first)
+			b := kindTree(t, root, "b", tc.second)
+			dst := kindTree(t, root, "D", tc.dest)
+			target := fileFolderScan(t, a)
+			for _, e := range fileFolderScan(t, b).Entries {
+				c := *e
+				target.AddEntry(&c)
+			}
+			before := scanned(t, dst)
+			r := New(WithSource(NewDirSource(fileFolderScan(t, a), a)), WithSource(NewDirSource(fileFolderScan(t, b), b)))
+			p, err := r.Plan(target, dst)
+			if err != nil {
+				t.Logf("refused: %v", err)
+			} else {
+				for _, op := range p.Operations {
+					if (op.Type == OpRemove || op.Type == OpRmdir) && filepath.Base(op.Path) == "X" {
+						t.Errorf("planned %v of %s, an entry the target names", op.Type, op.Path)
+					}
+				}
+				res, err := r.Apply(p, dst)
+				if err != nil {
+					t.Fatalf("Apply: %v", err)
+				}
+				t.Logf("refused %v; apply errors %v", p.Refused, res.Errors)
+			}
+			if after := scanned(t, dst); after != before {
+				t.Errorf("the destination changed:\n%s\nwas:\n%s", after, before)
+			}
+		})
+	}
+}
