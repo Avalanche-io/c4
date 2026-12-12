@@ -64,6 +64,16 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 	// 1. Build target path map from manifest entries.
 	targetPaths := c4m.EntryPaths(target.Entries)
 
+	// A folder can't hold a file and a folder of one name, so a target
+	// that names both (x and x/) in one folder is refused, whole, before
+	// anything changes: nothing correct can be written there. Such a
+	// target comes from a patch made for another state. Through 1.0.26
+	// the folder was planned over the file, the run failed with "not a
+	// directory", and the folder's mode and time were set on the file.
+	if both := fileAndFolderNames(targetPaths); len(both) > 0 {
+		return nil, fileAndFolderErrors{dirPath, both}
+	}
+
 	// A target directory with no children listed under it says nothing
 	// about its contents unless its C4 ID is the empty listing's: with any
 	// other ID it is collapsed (its listing lives under that ID, as in a
@@ -724,3 +734,39 @@ func (e folderReadErrors) Error() string {
 }
 
 func (e folderReadErrors) Unwrap() error { return e[0].err }
+
+// fileAndFolderNames lists, in path order, every target path named both as
+// a file (x) and as a folder (x/) in one folder.
+func fileAndFolderNames(targetPaths map[string]*c4m.Entry) []string {
+	var both []string
+	for p := range targetPaths {
+		if !strings.HasSuffix(p, "/") {
+			continue
+		}
+		if _, ok := targetPaths[strings.TrimSuffix(p, "/")]; ok {
+			both = append(both, strings.TrimSuffix(p, "/"))
+		}
+	}
+	sort.Strings(both)
+	return both
+}
+
+// fileAndFolderErrors refuses a plan naming, for each such path, the
+// folder it is in and both entries.
+type fileAndFolderErrors struct {
+	dirPath string
+	paths   []string
+}
+
+func (e fileAndFolderErrors) Error() string {
+	lines := make([]string, len(e.paths))
+	for i, p := range e.paths {
+		parent, name := "", p
+		if k := strings.LastIndex(p, "/"); k >= 0 {
+			parent, name = p[:k], p[k+1:]
+		}
+		folder := filepath.Join(e.dirPath, filepath.FromSlash(parent))
+		lines[i] = "can't write " + folder + ": the description names both the file " + name + " and the folder " + name + "/ there, and a folder can't hold both"
+	}
+	return strings.Join(lines, "\n")
+}
