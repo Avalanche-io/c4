@@ -3,6 +3,7 @@ package main
 import (
 	"io/ioutil"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -326,6 +327,29 @@ func TestPatchPartWayPrintsNothing(t *testing.T) {
 		}
 		if got := c.scan(t, c.path("d")); got != start {
 			t.Errorf("-r ID did not restore d:\ngot:\n%s\nwant:\n%s", got, start)
+		}
+	})
+
+	// DIR DIR reads every target file from SRC, so its part-way failure
+	// here is a removal: a destination file flagged immutable.
+	t.Run("DIR DIR", func(t *testing.T) {
+		chflags, err := exec.LookPath("chflags")
+		if err != nil {
+			t.Skip("no chflags to make a file its owner can't remove")
+		}
+		c := newStdoutCase(t, bin, map[string]string{"t/a": "a\n", "t/n": "n\n", "d/a": "a\n", "d/old": "old\n"})
+		if out, err := exec.Command(chflags, "uchg", c.path("d/old")).CombinedOutput(); err != nil {
+			t.Skipf("chflags uchg: %v: %s", err, out)
+		}
+		defer exec.Command(chflags, "nouchg", c.path("d/old")).Run()
+		out, stderr, code := c.run(t, "patch", "--no-store", c.path("t")+"/", c.path("d")+"/")
+		expectNoChangeset(t, out, stderr, code, 1)
+		want := "no changeset: " + c.path("d") + "/ is not the target: 1 change made, 1 failed"
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr doesn't say why there is no changeset (want %q):\n%s", want, stderr)
+		}
+		if _, err := os.Stat(c.path("d/n")); err != nil {
+			t.Fatalf("n wasn't written, so the run didn't fail part way as the case needs: %v", err)
 		}
 	})
 
