@@ -230,7 +230,8 @@ c4 diff -r changeset.c4m ./project/
 
 The primary actor command. Applies a target state by resolving diffs,
 reconciling filesystems, or reverting to a stored prior state. Outputs
-the computed diff (changeset) to stdout when reconciling a directory.
+the computed diff (changeset) to stdout when reconciling a directory,
+once the directory equals the target.
 
 ### Argument Patterns
 
@@ -247,8 +248,12 @@ the computed diff (changeset) to stdout when reconciling a directory.
 | `file.c4m...` | *(none)*   | Multi-file chain resolution (3+ args)                                                  |
 
 When reconciling a directory (`c4m×dir`, `dir×dir`), the computed diff
-is written to stdout as a changeset. This changeset can be redirected
-to a file and used later for reversal with `-r`.
+is written to stdout as a changeset once the directory equals the
+target. This changeset can be redirected to a file and used later for
+reversal with `-r`. A refused run, or one that fails part way or
+refuses some names, prints nothing on stdout and says why on stderr;
+undo it with the revert line it prints (`c4 patch -r <id> <dir>`).
+`--dry-run` prints the changeset for a plan that would pass.
 
 ### Prior state is stored by default
 

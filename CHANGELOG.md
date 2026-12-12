@@ -2,6 +2,34 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ `c4 patch` printed a changeset for changes it did not make
+
+`c4 patch TARGET DIR` (and `c4 patch SRC/ DIR/` and `c4 patch -r`)
+printed its changeset on stdout before planning, so a plan it then
+refused, a run that failed part way and a run whose names the folder
+folds each left a changeset naming changes that weren't made. Measured
+on 1.0.26:
+- a plan refused for missing content or an unreadable store printed one,
+  rc 1, the destination unchanged;
+- a run whose create of `new` failed printed a changeset adding `a`,
+  `new` and `z`, rc 1, with `new` not written;
+- a run that refused `README.md` because the folder takes it for
+  `readme.md` printed a changeset naming both, rc 2.
+
+A refusal from its own scan (a destination folder it can't list) printed
+nothing, so one command answered both ways.
+
+Now `c4 patch` prints a changeset on stdout only when the destination
+now equals the target (and, for `--dry-run`, only for a plan that would
+pass). Anything else prints nothing on stdout, with the reason on stderr:
+`no changeset: DIR/ is not the target: 2 changes made, 1 failed` (or `…,
+1 entry refused`), followed by the existing result and revert lines. The
+revert by C4 ID (`c4 patch -r ID DIR`), printed on every path that
+changed something, is how to undo a run that failed part way. On success
+the changeset is byte for byte what it was, so `c4 patch T DIR >
+changeset.c4m` and `c4 patch -r changeset.c4m DIR` work as before. Exit
+codes and every other stderr line are unchanged.
+
 ### ⚠ A file replaced by a folder of its name, or a folder by a file, failed part way
 
 Through 1.0.26 `c4 patch` couldn't write a name that changes kind, though

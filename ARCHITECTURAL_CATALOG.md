@@ -375,6 +375,10 @@ Safety defaults (`design/safety-defaults.md`):
   manifest text, then the batch barrier — durable before destruction.
   `--no-store` opts out (`reconcileStore` avoids prompting then). After a
   successful Apply, `reportPreState` prints the verbatim revert command.
+  The changeset on stdout is printed once, by `printChangeset`, after
+  Apply in all three forms, and only when the destination now equals the
+  target (for `--dry-run`, only for a plan that would pass); any other
+  outcome prints nothing on stdout and says why on stderr.
   `c4 patch -r` accepts a changeset file or a stored manifest ID
   (`manifestFromStore`); one-level records expand through stored
   directory records (`expandIfRecord` in `cat.go`, through
