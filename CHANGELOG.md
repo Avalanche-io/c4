@@ -2,6 +2,18 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ A folder to remove that couldn't be examined was counted as skipped, with no error
+
+`reconcile.Apply` removes a folder the target doesn't name only when it is
+empty. When it couldn't read the folder (a folder above it had become a
+file after the plan, or the folder couldn't be read), it counted it as
+skipped and reported nothing, so a caller saw success with the folder
+still there. Now the folder is kept and the error names it, as a file
+removal has since #233. A folder that isn't empty is still kept and
+skipped, by design, and one already gone is still skipped. `c4 patch`
+refuses an unreadable destination folder at its scan, before planning;
+this reaches callers that plan and apply directly. **No C4 ID changes.**
+
 ### ⚠ Planning changed folder times, and a refused run left the destination changed
 
 A real `reconcile.Plan` (every `c4 patch FILE DIR`, `c4sh cp x.c4m: DIR`)
