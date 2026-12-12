@@ -160,7 +160,12 @@ func (s *TreeStore) Sync() error {
 	return nil
 }
 
-// Has reports whether the store contains content for the given ID.
+// Has reports whether the store contains content for the given ID. It
+// can't say "unknown": when a lookup meets an error other than not-exist (an
+// I/O or permission error on a shard directory or the object file), Has
+// answers false. Open tells the two apart: its error satisfies
+// errors.Is(err, fs.ErrNotExist) only when no copy exists, and is that other
+// error otherwise.
 func (s *TreeStore) Has(id c4.ID) bool {
 	s.mu.Lock()
 	_, ok := s.pending[id]
@@ -180,7 +185,8 @@ func (s *TreeStore) Open(id c4.ID) (io.ReadCloser, error) {
 	if ok {
 		return os.Open(tmpName)
 	}
-	f, err := s.openPath(s.path(id))
+	p, unknown := s.pathErr(id)
+	f, err := s.openPath(p)
 	if err == nil || !os.IsNotExist(err) && !moving(err) {
 		return f, err
 	}
@@ -198,6 +204,14 @@ func (s *TreeStore) Open(id c4.ID) (io.ReadCloser, error) {
 	// not found is a true answer (TestTreeStoreOpenFollowsAMove,
 	// TestTreeStoreOpenRemovedMidSearch, TestTreeStoreOpenRetryIsBounded).
 	//
+	// A stat that failed other than not-exist (an I/O or permission error on
+	// a shard directory or the object file), on the first descent or in a
+	// search, means the store can't tell whether the object is there: when
+	// the search finds no copy, Open returns the first such error, never
+	// not-found. Through 1.0.26 such a stat ended the descent as not-exist
+	// would, and the search skipped it, so an object the store held read as
+	// absent.
+	//
 	// On Windows an open can also meet the split's rename itself: the
 	// rename holds the file, and the open fails with a sharing violation
 	// (moving). Open waits movingPause and searches again, within the same
@@ -207,8 +221,14 @@ func (s *TreeStore) Open(id c4.ID) (io.ReadCloser, error) {
 	// every Windows leg (TestTreeStoreOpenWaitsOutARename).
 	var held error
 	for i := 0; i < openFollows(id); i++ {
-		p, ok := s.foldFind(id)
+		p, ok, serr := s.foldFind(id)
+		if unknown == nil {
+			unknown = serr
+		}
 		if !ok {
+			if unknown != nil {
+				return nil, unknown
+			}
 			if moving(err) { // it was moving, and is gone
 				return nil, &os.PathError{Op: "open", Path: s.path(id), Err: os.ErrNotExist}
 			}
@@ -560,7 +580,7 @@ func (s *TreeStore) Remove(id c4.ID) error {
 	// at most one level per two characters of the ID, so the bound is
 	// never reached unless another process keeps publishing the ID.
 	for i := 0; i < len(id.String()); i++ {
-		p, ok := s.foldFind(id)
+		p, ok, _ := s.foldFind(id)
 		if !ok {
 			break
 		}
@@ -601,17 +621,31 @@ func (s *TreeStore) Walk(fn func(id c4.ID, size int64) error) error {
 // path resolves the storage path for an ID by walking the trie.
 // It follows 2-char prefix subdirectories until reaching a leaf.
 func (s *TreeStore) path(id c4.ID) string {
+	p, _ := s.pathErr(id)
+	return p
+}
+
+// pathErr is path, with the error of a shard directory's stat that failed
+// other than not-exist (an I/O or permission error). The descent stops
+// there, at the deepest directory it could read, as it stops at the first
+// directory that doesn't exist, and the error goes to the caller that has
+// to tell absent from unknown (Open). Through 1.0.26 any stat error ended
+// the descent as not-exist does, and was dropped.
+func (s *TreeStore) pathErr(id c4.ID) (string, error) {
 	str := id.String()
 	dir := s.root
 	for i := 0; i+2 <= len(str); i += 2 {
 		sub := filepath.Join(dir, str[i:i+2])
 		info, err := s.statPath(sub)
+		if err != nil && !os.IsNotExist(err) {
+			return filepath.Join(dir, str), err
+		}
 		if err != nil || !info.IsDir() {
 			break
 		}
 		dir = sub
 	}
-	return filepath.Join(dir, str)
+	return filepath.Join(dir, str), nil
 }
 
 // locate returns the path of id's object file and true when it exists.
@@ -624,7 +658,7 @@ func (s *TreeStore) locate(id c4.ID) (string, bool) {
 	if _, err := s.statPath(p); err == nil {
 		return p, true
 	}
-	if fp, ok := s.foldFind(id); ok {
+	if fp, ok, _ := s.foldFind(id); ok {
 		return fp, true
 	}
 	return p, false
@@ -671,31 +705,50 @@ func (s *TreeStore) locate(id c4.ID) (string, bool) {
 // this finds them without moving anything. Each level probes the file
 // and at most four case variants (exact first) by stat rather than
 // listing the directory, so a miss never reads a full leaf.
-func (s *TreeStore) foldFind(id c4.ID) (string, bool) {
+//
+// When no copy is found, the error is the first stat that failed other
+// than not-exist (an I/O or permission error), or nil when every probe
+// found nothing there: the first means unknown, the second absent. A copy
+// found anywhere is found whatever failed elsewhere.
+func (s *TreeStore) foldFind(id c4.ID) (string, bool, error) {
 	return s.foldSearch(s.root, id.String(), 0)
 }
 
-func (s *TreeStore) foldSearch(dir, str string, i int) (string, bool) {
+func (s *TreeStore) foldSearch(dir, str string, i int) (string, bool, error) {
+	var first error
+	note := func(err error) {
+		if first == nil && err != nil && !os.IsNotExist(err) {
+			first = err
+		}
+	}
 	// The file at this level first, then the levels below: the order the
 	// files move in (see foldFind).
 	here := filepath.Join(dir, str)
-	if _, err := s.statPath(here); err == nil {
-		return here, true
+	_, err := s.statPath(here)
+	if err == nil {
+		return here, true, nil
 	}
+	note(err)
 	if i+2 <= len(str) {
 		var seen []os.FileInfo
 		for _, seg := range foldVariants(str[i : i+2]) {
 			info, err := s.statPath(filepath.Join(dir, seg))
-			if err != nil || !info.IsDir() || sameAsAny(info, seen) {
+			if err != nil {
+				note(err)
+				continue
+			}
+			if !info.IsDir() || sameAsAny(info, seen) {
 				continue
 			}
 			seen = append(seen, info)
-			if p, ok := s.foldSearch(filepath.Join(dir, seg), str, i+2); ok {
-				return p, true
+			p, ok, serr := s.foldSearch(filepath.Join(dir, seg), str, i+2)
+			if ok {
+				return p, true, nil
 			}
+			note(serr)
 		}
 	}
-	return "", false
+	return "", false, first
 }
 
 // sameAsAny reports whether info is the same directory as any in seen.
