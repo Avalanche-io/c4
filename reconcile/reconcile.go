@@ -1,6 +1,7 @@
 package reconcile
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -278,13 +279,24 @@ func New(opts ...Option) *Reconciler {
 }
 
 // openContent searches all sources for the given C4 ID and returns a
-// reader and the source that supplied it.
+// reader and the source that supplied it. The first source that opens it
+// wins. When none does, the first error other than not-exist is returned,
+// so a source that couldn't be read is never reported as one lacking the
+// content; only when every source reports it absent is the error
+// not-exist. Through 1.0.26 every failure was returned as not-exist.
 func (r *Reconciler) openContent(id c4.ID) (io.ReadCloser, ContentSource, error) {
+	var failed error
 	for _, src := range r.sources {
 		rc, err := src.Open(id)
 		if err == nil {
 			return rc, src, nil
 		}
+		if failed == nil && !errors.Is(err, os.ErrNotExist) {
+			failed = err
+		}
+	}
+	if failed != nil {
+		return nil, nil, failed
 	}
 	return nil, nil, os.ErrNotExist
 }

@@ -1,6 +1,8 @@
 package reconcile
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -436,8 +438,15 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 		})
 	}
 
-	// 6. Content availability check.
+	// 6. Content availability check. Has answers false for a source that
+	// couldn't say as well as for one that lacks the content, so where no
+	// source has it and the current tree doesn't hold it, one open settles
+	// it: the content is present, absent (Missing, as before), or couldn't
+	// be read, and then the plan is refused naming each such C4 ID and the
+	// error, before anything changes. Through 1.0.26 a source that couldn't
+	// be read was taken as lacking the content.
 	missingIDs := unexpandable
+	var unreadable []contentReadError
 	for id := range needsContent {
 		found := false
 		// Check registered sources.
@@ -454,8 +463,23 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 			}
 		}
 		if !found {
+			rc, _, err := r.openContent(id)
+			switch {
+			case err == nil:
+				rc.Close()
+				found = true
+			case !errors.Is(err, os.ErrNotExist):
+				unreadable = append(unreadable, contentReadError{id, err})
+				continue
+			}
+		}
+		if !found {
 			missingIDs = append(missingIDs, id)
 		}
+	}
+	if len(unreadable) > 0 {
+		sort.Slice(unreadable, func(i, j int) bool { return unreadable[i].id.String() < unreadable[j].id.String() })
+		return nil, contentReadErrors(unreadable)
 	}
 
 	if len(missingIDs) > 0 {
@@ -613,3 +637,29 @@ func destIn(dirPath string) listings.Dest {
 		return m
 	}
 }
+
+// contentReadError is content no source could be read for: id, and the
+// error the first source that failed gave.
+type contentReadError struct {
+	id  c4.ID
+	err error
+}
+
+// contentReadErrors refuses a plan naming each C4 ID whose content
+// couldn't be read and the error. It unwraps to the first error.
+type contentReadErrors []contentReadError
+
+func (e contentReadErrors) Error() string {
+	var b strings.Builder
+	if len(e) == 1 {
+		b.WriteString("can't read the content of 1 entry:")
+	} else {
+		fmt.Fprintf(&b, "can't read the content of %d entries:", len(e))
+	}
+	for _, c := range e {
+		fmt.Fprintf(&b, "\n  %s: %v", c.id, c.err)
+	}
+	return b.String()
+}
+
+func (e contentReadErrors) Unwrap() error { return e[0].err }
