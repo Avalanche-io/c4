@@ -337,7 +337,7 @@ Inside the module only; nothing outside it can call it.
 
 | Name | Description |
 |------|-------------|
-| `Expand` | A c4m with every folder it carries by reference (its line and C4 ID, no children listed; not the empty listing's ID) built from its listing, at any depth. Sources, in order: the destination (`Dest` observes what is under the folder; `Expand` derives its C4 ID and uses it only when it is the line's), then the source (a store; the bytes must hash to the C4 ID, else `MismatchError`), else `Missing{Path, ID, Why}`. Range ID lists the input holds inline stay; one held by reference is read from the source; with neither the range stays folded. Callers: `reconcile.Plan`, `c4 cat -r`, `c4 patch -r`, `c4 patch FILE DIR`. |
+| `Expand` | A c4m with every folder it carries by reference (its line and C4 ID, no children listed; not the empty listing's ID) built from its listing, at any depth. Sources, in order: the destination (`Dest` observes what is under the folder; `Expand` derives its C4 ID and uses it only when it is the line's), then the source (a store; the bytes must hash to the C4 ID, else an error naming it, before anything is parsed), else `Missing{Path, ID, Why}`. Range ID lists the input holds inline stay; one held by reference is read from the source; with neither the range stays folded. Callers: `reconcile.Plan`, `c4 cat -r`, `c4 patch -r`, `c4 patch FILE DIR`. |
 | `Rederive`, `Spans`, `Record` | Core's one derivation of a folder's size and C4 ID from its listed children (PropagateMetadata over its subtree, `Record` for the ID; its time is never touched), deepest first by `Spans`. `Expand`'s destination match, c4's store pass (`rederiveAbove`) and its normaliser call it. |
 
 ## cmd/c4 (CLI)
