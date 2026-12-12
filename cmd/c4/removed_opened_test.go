@@ -10,9 +10,10 @@ import (
 )
 
 // `c4 patch` removing a read-only folder the target doesn't name does what
-// it planned and exits 0. Through 1.0.26 it exited 1 with "folder … left
-// owner-writable: its mode … was not set back: … no such file or
-// directory" for the folder it had just removed.
+// it planned and exits 0. On the 1.0.27 line before this change, never
+// released, it exited 1 with "folder … left owner-writable: its mode … was
+// not set back: … no such file or directory" for the folder it had just
+// removed.
 func TestPatchRemovingAReadOnlyFolderExitsZero(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("a folder's mode bits don't limit writing into it on Windows")

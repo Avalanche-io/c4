@@ -14,10 +14,10 @@ import (
 
 // Apply opens a folder that lacks owner write for the work inside it and
 // sets it back afterwards. A folder the same Apply removed has nothing to
-// set back: it is skipped, not reported. Through 1.0.26 Apply reported
-// "folder … left owner-writable: its mode … was not set back: … no such
-// file or directory" for it, and `c4 patch` exited 1 on a run that did
-// everything it planned.
+// set back: it is skipped, not reported. On the 1.0.27 line before this
+// change, never released, Apply reported "folder … left owner-writable: its
+// mode … was not set back: … no such file or directory" for it, and `c4
+// patch` exited 1 on a run that did everything it planned.
 
 // removedOpenedScene: dest holds keep/ (read-only, the target adds a file
 // in it) and sub/x.txt (the target doesn't name sub/, so both go).

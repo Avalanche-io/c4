@@ -90,8 +90,9 @@ func (r *Reconciler) openFolders(plan *Plan, root string) (map[string]os.FileMod
 // mode, then the folder operations for that path run (meta), which set
 // its recorded mode and time. A folder that cannot be set back is named in
 // an error: it is left owner-writable, the safe direction. A folder the
-// same apply removed (removed) has nothing to set back and is skipped;
-// through 1.0.26 it was reported as "not set back".
+// same apply removed (removed) has nothing to set back and is skipped; on
+// the 1.0.27 line before this change, never released, it was reported as
+// "not set back".
 func folderPostPass(dirOps []Operation, opened map[string]os.FileMode, removed map[string]bool, res *Result, meta func(Operation)) {
 	byPath := make(map[string][]Operation)
 	var paths []string
