@@ -78,8 +78,8 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 
 	// 2. Scan current directory state.
 	currentFiles := make(map[string]os.FileInfo) // relative path -> info
-	currentIDs := make(map[string]c4.ID)          // relative path -> C4 ID
-	idToCurrentPaths := make(map[c4.ID][]string)  // C4 ID -> relative paths
+	currentIDs := make(map[string]c4.ID)         // relative path -> C4 ID
+	idToCurrentPaths := make(map[c4.ID][]string) // C4 ID -> relative paths
 
 	if info, err := os.Stat(dirPath); err == nil && info.IsDir() {
 		filepath.Walk(dirPath, func(path string, info os.FileInfo, err error) error {
@@ -257,8 +257,8 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 			if sameContent {
 				// Content matches; check metadata.
 				// Windows doesn't support Unix permissions; skip chmod there.
-			needChmod := runtime.GOOS != "windows" &&
-				entry.Mode != 0 && curInfo.Mode().Perm() != entry.Mode.Perm()
+				needChmod := runtime.GOOS != "windows" &&
+					entry.Mode != 0 && curInfo.Mode().Perm() != entry.Mode.Perm()
 				needChtimes := !entry.TimestampIsNull() &&
 					!curInfo.ModTime().UTC().Truncate(time.Second).Equal(entry.Timestamp.UTC().Truncate(time.Second))
 
@@ -459,6 +459,8 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 	}
 
 	if len(missingIDs) > 0 {
+		// One order for one input, as the operations below.
+		sort.Slice(missingIDs, func(i, j int) bool { return missingIDs[i].String() < missingIDs[j].String() })
 		return &Plan{Missing: missingIDs, Refused: refused, MayCollide: mayCollide, Unmeasured: unmeasured, Respell: respell}, nil
 	}
 
@@ -500,19 +502,38 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 		touch(op.SrcPath)
 	}
 
-	// 8. Order operations.
-	// Mkdirs: shallow first.
-	sort.Slice(mkdirs, func(i, j int) bool {
-		return depthOf(mkdirs[i].Path) < depthOf(mkdirs[j].Path)
-	})
-	// Removes: deep first.
-	sort.Slice(removes, func(i, j int) bool {
-		return depthOf(removes[i].Path) > depthOf(removes[j].Path)
-	})
-	// Rmdirs: deep first.
-	sort.Slice(rmdirs, func(i, j int) bool {
-		return depthOf(rmdirs[i].Path) > depthOf(rmdirs[j].Path)
-	})
+	// 8. Order operations. Each kind is listed in one order for one input
+	// (byte-identical plans, and `c4 patch --dry-run` listings, at any
+	// run): by depth where the order matters, then by path. Through 1.0.26
+	// most kinds came out in Go map order. The order between kinds, and
+	// what Apply does with each kind, are unchanged: creates run on a
+	// worker pool, and folder modes and times wait for Apply's post-pass,
+	// which orders them itself.
+	byPath := func(ops []Operation) {
+		sort.SliceStable(ops, func(i, j int) bool {
+			if ops[i].Path != ops[j].Path {
+				return ops[i].Path < ops[j].Path
+			}
+			return ops[i].SrcPath < ops[j].SrcPath
+		})
+	}
+	byDepth := func(ops []Operation, shallowFirst bool) {
+		sort.SliceStable(ops, func(i, j int) bool {
+			di, dj := depthOf(ops[i].Path), depthOf(ops[j].Path)
+			if di != dj {
+				return (di < dj) == shallowFirst
+			}
+			return ops[i].Path < ops[j].Path
+		})
+	}
+	byDepth(mkdirs, true) // a folder before what goes in it
+	byPath(moves)         // each reads a path the target doesn't keep
+	byPath(creates)       // run on a worker pool
+	byPath(symlinks)
+	byPath(chmods)          // a folder's in Apply's post-pass
+	byPath(chtimes)         // a folder's in Apply's post-pass
+	byDepth(removes, false) // deep first
+	byDepth(rmdirs, false)  // a folder after what was in it
 
 	var ops []Operation
 	ops = append(ops, mkdirs...)
