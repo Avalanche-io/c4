@@ -292,7 +292,7 @@ Filesystem reconciliation. Depends on `c4`, `c4m`, `store`, `scan` and `internal
 | Type | Description |
 |------|-------------|
 | `Reconciler` | Stateful reconciler with content sources and saver. |
-| `ContentSource` | Interface: `Has(ID)` + `Open(ID)`. Must tolerate concurrent `Open` when Apply concurrency > 1. |
+| `ContentSource` | Interface: `Has(ID)` + `Open(ID)`. Must tolerate concurrent `Open` when Apply concurrency > 1. `Open`'s error for an object the source lacks wraps `fs.ErrNotExist`; any other error means it couldn't be read. `Plan` asks `Has`, then one `Open` where no source has it: absent is `Missing`, a read failure refuses the plan naming the C4 ID and the error. |
 | `LocalSource` | Optional interface: `ContentPath(ID) (string, bool)`. Apply prefers local paths for file-to-file copies (CoW clone hook point — see design/reconcile-performance.md). |
 | `DirSource` | Wraps a directory + manifest as a `ContentSource` (also a `LocalSource`). |
 | `Saver` | Interface: `Put(io.Reader) (ID, error)` + `Has(ID) bool`. |

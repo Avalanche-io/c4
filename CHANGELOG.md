@@ -2,6 +2,28 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ `c4 patch` reported a store it couldn't read as lacking the content
+
+Through 1.0.26, `c4 patch` asked each content source only whether it held
+an object, and a store that couldn't be read answers no. So content a
+store held but couldn't serve was reported as "Missing content for N
+entries", the same words as content no store holds (measured on 1.0.26
+with the store's folder mode 000). And where the store said it held an
+object and then refused the read (the object file itself mode 000), the
+create failed with "file does not exist". Nothing was lost: both runs
+exit 1, the first having changed nothing.
+
+Now "Missing content" is said only when every source reports the object
+absent. Content a source couldn't read refuses the run before anything
+changes, naming each C4 ID and the source's own error ("Error planning
+reconciliation: can't read the content of 1 entry: <C4 ID>: open …:
+permission denied"), and a create that fails names the error the source
+gave. An object a source says it holds and then refuses still fails in
+the apply, as before, leaving the files before it written; the error now
+says why. Exit codes are unchanged. This relies on an S3 store's 404 and
+a multi-store's "in no store" reading as absent, which they do on this
+line.
+
 ### `c4 patch --dry-run` listed the same plan in a different order from run to run
 
 `reconcile.Plan` listed most kinds of operation in Go map order, so two
