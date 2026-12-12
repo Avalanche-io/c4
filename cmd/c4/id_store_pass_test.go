@@ -48,8 +48,8 @@ func storePassEnv(t *testing.T) map[string]string {
 var entryIDRe = regexp.MustCompile(`c4[1-9A-HJ-NP-Za-km-z]{88}`)
 
 // entryIDs returns every C4 ID on an entry line of a c4m: bare boundary
-// lines are left out (the chain form's boundary is 1.1 triage, not this
-// test's question).
+// lines are left out (the chain form's boundary is not this test's
+// question).
 func entryIDs(text string) []string {
 	var ids []string
 	for _, line := range strings.Split(text, "\n") {

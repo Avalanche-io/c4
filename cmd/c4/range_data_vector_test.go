@@ -40,7 +40,7 @@ func TestRangeDataVectorCLI(t *testing.T) {
 		{[]string{"diff", file("folded.c4m"), file("no-plate.c4m")}, "remove.c4m"},
 		{[]string{"patch", file("add-chain.c4m")}, "folded.c4m"},
 		// 1.0.x: two c4m arguments resolve the first and write it to the
-		// second (the two-file chain form is 1.1), so this line runs
+		// second (the two-file chain form is not on this line), so it runs
 		// plain + add + remove as a three-file chain.
 		{[]string{"patch", file("plain.c4m"), file("add.c4m"), file("remove.c4m")}, "no-plate.c4m"},
 		{[]string{"patch", file("remove-chain.c4m")}, "no-plate.c4m"},

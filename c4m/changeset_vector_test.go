@@ -107,8 +107,8 @@ func TestChangesetVector(t *testing.T) {
 		}
 	}
 	// The README's Round trip table on this line: a decode keeps a
-	// changeset's base line and an encode drops it (keeping it is c4 #145,
-	// 1.1), so each changeset re-encodes to its text without its first line.
+	// changeset's base line and an encode drops it (keeping it, c4 #145,
+	// is not on this line), so each changeset re-encodes to its text without its first line.
 	withoutBase := func(name string) []byte { return []byte(strings.SplitN(string(files[name]), "\n", 2)[1]) }
 	roundTrip := map[string][]byte{
 		"base.c4m":         files["base.c4m"],

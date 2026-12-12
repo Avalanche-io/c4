@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// On 1.0.x `-q` suppresses output; on 1.1 it prints the ID. A script
-// moving between the lines got silence with exit 0 here (absfs,
+// On 1.0.x `-q` suppresses output. A script expecting it to print the
+// ID got silence with exit 0 here (absfs,
 // 2026-11-09). The silence now narrates itself once on stderr, and only
 // when -s is absent, since -s already narrates the stored: line.
 func TestQuietWithoutStoreNarratesOnStderr(t *testing.T) {

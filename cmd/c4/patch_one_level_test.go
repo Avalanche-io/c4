@@ -11,7 +11,7 @@ import (
 )
 
 // `c4 patch record.c4m dir`, where record.c4m is a one-level record (each
-// subdirectory one line carrying its own C4 ID, as c4 1.1 stores a tree),
+// subdirectory one line carrying its own C4 ID),
 // emptied every such subdirectory with exit 0 through 1.0.25. A directory
 // the record does not list the contents of is left as it is.
 func TestPatchOneLevelRecordKeepsSubdirectories(t *testing.T) {

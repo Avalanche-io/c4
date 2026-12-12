@@ -913,8 +913,7 @@ a write racing a split can still leave a second copy with the same bytes.
 it. A split now moves only objects: before, it filed every other non-dot
 file under a two-character directory, such as `~/.c4/config` in a store
 rooted at `~/.c4`, or a file a user left in the store. Decided 2026-11-16
-by the release lead; reversible (`design/store-split-race.md`). Master's
-fix, the same change; the journal part of master's is 1.1-only. `Open`'s search again is bounded at 90 passes, one per
+by the release lead; reversible (`design/store-split-race.md`). `Open`'s search again is bounded at 90 passes, one per
 character of a C4 ID, and ends as not found.
 
 **A config the split displaced is read where it lies.** A store rooted at
@@ -1140,7 +1139,7 @@ stops at an unreadable directory, and a scan in any mode states size 0
 for a directory it listed as empty. `c4 id` output is byte-identical to
 1.0.26's in every mode (pinned by `cmd/c4/testdata/blind-upgrade/`,
 written by the 1.0.26 binary). In `-m s` and `-m m` this line leaves an
-observed empty directory's C4 ID null where 1.1 states the empty
+observed empty directory's C4 ID null rather than stating the empty
 listing's ID; both are true descriptions, and full mode is identical.
 Pinned by `c4m/testdata/childless-dir-vector/`, byte-identical to
 master's.

@@ -15,10 +15,10 @@ import (
 // External tools: `c4 <name>` runs `c4-<name>` from PATH, the way git
 // and kubectl find plugins. In the 1.0.x line this is purely additive:
 // the built-in verbs win, then an existing file or directory keeps the
-// bare shortcut, and only a name that is neither runs its tool. (The
-// v1.1 rule reserves `farm` and `agent` so they win over a same-named
-// directory; a patch release may not change what an existing invocation
-// does, so 1.0.x does not reserve anything.)
+// bare shortcut, and only a name that is neither runs its tool. (Reserving
+// `farm` and `agent` so they win over a same-named directory would change
+// what an existing invocation does, which a patch release may not, so
+// 1.0.x reserves nothing.)
 
 const toolInstallHint = "install it with the c4 suite (brew install mrjoshuak/tap/c4) or from https://github.com/Avalanche-io/c4-operator/releases"
 

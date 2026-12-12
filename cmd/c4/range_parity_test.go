@@ -127,7 +127,7 @@ func TestRangeListParityCLI(t *testing.T) {
 		chain := write(kind+"-chain.c4m", otherText+diff)
 		record("c4 patch (other + diff)", kind, kept(in, decode("patch", run(env, "patch", chain)), name))
 		// 1.0.x: "c4 patch A.c4m B.c4m" resolves A and writes it to B
-		// (master's two-file chain form is 1.1), so this line's row is
+		// (the two-file chain form is not on this line), so this row is
 		// the write form.
 		out := filepath.Join(dir, kind+"-out.c4m")
 		run(env, "patch", chain, out)

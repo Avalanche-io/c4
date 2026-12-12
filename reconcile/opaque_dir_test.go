@@ -12,7 +12,7 @@ import (
 
 // A target directory with no children listed under it is emptied only when
 // its C4 ID is the empty listing's. A one-level record (each subdirectory
-// one line carrying its own ID, as c4 1.1 stores a tree) used to empty every
+// one line carrying its own ID) used to empty every
 // such subdirectory: `c4 patch record.c4m dir` removed their files with
 // exit 0. Collapsed (another ID) and unread (no ID) directories are left as
 // they are.
