@@ -27,7 +27,11 @@ and the prior-state line are printed first, both true, since the
 capture's own barrier ran before the apply, and then the run ends with
 exit 1: "Error: d/ was changed; the store's write barrier failed after it:
 <error>; nothing stored during the run is claimed (files reported kept
-above are still in d/)". A file whose bytes couldn't be stored is kept
+above are still in d/)", or, when the apply changed nothing, "the store's
+write barrier failed after an apply that changed nothing in d/". Once a
+barrier has failed, its objects stay queued and every later barrier in
+the run fails on them too, so the files removed after it are kept as
+well. A file whose bytes couldn't be stored is kept
 and reported as such (see "A removal could delete a file whose bytes were
 never stored" below). Nothing is undone.
 
