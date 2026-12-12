@@ -110,9 +110,9 @@ func realFolder(t *testing.T, src, dest string, full *c4m.Manifest, files, empty
 	os.Chtimes(dest, time.Unix(1e9, 0), time.Unix(1e9, 0))
 }
 
-// descID is a description's C4 ID on this line: c4 id -s's stored: line
+// storedDescID is a description's C4 ID on this line: c4 id -s's stored: line
 // (c4 id -q prints nothing on 1.0.x).
-func descID(t *testing.T, bin string, env map[string]string, path string) string {
+func storedDescID(t *testing.T, bin string, env map[string]string, path string) string {
 	t.Helper()
 	_, stderr, code := runC4WithEnv(t, bin, env, "id", "-s", "-q", path)
 	if code != 0 {
@@ -355,7 +355,7 @@ func TestIntersectIsTheNewFilesystem(t *testing.T) {
 					t.Errorf("%s: result %s %d %s, real folder %s %d %s", p, r.Mode, r.Size, r.C4ID, s.Mode, s.Size, s.C4ID)
 				}
 			}
-			if got, want := descID(t, bin, env, result), descID(t, bin, env, real); got != want {
+			if got, want := storedDescID(t, bin, env, result), storedDescID(t, bin, env, real); got != want {
 				t.Errorf("description ID %s, the real folder's %s", got, want)
 			}
 
@@ -363,7 +363,7 @@ func TestIntersectIsTheNewFilesystem(t *testing.T) {
 			out := filepath.Join(root, fmt.Sprintf("out-%d", i))
 			os.MkdirAll(out, 0o755)
 			run(t, "", "patch", result, out+string(filepath.Separator))
-			if got, want := descID(t, bin, env, out), descID(t, bin, env, result); got != want {
+			if got, want := storedDescID(t, bin, env, out), storedDescID(t, bin, env, result); got != want {
 				t.Errorf("patched into an empty folder and scanned: %s, the result is %s", got, want)
 			}
 
@@ -540,14 +540,14 @@ func TestIntersectTimeAlternatives(t *testing.T) {
 		p2 := filepath.Join(root, alt.key+"2.c4m")
 		os.WriteFile(p1, []byte(r1), 0o644)
 		os.WriteFile(p2, []byte(r2), 0o644)
-		same := descID(t, bin, e1, p1) == descID(t, bin, e1, p2)
+		same := storedDescID(t, bin, e1, p1) == storedDescID(t, bin, e1, p2)
 		again, _, _ := runC4WithEnv(t, bin, e2, "intersect", "path", p1, full)
 		out := filepath.Join(root, "out-"+alt.key)
 		os.MkdirAll(out, 0o755)
 		if _, stderr, code := runC4WithEnv(t, bin, e1, "patch", p1, out+string(filepath.Separator)); code != 0 {
 			t.Fatalf("%s: patch exit %d\n%s", alt.name, code, stderr)
 		}
-		trip := descID(t, bin, e1, out) == descID(t, bin, e1, p1)
+		trip := storedDescID(t, bin, e1, out) == storedDescID(t, bin, e1, p1)
 		got[alt.name] = [3]bool{same, again == r1, trip}
 	}
 	var table strings.Builder
