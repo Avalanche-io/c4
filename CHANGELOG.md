@@ -2,6 +2,18 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ Removing a read-only folder reported it as "not set back", and `c4 patch` exited 1
+
+`reconcile.Apply` opens a folder that lacks owner write (0555, 0500) for
+the work inside it and sets its mode back afterwards. When the same apply
+removed that folder (the target doesn't name it), the set-back failed on a
+folder that no longer existed and was reported as an error, "folder …
+left owner-writable: its mode … was not set back: … no such file or
+directory", so `c4 patch` exited 1 on a run that did everything it
+planned. Now a folder the apply removed is skipped. An opened folder that
+stays is set back as before, and one that can't be is still named.
+**No C4 ID changes.**
+
 ### `c4 patch --dry-run` listed the same plan in a different order from run to run
 
 `reconcile.Plan` listed most kinds of operation in Go map order, so two
