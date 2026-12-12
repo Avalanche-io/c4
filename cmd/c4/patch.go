@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -656,17 +658,41 @@ func capturePreState(s store.Store, current, target *c4m.Manifest, dirPath strin
 		}
 	}
 
+	// A file the scan couldn't read has no C4 ID, so nothing says its
+	// bytes are anywhere else. The reconcile leaves it alone only where
+	// the target lists the same path with no C4 ID; anywhere else it is
+	// removed or overwritten, so the capture stops. Through 1.0.26 it was
+	// skipped as if there were nothing to store, and then removed.
+	targetPaths := c4m.EntryPaths(target.Entries)
+
+	var notStored []string          // "PATH: why"
+	vanishing := map[c4.ID]string{} // C4 ID -> a path holding it, read back below
 	for path, e := range c4m.EntryPaths(current.Entries) {
-		if e.IsDir() || e.Target != "" || e.C4ID.IsNil() ||
-			targetIDs[e.C4ID] || s.Has(e.C4ID) {
+		if e.IsDir() || e.Target != "" {
+			continue
+		}
+		if e.C4ID.IsNil() {
+			if t := targetPaths[path]; e.Mode.IsRegular() && (t == nil || !t.C4ID.IsNil()) {
+				notStored = append(notStored, path+": unreadable")
+			}
+			continue
+		}
+		if targetIDs[e.C4ID] {
 			continue
 		}
 		if e.IsSequence {
 			fmt.Fprintf(os.Stderr, "Warning: prior state: sequence %s not captured\n", path)
 			continue
 		}
-		storeFileEntry(s, e, path, filepath.Join(dirPath, filepath.FromSlash(path)))
+		if !s.Has(e.C4ID) {
+			if why := storeFileEntry(s, e, path, filepath.Join(dirPath, filepath.FromSlash(path))); why != "" {
+				notStored = append(notStored, path+": "+why)
+				continue
+			}
+		}
+		vanishing[e.C4ID] = path
 	}
+	refuseCapture(notStored, nil)
 
 	// Directory records make changeset-based -r work on nested trees.
 	// Guided scans leave directory IDs nil — compute them deepest-first
@@ -688,19 +714,59 @@ func capturePreState(s store.Store, current, target *c4m.Manifest, dirPath strin
 	}
 
 	id := storeManifestSelf(s, current)
-	// The barrier publishes everything above. If it fails the prior state
-	// is not in the store, so the run stops here, before anything is
-	// changed. Through 1.0.26 a failed barrier was a warning: the
+	// The barrier publishes everything above. Then every vanishing file's
+	// bytes are read back through a fresh handle, which sees what the
+	// store holds, not what this process queued. If either fails, the
+	// prior state is not in the store and the run stops before anything
+	// is changed. Through 1.0.26 a failed barrier was a warning: the
 	// reconcile went on to remove the files, -s skipped them because the
 	// store counted its unpublished objects as held, and "prior state
 	// stored" was printed over bytes left only in the store's temporary
 	// files.
+	var syncErr error
 	if sy, ok := s.(store.Syncer); ok {
-		if err := sy.Sync(); err != nil {
-			fatalf("Error: prior state not stored, nothing changed: %v", err)
+		syncErr = sy.Sync()
+	}
+	back := openStoreOrNil()
+	if back == nil {
+		refuseCapture(nil, errors.New("the store could not be reopened to read the prior state back"))
+	}
+	for cid, path := range vanishing {
+		if err := readsBack(back, cid); err != nil {
+			notStored = append(notStored, fmt.Sprintf("%s: not readable back from the store (%s): %v", path, cid, err))
 		}
 	}
+	refuseCapture(notStored, syncErr)
 	return id
+}
+
+// refuseCapture ends a run whose prior state is not in the store, before
+// anything is changed, naming each file whose bytes it could not store.
+func refuseCapture(notStored []string, err error) {
+	if len(notStored) == 0 && err == nil {
+		return
+	}
+	sort.Strings(notStored)
+	for _, n := range notStored {
+		fmt.Fprintf(os.Stderr, "not stored: %s\n", n)
+	}
+	if err == nil && len(notStored) == 1 {
+		err = errors.New("1 file")
+	} else if err == nil {
+		err = fmt.Errorf("%d files", len(notStored))
+	}
+	fatalf("Error: prior state not stored, nothing changed: %v", err)
+}
+
+// readsBack reads id's bytes from s and checks they hash to id.
+func readsBack(s store.Store, id c4.ID) error {
+	rc, err := store.NewValidating(s).Open(id)
+	if err != nil {
+		return err
+	}
+	defer rc.Close()
+	_, err = io.Copy(io.Discard, rc)
+	return err
 }
 
 // validateRevertTarget refuses a prior state whose description is
