@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -30,19 +31,29 @@ func (m *MultiStore) Has(id c4.ID) bool {
 	return false
 }
 
+// Open returns the object from the first store that opens it. A store that
+// holds it but can't serve it is an error, never "absent": when no store
+// opens it, Open returns the first error other than not-exist, and
+// fs.ErrNotExist only when every store reports the object absent. Through
+// 1.0.26 Open asked each store's Has first, which answers false for a store
+// that can't tell, so such a store was skipped and the object read as found
+// in no store.
 func (m *MultiStore) Open(id c4.ID) (io.ReadCloser, error) {
-	var lastErr error
+	var firstErr error
 	for _, s := range m.stores {
-		if s.Has(id) {
-			rc, err := s.Open(id)
-			if err == nil {
-				return rc, nil
-			}
-			lastErr = err
+		rc, err := s.Open(id)
+		if err == nil {
+			return rc, nil
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if firstErr == nil {
+			firstErr = err
 		}
 	}
-	if lastErr != nil {
-		return nil, lastErr
+	if firstErr != nil {
+		return nil, firstErr
 	}
 	return nil, fmt.Errorf("c4 id %s not found in any store: %w", id, fs.ErrNotExist)
 }
