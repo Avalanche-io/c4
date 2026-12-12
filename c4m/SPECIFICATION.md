@@ -292,6 +292,18 @@ Directory timestamps come from the filesystem's modification time for the direct
 
 A null timestamp is valid and should be rare. It belongs where a time is deliberately left unstated, to express no preference in a filter or an ID computation, or in a fast walk that has recorded an entry's type but not yet its other metadata, which a metadata pass normally follows. A c4m made by an ordinary operation states its times.
 
+### A C4M Made From Others
+
+*(This section awaits the maintainer's approval.)*
+
+An operation that makes a c4m from other c4m files (`c4 intersect` is one) writes the c4m of the filesystem it describes:
+
+- An entry it carries over (a file, a link or a folded range) keeps its line as stated, nulls included.
+- A folder in the result has the mode its source input states for it (for `c4 intersect`, the second argument). Its size and C4 ID are derived from what the result lists under it (Directory Sizes, Computing Directory C4 IDs), never copied from an input.
+- A folder whose derived C4 ID equals the same folder's C4 ID in an input is that folder, unchanged, and keeps that input's timestamp, a null one included.
+- A folder the operation makes or changes has the time of the operation: one instant, in whole seconds, for the whole result. *(Pending the maintainer's ruling; the alternative is a null time.)* It is never derived from the folder's contents (Directory Timestamps).
+- A folder that remains with nothing listed under it is an empty folder: size 0, with the empty listing's C4 ID.
+
 ## Null and Zero Values
 
 C4M supports null values to enable progressive resolution and manual editing:
