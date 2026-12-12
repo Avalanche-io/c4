@@ -2,19 +2,22 @@
 
 ## Unreleased (1.0.27)
 
-### ⚠ A patch could lose a file's bytes that the target itself needed, and its revert could not bring them back
+### ⚠ Renumbering a frame sequence could lose frames' contents, and the printed revert could not restore them
 
-When a patch moved a file onto a name whose old bytes the target needed
-under another name, the move ran first and destroyed them. The copy that
-needed them was refused, the patch exited 1, and the bytes were in no file
-and no store; the revert it printed failed for them. A destination holding
-`x.txt` and `y.txt`, patched to the old `x.txt` bytes at `y.txt` and the
-old `y.txt` bytes at `z.txt`, did this every time, with the store or
-without. A swap or rotation of names among files lost bytes the same way
-whenever a copy opened its source after another copy had replaced it:
-every time with one worker (`GOMAXPROCS=1`, or one CPU), and with more
-such files than workers (rotating 64 names on 16 CPUs lost 18 to 22 of
-them). `c4sh cp x.c4m: DIR` lost them through the same code.
+Renumbering a sequence with `c4 patch` (100 frames `shot.0001`–`0100`
+patched to `shot.0002`–`0101`, the same contents) exited 1 and left about
+a third of the frames' contents in no file and not in the store, while it
+printed "prior state stored"; the revert it printed failed for them. It
+happened at the default settings, renumbering by one in either direction
+or by more. The same loss hit any patch that gives a file's bytes to
+another name while that name's old bytes go to a third: a swap or a
+rotation of names lost them with one worker (`GOMAXPROCS=1`, or one CPU),
+and with more such files than workers (rotating 64 names on 16 CPUs lost
+18 to 22 of them); and a move onto a name whose old bytes another file
+needed lost them every time, with the store or without. `c4sh cp x.c4m:
+DIR` lost them through the same code. A copy read its source after
+another write had already replaced it.
+
 Now no operation destroys a file whose bytes a copy in the plan still
 reads: before anything is overwritten, moved away or removed, those bytes
 are kept as a hard link (or, where the filesystem has none, a verified
