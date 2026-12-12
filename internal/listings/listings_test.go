@@ -3,9 +3,11 @@ package listings
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -183,5 +185,51 @@ func TestExpandRefusesAListingThatIsNotItsID(t *testing.T) {
 	var mm mismatchError
 	if !errors.As(err, &mm) || mm.ID != mid.C4ID {
 		t.Fatalf("err %v, missing %v, got %v: want a mismatch naming %s", err, missing, got, mid.C4ID)
+	}
+}
+
+// failing answers one C4 ID with an error: from Open, or from the read
+// after a successful Open.
+type failing struct {
+	*store.RAM
+	id     c4.ID
+	inRead bool
+}
+
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) { return 0, syscall.EIO }
+
+func (f failing) Open(id c4.ID) (io.ReadCloser, error) {
+	if id != f.id {
+		return f.RAM.Open(id)
+	}
+	if f.inRead {
+		return io.NopCloser(failingReader{}), nil
+	}
+	return nil, &fs.PathError{Op: "open", Path: id.String(), Err: syscall.EIO}
+}
+
+// A listing the store can't read is missing, and why says so with the
+// store's error; only a listing the store doesn't hold is "not in store".
+// Through this change both read "not in store", so an unreadable store was
+// reported as absent content.
+func TestExpandSaysWhyAListingCouldNotBeRead(t *testing.T) {
+	root := t.TempDir()
+	full := tree(t, root)
+	byref, mid := byReference(t, full, "top/mid/")
+	for _, inRead := range []bool{false, true} {
+		_, missing, err := Expand(byref, failing{listingStore(t, full), mid.C4ID, inRead}, nil)
+		if err != nil || len(missing) != 1 || missing[0].ID != mid.C4ID {
+			t.Fatalf("inRead %v: err %v, missing %v; want top/mid/ missing", inRead, err, missing)
+		}
+		why := missing[0].Why
+		if strings.Contains(why, "not in store") || !strings.Contains(why, "can't read") || !strings.Contains(why, syscall.EIO.Error()) {
+			t.Errorf("inRead %v: why %q; want \"can't read\" with the store's error, not \"not in store\"", inRead, why)
+		}
+	}
+	_, missing, err := Expand(byref, store.NewRAM(), nil)
+	if err != nil || len(missing) != 1 || missing[0].Why != "not in store" {
+		t.Errorf("absent: err %v, missing %v; want why \"not in store\"", err, missing)
 	}
 }
