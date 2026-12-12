@@ -86,21 +86,18 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 	// A folder the walk can't list leaves everything under it unknown: no
 	// file there could be compared, and none the target doesn't name could
 	// be planned for removal. The plan is refused, naming each such folder
-	// (for an entry that couldn't be examined, the folder holding it).
-	// Through 1.0.26 the walk skipped it, so a caller that plans and
-	// applies directly was told the folder was reconciled while it held
-	// files the target doesn't name. A folder it can list but not write is
-	// planned as before (see openFolders).
+	// (see unlistedFolder). Through 1.0.26 the walk skipped it, so a caller
+	// that plans and applies directly was told the folder was reconciled
+	// while it held files the target doesn't name. A folder it can list
+	// but not write is planned as before (see openFolders).
 	unlistable := make(map[string]error)
 	if info, err := os.Stat(dirPath); err == nil && info.IsDir() {
 		filepath.Walk(dirPath, func(path string, info os.FileInfo, err error) error {
 			if err != nil {
-				folder := path
-				if path != dirPath && (info == nil || !info.IsDir()) {
-					folder = filepath.Dir(path)
-				}
-				if _, seen := unlistable[folder]; !seen {
-					unlistable[folder] = err
+				if folder, refuse := unlistedFolder(dirPath, path, info, err); refuse {
+					if _, seen := unlistable[folder]; !seen {
+						unlistable[folder] = err
+					}
 				}
 				return nil
 			}
@@ -682,6 +679,23 @@ func (e contentReadErrors) Error() string {
 }
 
 func (e contentReadErrors) Unwrap() error { return e[0].err }
+
+// unlistedFolder decides what a walk error under dirPath leaves unknown.
+// An entry that is gone (it vanished between its folder's listing and its
+// own lstat, or a folder removed before it was read) is absent, not
+// unreadable: nothing is refused, and the plan treats it as absent, as
+// the walk always did. Any other error refuses: a folder that couldn't be
+// read names itself, and an entry that couldn't be examined names the
+// folder holding it.
+func unlistedFolder(dirPath, path string, info os.FileInfo, err error) (string, bool) {
+	if os.IsNotExist(err) {
+		return "", false
+	}
+	if path != dirPath && (info == nil || !info.IsDir()) {
+		return filepath.Dir(path), true
+	}
+	return path, true
+}
 
 // folderReadErrors refuses a plan naming each destination folder the walk
 // couldn't list, in path order, with its error. It unwraps to the first.
