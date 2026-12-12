@@ -54,6 +54,20 @@ says why. Exit codes are unchanged. This relies on an S3 store's 404 and
 a multi-store's "in no store" reading as absent, which they do on this
 line.
 
+### With several stores, one that couldn't read an object was reported as not holding it
+
+With several stores configured (`C4_STORE=A,B`), an object held only in a
+store that couldn't read it was reported as "content not found", the same
+words as for an object no store holds. Measured through 1.0.26 and on this
+line: with B's folder for the object unreadable, `c4 cat <ID>` printed
+"Error: content not found for <ID>". The lookup asked each store whether it
+held the object, and a store that couldn't tell answered no.
+
+Now each store is asked to open the object. The first that opens it serves
+it; if none does, the first error other than "not found" is printed ("Error:
+can't read <ID> from the store: …"), and "content not found" means every
+store reported the object absent. Exit codes are unchanged.
+
 ### `c4 patch --dry-run` listed the same plan in a different order from run to run
 
 `reconcile.Plan` listed most kinds of operation in Go map order, so two
