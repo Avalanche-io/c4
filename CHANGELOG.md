@@ -57,9 +57,9 @@ verdict is the decoder's. Measured against the v1.0.26 tag:
 
 What the Validator adds to the decoder, on the entries as written, section
 by section: an entry below depth 0 must follow a directory at the depth
-above it (a filtered listing that dropped its folders, `FilterByPath` then
-`Marshal`, is refused: "entry "a.exr" at depth 1 has no parent directory at
-depth 0", which the decoder still reads); one path listed twice in one
+above it (a listing that dropped its folders, as `FilterByPath` wrote one
+through 1.0.26, is refused: "entry "a.exr" at depth 1 has no parent
+directory at depth 0", which the decoder still reads); one path listed twice in one
 section is refused; and with `Strict`, siblings out of canonical order.
 Without `Strict`, order is not checked ("Parsers MAY accept non-sorted
 entries"). Gone, with no basis in the specification: the non-strict "files

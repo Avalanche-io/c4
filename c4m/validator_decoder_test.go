@@ -84,19 +84,14 @@ func TestValidatorAgreesWithTheDecoderOnEveryVector(t *testing.T) {
 	}
 }
 
-// FilterByPath keeps a.exr at depth 2 and drops shots/ and s010/; Marshal
-// writes it four spaces in under top.exr, a file. The decoder reads it at
-// depth 1 under that file (S44); the Validator refuses it, naming the line.
+// The listing FilterByPath("*.exr") returned through 1.0.26: top.exr, and
+// a.exr and b.exr kept at depth 2 with shots/ and s010/ dropped. Marshal
+// writes them four spaces in under top.exr, a file. The decoder reads them
+// at depth 1 under that file; the Validator refuses it, naming the line.
 func TestValidatorRefusesAnEntryWithNoParentDirectory(t *testing.T) {
-	m := NewManifest()
-	m.Entries = []*Entry{vdFile("top.exr", 0, "t\n"), vdDir("shots/", 0), vdDir("s010/", 1),
-		vdFile("a.exr", 2, "a\n"), vdFile("b.exr", 2, "b\n")}
-	text, err := Marshal(m.FilterByPath("*.exr"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	text := vdMarshal(t, vdFile("top.exr", 0, "t\n"), vdFile("a.exr", 2, "a\n"), vdFile("b.exr", 2, "b\n"))
 	if _, err := Unmarshal(text); err != nil {
-		t.Fatalf("the decoder refuses the filter's text (S44 changed?): %v", err)
+		t.Fatalf("the decoder refuses the text (a parentless entry is refused on read now?): %v", err)
 	}
 	for _, strict := range []bool{false, true} {
 		errs := vdErrors(t, strict, text)
