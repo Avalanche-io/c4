@@ -2,6 +2,22 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ `c4 id -s` claimed content its store's write barrier had failed to store
+
+`c4 id -s` stores in a batch and makes it durable with one write barrier
+before it prints the C4 ID. Through 1.0.26 a barrier that failed only
+warned ("Warning: store sync: …"), and the run went on: `stored: <ID>`,
+the C4 ID of stdin, or the c4m, with exit 0, while the store held none
+of it, so `c4 cat` of the claimed ID said "content not found" (measured
+on 1.0.26 with a store whose shard folder refuses the barrier's rename:
+`c4 id -s` of a file, a c4m, a folder and stdin, and the scanning forms
+`c4 patch DIR OUT.c4m`, which wrote OUT.c4m, and `c4 patch SRC DEST`,
+which went on to build DEST). Now a barrier that fails ends the run
+before anything is claimed: exit 1, nothing on stdout, no c4m written,
+and for `c4 patch SRC DEST` before DEST is touched, with "Error: the
+store's write barrier failed; nothing claimed: <error>". The objects the
+barrier couldn't publish stay in the store's temporary files, as before.
+
 ### ⚠ A destination folder the planner couldn't list was planned as if it were empty
 
 `reconcile.Plan` walks the destination to compare it with the
