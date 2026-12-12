@@ -566,12 +566,19 @@ func (r *Reconciler) applyRmdir(op Operation, res *Result) error {
 		return err
 	}
 	entries, err := os.ReadDir(op.Path)
-	if err != nil {
-		res.Skipped++
+	if os.IsNotExist(err) {
+		res.Skipped++ // already gone: nothing to do
 		return nil
 	}
+	// Any other failure (a folder above it is now a file, or it can't be
+	// read) means nothing can say whether it is empty, so it stays, and
+	// the error names it. Through 1.0.26 it was counted as skipped with no
+	// error.
+	if err != nil {
+		return err
+	}
 	if len(entries) != 0 {
-		res.Skipped++
+		res.Skipped++ // not empty: kept, by design
 		return nil
 	}
 	if r.dryRun {
