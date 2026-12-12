@@ -136,7 +136,8 @@ func TestPatchChangesNothingWhenTheOnlyCopyIsNotStored(t *testing.T) {
 			os.Chmod(p, 0)
 			t.Cleanup(func() { os.Chmod(p, 0644) })
 		},
-		// A folder at the object's path: the store's Has says yes.
+		// A folder at the object's path, which the store's Has took for
+		// the object through 1.0.26.
 		"folder at the object's path": func(t *testing.T, storeDir, dest string) {
 			if err := os.MkdirAll(filepath.Join(storeDir, onlyID), 0755); err != nil {
 				t.Fatal(err)
@@ -146,13 +147,11 @@ func TestPatchChangesNothingWhenTheOnlyCopyIsNotStored(t *testing.T) {
 	for _, fault := range []string{"unwritable shard", "unreadable file", "folder at the object's path"} {
 		for _, form := range []string{"c4m", "dir", "revert"} {
 			for _, flags := range patchFlagSets {
+				// With no capture, only the removal's own store stands
+				// between the file and its loss. For a folder at the
+				// object's path that is the store's Has, which no longer
+				// takes the folder for the object.
 				noCapture := len(flags) == 2
-				if noCapture && fault == "folder at the object's path" {
-					// With no capture, only the removal's own store
-					// stands between the file and its loss, and it asks
-					// the store's Has: a store fix, not this one.
-					continue
-				}
 				name := strings.TrimSpace(fault + "/" + form + " " + strings.Join(flags, " "))
 				t.Run(name, func(t *testing.T) {
 					env, storeDir, dest, tgt := patchCase(t, bin, form)
