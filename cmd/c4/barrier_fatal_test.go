@@ -140,3 +140,99 @@ func TestPatchScanFailedBarrierClaimsNothing(t *testing.T) {
 		}
 	})
 }
+
+// After an apply has changed the destination, a barrier that fails ends
+// the run with rc 1, after the result and the prior-state line (both true:
+// the capture's own barrier and read-back ran before the apply), saying the
+// destination was changed and claiming nothing stored during the run.
+// Through 1.0.26 it was a warning printed before the result.
+//
+// The fault reaches only the object stored during the apply: the store
+// holds c4/ and, under it, a folder its owner can't write named for that
+// object's next two characters, so only that object's rename is refused.
+// The destination holds a.txt and b.txt with the same bytes and the target
+// keeps a.txt and adds c.txt, so the capture stores no copy of b's bytes
+// (they are kept in place, at a.txt) and `c4 patch -s` must store them
+// before removing b.txt: that barrier fails, b.txt is kept, and the
+// barrier after the apply fails on the same object.
+func TestPatchBarrierFailedAfterApply(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a folder's mode bits don't refuse a rename into it on Windows")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root renames through mode bits")
+	}
+	bin := buildC4(t)
+	root := t.TempDir()
+	stamp := time.Date(2021, 3, 4, 5, 6, 0, 0, time.UTC)
+	src := filepath.Join(root, "t")
+	dst := filepath.Join(root, "d")
+	for p, body := range map[string]string{
+		filepath.Join(src, "a.txt"): "same bytes\n",
+		filepath.Join(src, "c.txt"): "new bytes\n",
+		filepath.Join(dst, "a.txt"): "same bytes\n",
+		filepath.Join(dst, "b.txt"): "same bytes\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := ioutil.WriteFile(p, []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+		os.Chtimes(p, stamp, stamp)
+	}
+	os.Chtimes(src, stamp, stamp)
+	os.Chtimes(dst, stamp, stamp)
+	home := t.TempDir()
+	out, stderr, code := runC4WithEnv(t, bin, map[string]string{"HOME": home}, "id", src)
+	if code != 0 {
+		t.Fatalf("c4 id t: rc %d: %s", code, stderr)
+	}
+	target := filepath.Join(root, "T.c4m")
+	if err := ioutil.WriteFile(target, []byte(out), 0644); err != nil {
+		t.Fatal(err)
+	}
+	sameID, stderr, code := runC4Stdin(t, bin, map[string]string{"HOME": home}, filepath.Join(dst, "b.txt"), "id")
+	sameID = strings.TrimSpace(sameID)
+	if code != 0 || len(sameID) != 90 {
+		t.Fatalf("c4 id < b.txt: rc %d %q: %s", code, sameID, stderr)
+	}
+	st := filepath.Join(root, "store")
+	shard := filepath.Join(st, "c4", sameID[2:4])
+	if err := os.MkdirAll(shard, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shard, 0555); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(shard, 0755)
+	env := map[string]string{"HOME": home, "C4_STORE": st}
+	_, stderr, code = runC4WithEnv(t, bin, env, "patch", "-s", "--source", src, target, dst+"/")
+	if code != 1 {
+		t.Errorf("rc %d, want 1", code)
+	}
+	reconciled := strings.Index(stderr, "Reconciled ")
+	prior := strings.Index(stderr, "prior state stored:")
+	failed := strings.Index(stderr, dst+"/ was changed; the store's write barrier failed after it:")
+	if reconciled < 0 || prior < 0 || failed < 0 {
+		t.Fatalf("want \"Reconciled\", the prior-state line, then \"%s/ was changed; the store's write barrier failed after it:\"; got:\n%s", dst, stderr)
+	}
+	if !(reconciled < prior && prior < failed) {
+		t.Errorf("the barrier's failure is not reported after the result and the prior-state line:\n%s", stderr)
+	}
+	if !strings.Contains(stderr, "nothing stored during the run is claimed") || !strings.Contains(stderr, "permission denied") {
+		t.Errorf("the barrier's failure does not claim nothing and name the store's error:\n%s", stderr)
+	}
+	if !strings.Contains(stderr, "kept "+filepath.Join(dst, "b.txt")) {
+		t.Errorf("b.txt, whose bytes weren't stored, is not reported kept:\n%s", stderr)
+	}
+	if strings.Contains(stderr, "Warning: store sync") {
+		t.Errorf("the barrier's failure is only a warning:\n%s", stderr)
+	}
+	if _, err := os.Stat(filepath.Join(dst, "b.txt")); err != nil {
+		t.Errorf("b.txt, whose bytes weren't stored, was removed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dst, "c.txt")); err != nil {
+		t.Errorf("c.txt was not created, so the destination wasn't changed as the test needs: %v", err)
+	}
+}
