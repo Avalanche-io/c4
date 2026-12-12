@@ -2,6 +2,23 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ `c4 patch SRC/ DEST/` went ahead without a source file it couldn't read
+
+Through 1.0.26, a file in SRC that couldn't be read was skipped as an
+entry with no C4 ID, and the rest of DEST was made to match SRC, exit 0.
+Measured on 1.0.26: SRC holding `a` and an unreadable `b`, DEST holding
+`keep`; DEST ended holding `a` alone, with `keep` removed and `b` never
+written, and nothing on stderr named `b`. `c4 id SRC` exits 2 for the
+same tree.
+
+Now the run refuses having changed nothing, as it does for missing
+content: exit 2, `Error: SRC/: 1 file couldn't be read: b; DEST/ is
+untouched`, nothing on stdout and nothing stored, in every form
+(`--no-store` and `--dry-run` too). A file the store pass gives up
+(gone, changed or unreadable since the scan) is refused the same way:
+`… couldn't be stored as scanned …`. A folder in SRC it can't list
+already stopped the scan, exit 1, DEST untouched; that is unchanged.
+
 ### ⚠ `c4 patch` printed a changeset for changes it did not make
 
 `c4 patch TARGET DIR` (and `c4 patch SRC/ DIR/` and `c4 patch -r`)

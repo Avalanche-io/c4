@@ -379,6 +379,10 @@ Safety defaults (`design/safety-defaults.md`):
   Apply in all three forms, and only when the destination now equals the
   target (for `--dry-run`, only for a plan that would pass); any other
   outcome prints nothing on stdout and says why on stderr.
+  `dir×dir` scans SRC without storing, then stores it; a file the scan
+  or the store pass couldn't take (`untakenFiles`, shared with `c4 id`'s
+  `reportPartial`) ends the run with exit 2 before DEST is scanned or
+  changed (`refuseUntakenSource`).
   `c4 patch -r` accepts a changeset file or a stored manifest ID
   (`manifestFromStore`); one-level records expand through stored
   directory records (`expandIfRecord` in `cat.go`, through
