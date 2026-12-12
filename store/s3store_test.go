@@ -2,7 +2,9 @@ package store
 
 import (
 	"crypto/sha512"
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -302,4 +304,36 @@ func TestS3ParseError(t *testing.T) {
 func TestS3StoreInterfaceCompliance(t *testing.T) {
 	// Verify S3Store implements Store at compile time.
 	var _ Store = (*S3Store)(nil)
+}
+
+// A 404 is an object the bucket doesn't hold: Open's error is fs.ErrNotExist,
+// so a caller can tell absent from unreadable. Any other refusal (403 here)
+// is not. Through this change every non-200 was a plain error.
+func TestS3OpenAbsentIsNotExist(t *testing.T) {
+	for _, c := range []struct {
+		status   int
+		code     string
+		notExist bool
+	}{
+		{http.StatusNotFound, "NoSuchKey", true},
+		{http.StatusForbidden, "AccessDenied", false},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(c.status)
+			w.Write([]byte("<Error><Code>" + c.code + "</Code></Error>"))
+		}))
+		s := NewS3Store("testbucket", "c4/", "us-east-1", srv.URL, "AKID", "SECRET")
+		id := testID("absent")
+		_, err := s.Open(id)
+		srv.Close()
+		if err == nil {
+			t.Fatalf("%d: Open succeeded", c.status)
+		}
+		if errors.Is(err, fs.ErrNotExist) != c.notExist {
+			t.Fatalf("%d: errors.Is(err, fs.ErrNotExist) = %v, want %v (err %v)", c.status, !c.notExist, c.notExist, err)
+		}
+		if !strings.Contains(err.Error(), id.String()) {
+			t.Fatalf("%d: the error does not name the C4 ID: %v", c.status, err)
+		}
+	}
 }
