@@ -505,7 +505,7 @@ or `evil@bkt`, could move the request to another host or to another
 bucket, signed for it. Stores with their own endpoint (`endpoint=` or
 `C4_S3_ENDPOINT`) are untouched. **No C4 ID changes.**
 
-### `c4 intersect` gives the c4m of the new filesystem ⚠
+### ⚠ `c4 intersect` gives the c4m of the new filesystem
 
 Both `c4 intersect id` and `c4 intersect path` made up every folder above
 a match with a null mode, size and time, and `path` matched files only, so
@@ -519,11 +519,14 @@ listing's C4 ID); name a folder's paths to take its contents. A folder the
 operation makes or changes has the operation's time, one instant per run
 (ruled 2026-11-24: "now is the mod time of a c4m being created now unless
 the specific item in question has a known other value"), so the same
-intersect run at two times gives two C4 IDs. An entry carried over, and a
-folder left unchanged, keep their stated time, a null one included. No
-folder time is derived from contents. Unchanged: naming some frames of a folded range selects nothing
-of it, and matching nothing gives the empty c4m. **Every intersect output
-with a folder in it changes.**
+intersect run at two times gives two C4 IDs. An entry carried over keeps
+its stated time, a null one included. A folder identical to the same
+folder in either input (its derived C4 ID equals that input's for it) is
+unchanged and keeps that input's stated time, null included, the second
+argument's first. No folder time is derived from contents. Unchanged:
+naming some frames of a folded range selects nothing of it, and matching
+nothing gives the empty c4m. **Every intersect output with a folder in it
+changes.**
 
 ### `c4 id FILE.c4m` re-derives folder values ⚠
 
