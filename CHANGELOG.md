@@ -91,8 +91,9 @@ store gave it: "Error: can't read <ID> from the store: open …: permission
 denied", and for a listing "can't read it from the store: …". `c4 patch -r`
 and `c4 diff -r` read the stored state instead of asking `Has`, which
 answers false for a store it can't read. A store made of several stores
-now reports an object none of them holds as `fs.ErrNotExist` too. Exit
-codes are unchanged.
+now reports an object none of them holds as `fs.ErrNotExist` too, and an
+S3 store reports a missing object (HTTP 404) the same way; any other S3
+refusal is printed as an error. Exit codes are unchanged.
 
 ### ⚠ `reconcile`'s planner built a folder carried by reference empty
 
