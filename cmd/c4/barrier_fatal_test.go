@@ -229,11 +229,15 @@ func (c *afterApplyCase) env() map[string]string {
 
 // expectAfterApply checks one run: rc 1, "Reconciled", the prior-state
 // line, then the barrier's failure in the wording for a changed (or
-// unchanged) destination; b.txt kept and reported kept.
-func (c *afterApplyCase) expectAfterApply(t *testing.T, stderr string, code int, changed bool) {
+// unchanged) destination; b.txt kept and reported kept. b.txt kept means
+// the destination is not the target, so stdout carries no changeset.
+func (c *afterApplyCase) expectAfterApply(t *testing.T, stdout, stderr string, code int, changed bool) {
 	t.Helper()
 	if code != 1 {
 		t.Errorf("rc %d, want 1", code)
+	}
+	if stdout != "" {
+		t.Errorf("stdout carries a changeset, but b.txt was kept, so the destination is not the target:\n%s", stdout)
 	}
 	want := c.dst + "/ was changed; the store's write barrier failed after it:"
 	if !changed {
@@ -270,8 +274,8 @@ func TestPatchBarrierFailedAfterApply(t *testing.T) {
 		})
 		target := c.target(t)
 		c.refuse(t)
-		_, stderr, code := runC4WithEnv(t, c.bin, c.env(), "patch", "-s", "--source", c.src, target, c.dst+"/")
-		c.expectAfterApply(t, stderr, code, true)
+		stdout, stderr, code := runC4WithEnv(t, c.bin, c.env(), "patch", "-s", "--source", c.src, target, c.dst+"/")
+		c.expectAfterApply(t, stdout, stderr, code, true)
 		if _, err := os.Stat(filepath.Join(c.dst, "c.txt")); err != nil {
 			t.Errorf("c.txt was not created, so the destination wasn't changed as the case needs: %v", err)
 		}
@@ -283,8 +287,8 @@ func TestPatchBarrierFailedAfterApply(t *testing.T) {
 		})
 		target := c.target(t)
 		c.refuse(t)
-		_, stderr, code := runC4WithEnv(t, c.bin, c.env(), "patch", "-s", target, c.dst+"/")
-		c.expectAfterApply(t, stderr, code, false)
+		stdout, stderr, code := runC4WithEnv(t, c.bin, c.env(), "patch", "-s", target, c.dst+"/")
+		c.expectAfterApply(t, stdout, stderr, code, false)
 	})
 	t.Run("c4 patch -r", func(t *testing.T) {
 		// A prior state of d holding a.txt alone, stored by a healthy run
@@ -313,8 +317,8 @@ func TestPatchBarrierFailedAfterApply(t *testing.T) {
 			t.Fatalf("no prior state stored by the healthy run:\n%s", stderr)
 		}
 		c.refuse(t)
-		_, stderr, code = runC4WithEnv(t, c.bin, c.env(), "patch", "-s", "-r", prior, c.dst+"/")
-		c.expectAfterApply(t, stderr, code, true)
+		stdout, stderr, code := runC4WithEnv(t, c.bin, c.env(), "patch", "-s", "-r", prior, c.dst+"/")
+		c.expectAfterApply(t, stdout, stderr, code, true)
 		if _, err := os.Stat(filepath.Join(c.dst, "a1.txt")); !os.IsNotExist(err) {
 			t.Errorf("a1.txt is still in d after the revert, so the destination wasn't changed as the case needs: %v", err)
 		}

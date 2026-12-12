@@ -86,12 +86,18 @@ func TestPatchRefusesAFileAndAFolderOfOneName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// stdout is not checked: c4 patch prints the changeset before it plans,
-	// for every run, so a refused plan still prints it (a separate
-	// question, not this change's).
-	_, stderr, code = runC4WithEnv(t, bin, env, "patch", "--no-store", target, dst+"/")
+	// A refused plan prints no changeset (c4 patch prints one only when
+	// the destination now equals the target), in a dry run too.
+	stdout, stderr, code := runC4WithEnv(t, bin, env, "patch", "--dry-run", target, dst+"/")
+	if code != 1 || stdout != "" {
+		t.Errorf("--dry-run: rc %d, want 1; stdout:\n%s", code, stdout)
+	}
+	stdout, stderr, code = runC4WithEnv(t, bin, env, "patch", "--no-store", target, dst+"/")
 	if code != 1 {
 		t.Errorf("rc %d, want 1", code)
+	}
+	if stdout != "" {
+		t.Errorf("stdout carries a changeset the refused run didn't make:\n%s", stdout)
 	}
 	if !strings.Contains(stderr, "names both the file x and the folder x/") {
 		t.Errorf("stderr does not name both entries:\n%s", stderr)
