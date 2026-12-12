@@ -302,3 +302,25 @@ func TestValidatorExportedAPI(t *testing.T) {
 	_ = st.Symlinks + st.SpecialFiles + st.NullTimes + st.NullSizes + st.Chunks
 	_ = st.OldestTime.Before(st.NewestTime)
 }
+
+// The Validator narrates nothing: its verdict is its errors, and stderr
+// stays empty even for input the decoder re-sorts.
+func TestValidatorWritesNothingToStderr(t *testing.T) {
+	unsorted := append(vdMarshal(t, vdFile("b.txt", 0, "b\n")), vdMarshal(t, vdFile("a.txt", 0, "a\n"))...)
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := os.Stderr
+	os.Stderr = w
+	verr := NewValidator(false).ValidateManifest(bytes.NewReader(unsorted))
+	os.Stderr = saved
+	w.Close()
+	out, _ := io.ReadAll(r)
+	if verr != nil {
+		t.Fatal(verr)
+	}
+	if len(out) != 0 {
+		t.Errorf("ValidateManifest wrote to stderr: %q", out)
+	}
+}
