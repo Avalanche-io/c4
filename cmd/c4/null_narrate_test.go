@@ -148,3 +148,39 @@ func TestPatchNamesEntriesLeftForUnknownContent(t *testing.T) {
 		}
 	})
 }
+
+// More than five entries: the line names the first five, in path order,
+// then ", and N more". The whole line is asserted, exactly.
+func TestPatchNamesTheFirstFiveEntriesLeftForUnknownContent(t *testing.T) {
+	bin := buildC4(t)
+	dir := t.TempDir()
+	env := map[string]string{"HOME": filepath.Join(dir, "home"), "USERPROFILE": filepath.Join(dir, "home"), "TZ": "UTC", "C4_STORE": filepath.Join(dir, "store")}
+	os.MkdirAll(filepath.Join(dir, "home"), 0o755)
+	os.MkdirAll(filepath.Join(dir, "store"), 0o755)
+	src := filepath.Join(dir, "src")
+	os.MkdirAll(src, 0o755)
+	at := time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)
+	for i := 1; i <= 7; i++ {
+		p := filepath.Join(src, "f"+string(rune('0'+i))+".txt")
+		os.WriteFile(p, []byte("bytes\n"), 0o644)
+		os.Chtimes(p, at, at)
+	}
+	os.Chtimes(src, at, at)
+	out, stderr, code := runC4Env(t, bin, env, "", "id", "-m", "m", src)
+	if code != 0 {
+		t.Fatalf("c4 id -m m: exit %d\n%s", code, stderr)
+	}
+	c4mPath := filepath.Join(dir, "nullid.c4m")
+	os.WriteFile(c4mPath, []byte(out), 0o644)
+	dest := filepath.Join(dir, "dest")
+	os.MkdirAll(dest, 0o755)
+	_, stderr, code = runC4Env(t, bin, env, "", "patch", "--no-store", c4mPath, dest+"/")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, stderr)
+	}
+	lines := unknownLines(stderr)
+	want := "skipped: " + dest + "/: 7 entries with a null C4 ID, left as they are: f1.txt, f2.txt, f3.txt, f4.txt, f5.txt, and 2 more"
+	if len(lines) != 1 || lines[0] != want {
+		t.Errorf("skipped lines %q, want exactly\n%q", lines, want)
+	}
+}
