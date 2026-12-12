@@ -30,6 +30,13 @@ bytes when its name is overwritten and no name keeps them in place, so the
 printed revert always has them; a rename or an ordinary edit stores what
 it did before. **No C4 ID changes.**
 
+With a store, that capture has a cost: an in-place renumber first copies
+each overwritten frame's bytes into the store. Renumbering 100 frames by
+one took the store from 0 objects to 100. `--no-store` skips the capture,
+and is safe here because the staging keeps every needed byte until it is
+in place: the same renumber left the store at 0 objects and every frame's
+contents at its new name.
+
 ### ⚠ A removal could delete a file whose bytes were never stored
 
 `c4 patch` stores the destination's prior state before changing it, and
@@ -117,6 +124,7 @@ of reporting success. A link's mode is left as before: it is recorded as
 read, and not set. The maintainer asked on 2026-07-29 that this be resolved
 with priority, and chose on 2026-10-03 to keep a link's time and set it.
 **No C4 ID changes.**
+
 ### ⚠ `c4 patch FILE DIR` built a folder carried by reference empty, and reported success
 
 A c4m may carry a folder by reference: its line with its C4 ID, and no
@@ -701,6 +709,7 @@ refuses one ("empty patch section"), so a chain grown with
 release. The output now ends on its last entry; the new state's ID is what
 the chain resolves to. Scripts that read the last line of `c4 diff` as
 the new ID should identify the new side instead.
+
 ### A c4m whose first line names a base is resolved from the store, or refused
 
 A bare C4 ID on a c4m's first line names an external base: the prior block
