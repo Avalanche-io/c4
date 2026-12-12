@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
@@ -281,6 +282,7 @@ func runPatchC4mToDir(target, dirPath string, mode scan.ScanMode, dryRun, noStor
 
 	refused := reportRefused(plan.Refused)
 	reportCollisionCandidates(plan)
+	reportUnknownContent(dirPath, targetManifest, plan.Refused)
 
 	if dryRun {
 		fmt.Fprintf(os.Stderr, "%d operations planned\n", len(plan.Operations))
@@ -380,6 +382,7 @@ func runPatchDirToDir(srcDir, destDir string, mode scan.ScanMode, dryRun, noStor
 
 	refused := reportRefused(plan.Refused)
 	reportCollisionCandidates(plan)
+	reportUnknownContent(destDir, targetManifest, plan.Refused)
 
 	if dryRun {
 		fmt.Fprintf(os.Stderr, "%d operations planned\n", len(plan.Operations))
@@ -598,6 +601,7 @@ func runPatchReverse(source, dirPath string, storeRemovals, noStore bool, dryRun
 
 	refused := reportRefused(plan.Refused)
 	reportCollisionCandidates(plan)
+	reportUnknownContent(dirPath, targetManifest, plan.Refused)
 
 	if dryRun {
 		fmt.Fprintf(os.Stderr, "%d operations planned\n", len(plan.Operations))
@@ -854,6 +858,49 @@ func exitIfFailed(result *reconcile.Result) {
 }
 
 // reportResult prints a reconciliation summary to stderr.
+// reportUnknownContent says, in one stderr line, which file entries of the
+// target have a null C4 ID: content the c4m doesn't know, which reconcile
+// leaves as it is (it creates nothing for such an entry and never
+// overwrites an existing file). The line gives the count and the first
+// paths, in the form of the normaliser's "normalized:" lines; entries
+// already refused for a fold are left to that report. rc and stdout are
+// unchanged. Through 1.0.26 nothing named these entries.
+func reportUnknownContent(dirPath string, target *c4m.Manifest, refused []reconcile.Refusal) {
+	under := func(p string) bool {
+		for _, r := range refused {
+			if p == r.Path || (strings.HasSuffix(r.Path, "/") && strings.HasPrefix(p, r.Path)) {
+				return true
+			}
+		}
+		return false
+	}
+	var paths []string
+	for _, e := range target.Entries {
+		if e.IsDir() || e.IsSymlink() || e.IsSequence || !e.C4ID.IsNil() {
+			continue
+		}
+		p := target.EntryPath(e)
+		if under(p) {
+			continue
+		}
+		paths = append(paths, p)
+	}
+	if len(paths) == 0 {
+		return
+	}
+	sort.Strings(paths)
+	const shown = 5
+	list := strings.Join(paths, ", ")
+	if len(paths) > shown {
+		list = fmt.Sprintf("%s, and %d more", strings.Join(paths[:shown], ", "), len(paths)-shown)
+	}
+	noun := "entries"
+	if len(paths) == 1 {
+		noun = "entry"
+	}
+	fmt.Fprintf(os.Stderr, "unknown content: %s: %d %s with no C4 ID left as they are: %s\n", dirPath, len(paths), noun, list)
+}
+
 func reportResult(dirPath string, result *reconcile.Result) {
 	fmt.Fprintf(os.Stderr, "Reconciled %s:", dirPath)
 	if result.Created > 0 {
