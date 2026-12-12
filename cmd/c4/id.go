@@ -16,6 +16,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/identify"
 	"github.com/Avalanche-io/c4/internal/listings"
 	"github.com/Avalanche-io/c4/internal/racy"
 	"github.com/Avalanche-io/c4/scan"
@@ -183,8 +184,14 @@ func doStdin(storeFlag bool) {
 
 	// The ID of exactly the bytes read: stdin holding c4m text is no
 	// exception, so the ID summons that text (design/no-self-id.md on
-	// master). Through 1.0.26 c4m text was identified re-rendered.
-	fmt.Println(c4.Identify(os.Stdin))
+	// master). Through 1.0.26 c4m text was identified re-rendered. Stdin
+	// that can't be read is an error with nothing on stdout, as in 1.0.26:
+	// an ID is never printed for bytes that weren't all read.
+	id, err := identify.Reader(os.Stdin)
+	if err != nil {
+		fatalf("Error reading stdin: %v", err)
+	}
+	fmt.Println(id)
 }
 
 func scanDirectory(dirPath string, mode scan.ScanMode, seqFlag, shouldStore bool, excludes []string, excludeFile string, guide *c4m.Manifest) *c4m.Manifest {

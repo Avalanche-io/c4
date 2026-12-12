@@ -58,8 +58,21 @@ func runDiff(args []string) {
 		}
 	}
 
+	// A directory side's file that couldn't be read is recorded with a null
+	// ID: it is named on stderr and the run exits 2, as `c4 id DIR` does.
+	// Through 1.0.26 the patch carried the null ID with exit 0.
+	partial := false
+	for i, m := range []*c4m.Manifest{oldManifest, newManifest} {
+		if isDirectory([]string{oldArg, newArg}[i]) && reportPartial(m, mode) {
+			partial = true
+		}
+	}
+
 	if !*quiet {
 		outputDiff(oldManifest, newManifest, *ergonomic)
+	}
+	if partial {
+		os.Exit(2)
 	}
 }
 
@@ -103,8 +116,12 @@ func runDiffReverse(changesetPath, dirPath string, mode scan.ScanMode, ergonomic
 
 	// Diff current state against pre-patch state.
 	currentManifest := resolveManifestOrDir(dirPath, mode)
+	partial := isDirectory(dirPath) && reportPartial(currentManifest, mode)
 	if !quiet {
 		outputDiff(currentManifest, prePatchManifest, ergonomic)
+	}
+	if partial {
+		os.Exit(2)
 	}
 }
 

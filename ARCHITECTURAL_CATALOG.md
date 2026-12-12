@@ -16,6 +16,7 @@ github.com/Avalanche-io/c4
     internal/scan/ Progressive CLI scanner (platform-specific)
   internal/racy/   Racy-timestamp rule shared by scan and `c4 id <file>`
   internal/listings/ The one listing expander, and the one folder derivation
+  internal/identify/ The one identify that returns a failed read's error (c4.Identify gives the nil ID)
 ```
 
 ## Root Package (`c4`)

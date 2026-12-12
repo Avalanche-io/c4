@@ -11,6 +11,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/identify"
 	"github.com/Avalanche-io/c4/scan"
 	"github.com/Avalanche-io/c4/store"
 )
@@ -149,7 +150,9 @@ func guidedScan(dirPath string, ref *c4m.Manifest, mode scan.ScanMode) *c4m.Mani
 			if err != nil {
 				continue
 			}
-			entry.C4ID = c4.Identify(f)
+			// A failed read leaves the ID null, and the caller names it
+			// (reportPartial), as a scan does.
+			entry.C4ID, _ = identify.Reader(f)
 			f.Close()
 			changed[path] = true
 		} else {
@@ -224,13 +227,21 @@ func tryParseC4m(data []byte) *c4m.Manifest {
 // 1.0.26 a file whose bytes parsed as c4m (any name) was identified by its
 // re-rendered text, so a pretty (-e) c4m file got an ID that named other
 // bytes (design/no-self-id.md on master; Joshua, 2026-11-03).
+//
+// A file that can't be read stops the run, as in 1.0.26. Through this
+// change on the 1.0.27 line a read that failed part way gave the nil ID
+// silently.
 func identifyFileBytes(path string) c4.ID {
 	f, err := openIdentified(path)
 	if err != nil {
 		fatalf("Error reading %s: %v", path, err)
 	}
 	defer f.Close()
-	return c4.Identify(f)
+	id, err := identify.Reader(f)
+	if err != nil {
+		fatalf("Error reading %s: %v", path, err)
+	}
+	return id
 }
 
 // openIdentified opens a file whose bytes are to be identified. A test
