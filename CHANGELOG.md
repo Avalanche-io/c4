@@ -72,6 +72,31 @@ has carried this since 1.0.0. A folder at the object's path still
 defeats `-s --no-store`, which asks the store whether it holds the
 object.
 **No C4 ID changes.**
+
+### ⚠ A store reported an object it held as absent
+
+A tree store answered "no such file or directory", and `Has` false, for an
+object it held, when the stat of a shard directory, or of the object file
+itself, failed with an I/O or permission error. Measured on this line: a
+store at split threshold 2 holding 40 objects, with the top shard
+directory's stat failing with EIO, gave `Open` "no such file or directory"
+(`fs.ErrNotExist` true, `EIO` false). The lookup stopped its descent at
+such a directory as if it didn't exist, and the search for the object
+skipped it. This contradicted `Open`'s own contract: not found only when
+the search finds no copy, and any other failure returned as it is.
+
+Now a stat that fails other than not-exist is carried. When no copy is
+found, `TreeStore.Open` returns the first such error, so
+`errors.Is(err, fs.ErrNotExist)` is true only when the object is absent,
+and a caller can tell absent from unknown.
+
+`Has` keeps its signature. It can't say "unknown", so it still answers
+false in that case, and its documentation now points to `Open` for the
+three-way answer.
+
+A copy found anywhere is still found, case-collided shard directories
+included, and an ID the store doesn't hold is still not found.
+
 ### ⚠ A tree holding a symbolic link didn't round-trip: a link's own time is now set
 
 `c4 patch FILE DIR` (and so `c4sh cp x.c4m: DIR`, which materialises
