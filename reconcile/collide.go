@@ -29,9 +29,11 @@ import (
 //
 // Measuring writes into the folder, so a folder is measured only where two
 // names that would be siblings there could fold: equal under foldKey, the
-// one list of the ways of folding the probe is there to find. Through 1.0.26 every folder
+// one list of the ways of folding the probe is there to find. And a
+// measured folder is given its time back. Through 1.0.26 every folder
 // whose target listed two or more children was measured and kept the time
-// of planning, so re-planning a settled tree was not empty.
+// of planning, so re-planning a settled tree was not empty, and a run
+// refused for missing content left the destination changed.
 
 // foldCollisions finds the target paths the destination folds onto a
 // sibling's name. It returns the refused entries (a directory once, with
@@ -146,11 +148,20 @@ func measureFolds(destDir string, members []string) ([][]string, error) {
 		}
 		at = next
 	}
+	// The folder's time before the probe, given back once it is gone:
+	// making and removing the probe changes it. Its access time becomes
+	// that time too, and its change time moves; neither is recorded.
+	before, statErr := os.Stat(at)
 	probe, err := makeProbeDir(at, probePrefix)
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(probe)
+	defer func() {
+		os.RemoveAll(probe)
+		if statErr == nil {
+			os.Chtimes(at, before.ModTime(), before.ModTime())
+		}
+	}()
 
 	type made struct {
 		path string
