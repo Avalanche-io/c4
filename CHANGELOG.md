@@ -70,6 +70,34 @@ reads such a target), and the two warnings, so `GetWarnings` returns
 none. `GetStats().MaxDepth` is the decoder's depth. The exported API is
 unchanged.
 
+### ⚠ `FilterByPath` and `FilterByPrefix` give the c4m of what they select
+
+The c4m library's filters (no `c4` command calls them) kept only the
+matching entries, each at its depth, with none of the directories above
+it. A filtered c4m written with `Marshal` therefore read back at other
+paths. Measured with the v1.0.26 tag's library, on a scan of `top.exr`,
+`docs/readme.txt` and `shots/s010/{a,b}.exr`, `shots/s020/c.exr`:
+- `FilterByPath("*.exr")` gave `top.exr` at depth 0 and the three frames at
+  depth 2, written four spaces in; read back, they are children of the
+  file `top.exr`;
+- `FilterByPrefix("s0")` gave `s010/` and `s020/` at depth 1 under no
+  directory;
+- `FilterByPrefix("shots/")` matched the bare name, not the path, so it
+  gave the folder line alone.
+
+Now both give the c4m of the filesystem holding exactly the selected
+entries and every directory above one, as `c4 intersect` does. Each entry
+is the source's line. A directory has the source's mode; its size and C4 ID
+are derived from what the result holds. An unchanged directory keeps its
+stated time, a changed one takes the time of the call, and one left with
+nothing is size 0 with the empty listing's C4 ID. `FilterByPath` still
+matches the bare name (`path.Match`, whose `*` doesn't cross `/`, so a
+pattern selects a directory only if it ends in `/`). `FilterByPrefix` now
+matches the full path, as its documentation said: `FilterByPrefix("shots/")`
+keeps `shots/` and everything under it. `DiffResult`'s parts are documented
+as sets of differences, not c4m files to write; use `PatchDiff` for a c4m
+of a change.
+
 ### ⚠ `c4 id -s` and `c4 patch` went on after their store's write barrier failed
 
 `c4 id -s` stores in a batch and makes it durable with one write barrier

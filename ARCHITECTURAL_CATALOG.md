@@ -58,7 +58,8 @@ Implements the C4 Manifest Format specification. Depends only on root `c4` and `
 |------|-------------|
 | `Source` | Interface: `ToManifest() (*Manifest, error)`. |
 | `ManifestSource` | Wraps a `*Manifest` as a `Source`. |
-| `DiffResult` | Added/removed/modified entries between two manifests. `Diff` matches entries by full path (never bare name), so same-named files in different directories cannot collide. |
+| `DiffResult` | Added/removed/modified entries between two manifests. `Diff` matches entries by full path (never bare name), so same-named files in different directories cannot collide. A part is a set of differences, not a c4m to write (`PatchDiff` gives one). |
+| `FilterByPath`, `FilterByPrefix` | The c4m of the filesystem holding exactly the selected entries and every directory above one (`keepWithAncestors`: c4 intersect's rule written a second time, held equal to it and to `internal/listings`' derivation by tests). `FilterByPath` matches the bare name, `FilterByPrefix` the full path. |
 | `PatchResult` | Result of applying a patch to a manifest. |
 | `Resolver` | Resolves patch chains via content store. |
 | `ManifestCache` | Caches resolved manifests by C4 ID. |
