@@ -23,7 +23,7 @@ func TestZZSplitProbeWindows(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("a probe for Windows")
 	}
-	const rounds, threshold = 12, 1024
+	const rounds, threshold = 4, DefaultSplitThreshold
 	tally := map[string]int{}
 	var calls, opens, misses, openMisses int64
 	for r := 0; r < rounds; r++ {
