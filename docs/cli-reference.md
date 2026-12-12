@@ -252,8 +252,12 @@ is written to stdout as a changeset once the directory equals the
 target. This changeset can be redirected to a file and used later for
 reversal with `-r`. A refused run, or one that fails part way or
 refuses some names, prints nothing on stdout and says why on stderr;
-undo it with the revert line it prints (`c4 patch -r <id> <dir>`).
-`--dry-run` prints the changeset for a plan that would pass.
+undo it with the revert line it prints when the prior state was captured
+(`c4 patch -r <id> <dir>`; there is none under `--no-store`, with no
+store configured, or onto an empty destination). `--dry-run` prints the
+changeset for a plan that would pass. An entry with an unknown (null)
+C4 ID is left as it is and named on stderr (`skipped: …`); a run that
+otherwise reaches the target still names it in the changeset.
 
 ### Prior state is stored by default
 

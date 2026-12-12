@@ -24,10 +24,15 @@ now equals the target (and, for `--dry-run`, only for a plan that would
 pass). Anything else prints nothing on stdout, with the reason on stderr:
 `no changeset: DIR/ is not the target: 2 changes made, 1 failed` (or `…,
 1 entry refused`), followed by the existing result and revert lines. The
-revert by C4 ID (`c4 patch -r ID DIR`), printed on every path that
-changed something, is how to undo a run that failed part way. On success
-the changeset is byte for byte what it was, so `c4 patch T DIR >
-changeset.c4m` and `c4 patch -r changeset.c4m DIR` work as before. Exit
+revert by C4 ID (`c4 patch -r ID DIR`) is how to undo a run that failed
+part way; it is printed whenever the prior state was captured, which is
+not under `--no-store`, with no store configured, or onto an empty
+destination. On success the changeset is byte for byte what it was, so
+`c4 patch T DIR > changeset.c4m` and `c4 patch -r changeset.c4m DIR` work
+as before. An entry with an unknown (null) C4 ID is left as it is and
+named on stderr (`skipped: …`), and a run that otherwise reaches the
+target still names it in the changeset, exit 0, as before; what such an
+entry should do is a separate question this change doesn't answer. Exit
 codes and every other stderr line are unchanged.
 
 ### ⚠ A file replaced by a folder of its name, or a folder by a file, failed part way
