@@ -49,7 +49,12 @@ func TestRmdirKeepsWhatItCannotExamineAndSaysSo(t *testing.T) {
 			os.RemoveAll(filepath.Join(d, "parent"))
 			os.WriteFile(filepath.Join(d, "parent"), []byte("now a file"), 0o644)
 			return p
-		}, want{0, 0, true, false}, nil},
+		}, want{0, 0, true, false}, func() string {
+			if runtime.GOOS == "windows" {
+				return "on Windows a path through a file reads as not found (as for a file removal)"
+			}
+			return ""
+		}},
 		{"unreadable: kept, an error naming it", func(d string) string {
 			p := filepath.Join(d, "locked")
 			os.MkdirAll(p, 0o755)
@@ -113,6 +118,9 @@ func TestRmdirKeepsWhatItCannotExamineAndSaysSo(t *testing.T) {
 // nothing, so Plan removes both folders. Before Apply, a/ is replaced by a
 // file: removing a/b/ can't be examined, and that is an error naming it.
 func TestARealPlanReportsAFolderItCouldNotExamine(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("on Windows a path through a file reads as not found (as for a file removal)")
+	}
 	dest := t.TempDir()
 	os.MkdirAll(filepath.Join(dest, "a", "b"), 0o755)
 	os.WriteFile(filepath.Join(dest, "keep.txt"), []byte("k\n"), 0o644)
