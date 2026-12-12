@@ -2,6 +2,28 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ A failed run set a folder's mode on a file of its name
+
+When a description put a folder `x/` where the destination held a file
+`x`, the folder's mkdir met the file, was counted as skipped, and the
+folder's mode and time were then set on the file: in a run that failed
+with "mkdir D/x: not a directory", `D/x` went from `-rw-r--r--` to
+`-rwxr-xr-x` (measured on 1.0.26, through `c4 patch` with and without
+`--no-store`). It happened both for a description that replaces the
+file with the folder and for one that names the file `x` and the folder
+`x/` side by side, which a patch made for another state can produce.
+
+Now nothing of one kind is set on a path of the other: a folder's mode
+and time are never set on a file, nor a file's on a folder, and the
+apply names the path instead ("can't make the folder D/x: a file is
+there, and nothing of the folder's was set on it"). A description that
+names a file and a folder of one name in one folder is refused before
+anything changes, since a folder can't hold both: "can't write D: the
+description names both the file x and the folder x/ there". A file
+replaced by a folder of its name, or a folder by a file, still fails as
+before, exit 1; making that replace work is a separate change. Exit
+codes, exported names and C4 IDs are unchanged.
+
 ### ⚠ `c4 id -s` and `c4 patch` went on after their store's write barrier failed
 
 `c4 id -s` stores in a batch and makes it durable with one write barrier
