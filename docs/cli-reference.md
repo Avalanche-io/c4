@@ -145,6 +145,12 @@ form differs from it.
 |      | `--exclude`      | Glob pattern to exclude (repeatable)           |
 |      | `--exclude-file` | File of exclude patterns (one per line)        |
 
+With `-S`, numbered files in one folder fold into a range line, and the
+first run of digits in a name is taken as the frame number:
+`shot.0001.exr` to `shot.0003.exr` fold as `shot.[0001-0003].exr`, while
+`sh001_comp.1001.exr` has frame `001`, so frames named after their shot
+don't fold. Frames never fold across folders.
+
 ### Excluding Files
 
 C4 scans everything by default — unlike git, nothing is ignored implicitly.

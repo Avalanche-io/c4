@@ -252,6 +252,12 @@ sequences := c4m.DetectSequences(manifest)
 // sequences contains collapsed sequence entries
 ```
 
+Frames fold only among the files of one folder, and the first run of
+digits in a name is taken as the frame number. In a nested c4m, every
+folder above a range the fold makes gets the size and C4 ID of its folded
+listing and keeps its own time, so the fold of a c4m scanned without `-S`
+equals a `c4 id -S` scan of the same tree.
+
 ---
 
 ## See Also
