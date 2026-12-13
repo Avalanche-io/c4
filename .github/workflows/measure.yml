@@ -1,0 +1,59 @@
+name: Measure (not for merging)
+
+# The built same-ID publish re-check, on its PR's exact head: the unit test
+# and the command shapes measured before on the base. Throwaway.
+on:
+  pull_request:
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [unit, cmd-A, cmd-B, cmd-C]
+    runs-on: windows-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+      - name: Build the head
+        run: go build -o "$RUNNER_TEMP/c4-head.exe" ./cmd/c4
+      - name: Unit test x1000, after the store suite
+        if: matrix.task == 'unit'
+        run: |
+          go test -count=1 -timeout 45m ./store/
+          bash .measure/unit.sh "windows head" 1000
+      - name: Command A, 8 processes, 12 contents, 200 rounds
+        if: matrix.task == 'cmd-A'
+        run: bash .measure/same-id.sh "$RUNNER_TEMP/c4-head.exe" 8 200 240 12 "windows head A"
+      - name: Command B, 8 processes, 1000 contents, 8 rounds
+        if: matrix.task == 'cmd-B'
+        run: bash .measure/same-id.sh "$RUNNER_TEMP/c4-head.exe" 8 8 4000 1000 "windows head B"
+      - name: Command C, 16 processes, 12 contents, 150 rounds
+        if: matrix.task == 'cmd-C'
+        run: bash .measure/same-id.sh "$RUNNER_TEMP/c4-head.exe" 16 150 48 12 "windows head C"
+  posix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+      - name: Build the head
+        run: go build -o "$RUNNER_TEMP/c4-head.exe" ./cmd/c4
+      - name: Unit test x50
+        run: bash .measure/unit.sh "${{ matrix.os }} head" 50
+      - name: Command A
+        run: bash .measure/same-id.sh "$RUNNER_TEMP/c4-head.exe" 8 200 240 12 "${{ matrix.os }} head A"
+      - name: Command B
+        run: bash .measure/same-id.sh "$RUNNER_TEMP/c4-head.exe" 8 30 4000 1000 "${{ matrix.os }} head B"
