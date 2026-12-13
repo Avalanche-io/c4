@@ -10,7 +10,10 @@ import (
 
 // backwardParent is the parent rule the tree index used through 1.0.26,
 // kept here as the reference: search backwards for the first directory one
-// level up, stopping at an entry shallower than that.
+// level up, stopping at an entry shallower than that. One difference is
+// intended: an entry at a negative depth, which no decoder produces, has no
+// parent in the index, where this search could give an entry at -1 a
+// parent at -2. expectedParent says so.
 func backwardParent(entries []*Entry, i int) *Entry {
 	e := entries[i]
 	if e.Depth == 0 {
@@ -28,13 +31,24 @@ func backwardParent(entries []*Entry, i int) *Entry {
 	return nil
 }
 
+// expectedParent is backwardParent, except that an entry at a negative
+// depth has no parent.
+func expectedParent(entries []*Entry, i int) *Entry {
+	if entries[i].Depth < 0 {
+		return nil
+	}
+	return backwardParent(entries, i)
+}
+
 // The tree index gives every entry the parent the backward search gives,
 // and every folder the same children in the same order, on random entry
 // sequences, including the shapes only a library caller can make: a first
 // entry at depth 1, a depth that jumps by two (no parent), an entry deeper
 // than a file before it, depths that fall below an open folder and come
-// back, files at a parent's depth between it and its children, and an
-// invalid negative depth, which cuts every parent off as it did.
+// back, files at a parent's depth between it and its children, and invalid
+// negative depths down to -3, one after another too. The one intended
+// difference is expectedParent's: an entry at a negative depth has no
+// parent.
 func TestTreeIndexParentsMatchTheBackwardSearch(t *testing.T) {
 	r := rand.New(rand.NewSource(1))
 	rounds := 400
@@ -46,13 +60,21 @@ func TestTreeIndexParentsMatchTheBackwardSearch(t *testing.T) {
 		depth := 0
 		for i := 0; i < 1+r.Intn(60); i++ {
 			if depth < 0 {
-				depth = 0 // after a negative entry, go on from the root
+				// After a negative entry, sometimes one less negative (a
+				// folder at -2, then an entry at -1), else on from the root.
+				if r.Intn(2) == 0 {
+					depth++
+				} else {
+					depth = 0
+				}
 			}
 			switch r.Intn(7) {
 			case 0:
-				depth = r.Intn(depth + 1)
+				if depth >= 0 {
+					depth = r.Intn(depth + 1)
+				}
 			case 6:
-				depth = -1
+				depth = -1 - r.Intn(3)
 			case 1:
 				depth += 2
 			case 2, 3:
@@ -70,7 +92,7 @@ func TestTreeIndexParentsMatchTheBackwardSearch(t *testing.T) {
 		}
 		m.invalidateIndex()
 		for i, e := range m.Entries {
-			if got, want := m.Parent(e), backwardParent(m.Entries, i); got != want {
+			if got, want := m.Parent(e), expectedParent(m.Entries, i); got != want {
 				t.Fatalf("round %d, entry %d (%s at depth %d): parent %v, want %v", round, i, e.Name, e.Depth, got, want)
 			}
 		}
@@ -78,7 +100,7 @@ func TestTreeIndexParentsMatchTheBackwardSearch(t *testing.T) {
 		// them: every entry appended to its parent's list as it comes.
 		want := map[*Entry][]*Entry{}
 		for i, e := range m.Entries {
-			if p := backwardParent(m.Entries, i); p != nil {
+			if p := expectedParent(m.Entries, i); p != nil {
 				want[p] = append(want[p], e)
 			}
 		}
