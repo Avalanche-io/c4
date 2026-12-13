@@ -73,6 +73,22 @@ func TestSequenceGroupsKeepPrefixAndSuffixApart(t *testing.T) {
 		}
 	})
 
+	t.Run("one prefix, two suffixes, two ranges", func(t *testing.T) {
+		names := []string{"f.0001.exr", "f.0002.exr", "f.0003.exr", "f.0001.dpx", "f.0002.dpx", "f.0003.dpx"}
+		m, err := Dir(build(t, names), WithMode(ModeFull), WithSequenceDetection(true))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range m.Entries {
+			got = append(got, e.Name)
+		}
+		sort.Strings(got)
+		if strings.Join(got, " ") != "f.[0001-0003].dpx f.[0001-0003].exr" {
+			t.Errorf("entries %q, want f.[0001-0003].dpx and f.[0001-0003].exr", got)
+		}
+	})
+
 	t.Run("frames from two groups never make one range", func(t *testing.T) {
 		names := []string{"f|0001x", "f|0002x", "f0003|x"}
 		m, err := Dir(build(t, names), WithMode(ModeFull), WithSequenceDetection(true))
