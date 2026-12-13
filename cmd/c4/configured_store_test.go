@@ -1,12 +1,15 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/Avalanche-io/c4"
 )
 
 // A configured store that can't be opened is not the same as no store.
@@ -337,4 +340,22 @@ func TestNoStoreConfiguredIsUnchanged(t *testing.T) {
 			t.Fatalf("exit %d:\n%s", code, stderr)
 		}
 	})
+}
+
+// A store that couldn't be opened is never "absent", whatever its cause:
+// on Windows the cause is often fs.ErrNotExist ("the system cannot find
+// the path specified"), and a planner that settles missing content by an
+// open would call the content missing.
+func TestAStoreThatCannotBeOpenedIsNeverNotExist(t *testing.T) {
+	err := &storeOpenError{cause: &os.PathError{Op: "mkdir", Path: "x", Err: os.ErrNotExist}}
+	if errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a store open error reads as not-exist: %v", err)
+	}
+	if !strings.Contains(err.Error(), storeOpenText) {
+		t.Errorf("message %q", err.Error())
+	}
+	_, oerr := unopenedStore{err: err}.Open(c4.ID{})
+	if oerr == nil || errors.Is(oerr, os.ErrNotExist) {
+		t.Errorf("an unopened store's Open gives %v, which reads as absent", oerr)
+	}
 }
