@@ -262,7 +262,8 @@ func deriveMergedDirs(m *Manifest) {
 	if len(dirs) == 0 {
 		return
 	}
-	m.deriveDirs(dirs, func(dir *Entry) c4.ID { return dir.C4ID }, mergeNow().UTC().Truncate(time.Second))
+	now := mergeNow().UTC().Truncate(time.Second)
+	m.deriveDirs(dirs, func(dir *Entry) c4.ID { return dir.C4ID }, &now)
 }
 
 // conflictName appends ".conflict" to a path, preserving directory trailing slash.

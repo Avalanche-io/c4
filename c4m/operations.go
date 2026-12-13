@@ -542,7 +542,7 @@ func (m *Manifest) keepWithAncestors(keep func(path string, e *Entry) bool) *Man
 		}
 	}
 	keepRangeData(result, m.RangeData)
-	result.deriveDirs(dirs, func(dir *Entry) c4.ID { return stated[dir].C4ID }, now)
+	result.deriveDirs(dirs, func(dir *Entry) c4.ID { return stated[dir].C4ID }, &now)
 	return result
 }
 
@@ -550,10 +550,13 @@ func (m *Manifest) keepWithAncestors(keep func(path string, e *Entry) bool) *Man
 // ID derived from what m holds under it: its C4 ID is that of its one-level
 // listing, its size PropagateMetadata's. A directory whose derived C4 ID
 // equals statedID(dir), its C4 ID before this, is unchanged and keeps its
-// stated time, a null one included; any other takes now. No time is
-// derived from contents. It is the one derivation the filters
-// (keepWithAncestors) and Merge share.
-func (m *Manifest) deriveDirs(dirs []*Entry, statedID func(*Entry) c4.ID, now time.Time) {
+// stated time, a null one included; any other takes *now. With now nil
+// every directory keeps its stated time: a fold lists a directory's own
+// contents differently, and its time is its own, as a scan with sequence
+// detection reads it. No time is derived from contents. It is the one
+// derivation the filters (keepWithAncestors), Merge and DetectSequences
+// share.
+func (m *Manifest) deriveDirs(dirs []*Entry, statedID func(*Entry) c4.ID, now *time.Time) {
 	stated := make(map[*Entry]c4.ID, len(dirs))
 	for _, dir := range dirs {
 		stated[dir] = statedID(dir)
@@ -572,8 +575,8 @@ func (m *Manifest) deriveDirs(dirs []*Entry, statedID func(*Entry) c4.ID, now ti
 		dir.C4ID = listing.ComputeC4ID()
 		dir.Size = -1
 		PropagateMetadata(m.subtree(dir))
-		if stated[dir] != dir.C4ID {
-			dir.Timestamp = now
+		if now != nil && stated[dir] != dir.C4ID {
+			dir.Timestamp = *now
 		}
 	}
 }

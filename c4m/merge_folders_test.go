@@ -44,16 +44,9 @@ func mfTree(entries ...*Entry) *Manifest {
 			dirs = append(dirs, e)
 		}
 	}
-	// The scan's times are the folders' own: keep them across the
-	// derivation, which only states sizes and C4 IDs here.
-	times := map[*Entry]time.Time{}
-	for _, d := range dirs {
-		times[d] = d.Timestamp
-	}
-	m.deriveDirs(dirs, func(*Entry) c4.ID { return c4.ID{} }, time.Time{})
-	for _, d := range dirs {
-		d.Timestamp = times[d]
-	}
+	// The scan's times are the folders' own: the derivation keeps them and
+	// only states sizes and C4 IDs here.
+	m.deriveDirs(dirs, func(*Entry) c4.ID { return c4.ID{} }, nil)
 	return m
 }
 

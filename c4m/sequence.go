@@ -831,15 +831,41 @@ func (sd *SequenceDetector) DetectSequences(manifest *Manifest) *Manifest {
 	// leaves the caller's manifest as it was. Through 2026-11-13 these were
 	// the input's own entries, and normalising a fold rewrote the input's
 	// directory sizes and C4 IDs.
+	//
+	// Every directory above a range this fold makes lists the range, not
+	// its frames, so it is a different directory (ruled 2026-11-13 by the
+	// maintainer: "A folded sequence is a different thing then the original
+	// listing"): its size and C4 ID are derived from the folded listing,
+	// and its time stays its own, as a scan with sequence detection reads
+	// it. A directory with no range made under it keeps its line. Through
+	// 1.0.26 every directory kept the unfolded input's size and C4 ID, so a
+	// fold of a c4m with a range below its root had a description ID that
+	// c4 id -S never gives; the scanner was right only because it had
+	// derived its directories from folded listings before calling this.
+	var open []*Entry // directories enclosing the next entry, outermost first
+	var above []*Entry
+	marked := make(map[*Entry]bool)
 	for i, entry := range manifest.Entries {
+		for len(open) > entry.Depth {
+			open = open[:len(open)-1]
+		}
 		m, ok := member[i]
 		if !ok {
 			cp := *entry
 			result.AddEntry(&cp)
+			if cp.IsDir() {
+				open = append(open, &cp)
+			}
 			continue
 		}
 		if seq, ok := folded[m.key][m.frame]; ok {
 			result.AddEntry(seq)
+			for _, dir := range open {
+				if !marked[dir] {
+					marked[dir] = true
+					above = append(above, dir)
+				}
+			}
 			continue
 		}
 		if consumed[m.key][m.frame] {
@@ -848,6 +874,8 @@ func (sd *SequenceDetector) DetectSequences(manifest *Manifest) *Manifest {
 		cp := *entry
 		result.AddEntry(&cp)
 	}
+
+	result.deriveDirs(above, func(dir *Entry) c4.ID { return dir.C4ID }, nil)
 
 	// The lists of the ranges this fold made, and of the ranges the input
 	// already held, which pass through unchanged.

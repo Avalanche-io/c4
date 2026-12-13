@@ -33,6 +33,26 @@ holds two range lines of one name, or a folder is listed with no children
 beside a range whose frames it doesn't hold, and it may be affected
 wherever the same range name appears in two folders.
 
+### ⚠ `c4m.DetectSequences` left the folders above a range as unfolded
+
+Folding frames into a range makes a different listing of every folder
+above it, so a different folder (its size and C4 ID). Through 1.0.26
+`c4m.DetectSequences`, given a c4m scanned without sequence detection,
+wrote the range line and kept every folder above it as the unfolded c4m
+stated it: with three frames in `shot/` (the range-roundtrip vector's
+`down1`), `shot/` stayed at 441 and its unfolded C4 ID, where `c4 id -S`
+of the same tree gives 445 (measured on the v1.0.26 library), so the
+fold's description ID matched no scan. `c4 id -S` gave such a tree's
+folders their right lines, since the scanner derives its folders from
+folded listings first (where no frame name is in two folders; see the
+entry above). Now every folder
+above a range the fold makes has the size and C4 ID derived from the
+folded listing, the derivation `c4m.Merge` and the filters use, and keeps
+its own time, as a scan with sequence detection reads it; every other
+folder keeps its line. The library fold of a c4m scanned without `-S`
+now equals the `-S` scan of the same tree, byte for byte, for every case
+of the range-roundtrip vector.
+
 ### ⚠ `c4 merge` left a merged folder with one input's size and C4 ID
 
 Through 1.0.26 a folder the merge changed kept one input's line: with
