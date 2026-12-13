@@ -159,7 +159,9 @@ c4 cat c44iCq6un9W47...              # retrieve by ID
 ```
 
 The store can be a local directory, an S3-compatible object store, or
-both. Content goes in once, comes out by ID.
+both. Content goes in once, comes out by ID. Set `C4_STORE` to choose one
+(`C4_STORE=/path/to/store`), or run `c4 id -s` once in a terminal and it
+offers to create `~/.c4/store`; with neither, `-s` refuses.
 
 **Undo what you just did:**
 

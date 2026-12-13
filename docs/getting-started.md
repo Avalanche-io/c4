@@ -87,8 +87,9 @@ c4 log project.c4m
 # Resolve to current state
 c4 patch project.c4m > current.c4m
 
-# Branch: split at any point
-c4 split project.c4m 3 common.c4m rest.c4m
+# Branch: split after section N (here 1: common.c4m holds the snapshot,
+# rest.c4m the patch after it)
+c4 split project.c4m 1 common.c4m rest.c4m
 ```
 
 ## 6. Reconcile a Directory

@@ -308,7 +308,7 @@ c4 patch -n 3 project.c4m
 cat common.c4m release.c4m > release-full.c4m && c4 patch release-full.c4m
 
 # Reconcile a directory to match a c4m, capture changeset
-# (the prior state is stored automatically; stderr prints the revert)
+# (the prior state is stored by default; stderr prints the revert)
 c4 patch target.c4m ./project/ > changeset.c4m
 
 # Revert using the manifest ID printed by the forward patch

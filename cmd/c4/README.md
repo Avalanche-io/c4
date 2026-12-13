@@ -31,7 +31,8 @@ $ c4 id myproject/
 # Identify from stdin (bare C4 ID)
 $ echo "hello" | c4
 
-# Store content while identifying
+# Store content while identifying (set C4_STORE, or run it once in a
+# terminal and it offers to create ~/.c4/store)
 $ c4 id -s myproject/ > project.c4m
 
 # Retrieve stored content
