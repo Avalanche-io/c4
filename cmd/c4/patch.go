@@ -585,10 +585,19 @@ func runPatchReverse(source, dirPath string, storeRemovals, noStore bool, dryRun
 	currentManifest := resolveManifestOrDir(dirPath, scan.ModeFull)
 
 	// Drift check (changeset form only): has the directory changed since
-	// the forward patch? The changeset's NewID is the post-patch state.
+	// the forward patch? The state after it is the changeset applied to
+	// the prior state its first line names, which is targetManifest, just
+	// loaded and expanded by that C4 ID; a first section with no base line
+	// is a state itself. Through 1.0.26 the changeset was resolved alone,
+	// as if its patch were the whole tree, so every revert by a changeset
+	// file warned of drift.
 	if sections != nil {
+		chain := sections
+		if !sections[0].BaseID.IsNil() {
+			chain = append([]*c4m.PatchSection{{Entries: targetManifest.Entries, RangeData: targetManifest.RangeData}}, sections...)
+		}
 		var changesetManifest *c4m.Manifest
-		fatalOnInvalidEntry("Error resolving "+source, func() { changesetManifest = c4m.ResolvePatchChain(sections, 0) })
+		fatalOnInvalidEntry("Error resolving "+source, func() { changesetManifest = c4m.ResolvePatchChain(chain, 0) })
 		if currentManifest.ComputeC4ID() != changesetManifest.ComputeC4ID() {
 			fmt.Fprintf(os.Stderr, "Warning: directory has changed since this patch was applied.\n")
 			fmt.Fprintf(os.Stderr, "Reverting will also undo changes made after the original patch.\n")
