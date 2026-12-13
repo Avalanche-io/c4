@@ -13,9 +13,9 @@ import (
 // both the plain form and a patch, whatever the mode. With a null mode
 // the line does not say the entry is a symlink, so the decoder must tell
 // a symlink target from an ungrouped hard link's C4 ID and from a flow
-// target by the fields alone (found by the storage project's git
-// importer, 2026-11-10: a symlink whose target is a C4 ID's text, with a
-// null mode and C4 ID, was written and then refused on read).
+// target by the fields alone (found 2026-11-10 by a git importer built
+// on the library: a symlink whose target is a C4 ID's text, with a null
+// mode and C4 ID, was written and then refused on read).
 func TestEveryLinkReadsBackWhateverTheMode(t *testing.T) {
 	runLinkRoundTrips(t, []string{
 		"a.txt", "c4", "c4studio", "-", "a b",

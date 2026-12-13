@@ -1,9 +1,9 @@
 package c4m_test
 
 // A symlink whose target is the text of a C4 ID, written by the c4m
-// library and read back by it. From the storage project's review,
-// 2026-11-10, kept as it arrived: it ran red on 4b1fe0a. Every entry is
-// built through the package's API; no c4m text is written by hand.
+// library and read back by it. From a review, 2026-11-10, kept as it
+// arrived: it ran red on 4b1fe0a. Every entry is built through the
+// package's API; no c4m text is written by hand.
 
 import (
 	"bytes"

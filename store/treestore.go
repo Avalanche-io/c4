@@ -116,7 +116,7 @@ func (s *TreeStore) Sync() error {
 	// Before 2026-11-09 steps 3 and 4 did not exist: the directory entries
 	// were left to whatever flush happened next (the journal's), which
 	// POSIX does not promise carries them and which filesystems handle
-	// differently (found in the storage project's review). The per
+	// differently (found in a review). The per
 	// directory sync is a plain fsync so the device flush is paid twice
 	// per batch, not once per directory.
 	if err := syncDirFull(s.root); err != nil {
@@ -1006,7 +1006,7 @@ var (
 // root stored unclean, d == root was never true and the walk reached
 // the filesystem root, where opening an ancestor the user cannot read
 // failed the barrier and, since the barrier is fatal, stopped the store
-// from storing (found in the fleet's review, 2026-11-10).
+// from storing (found in a review, 2026-11-10).
 func dirsWithinRoot(root, dir string) []string {
 	var out []string
 	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {

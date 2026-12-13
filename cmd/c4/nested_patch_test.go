@@ -11,9 +11,8 @@ import (
 // A changed file inside a subdirectory: c4 patch writes the file back
 // and sets the directory's recorded mtime after the write, so the tree
 // matches the description on disk, a diff afterwards is clean, and a
-// re-run changes nothing. (Reported by the fleet lead, 2026-11-03;
-// 1.0.x backport of the master fix, which there is exercised through
-// restore.)
+// re-run changes nothing. (Found 2026-11-03; 1.0.x backport of the
+// master fix, which there is exercised through restore.)
 func TestPatchSetsDirectoryMtimeAfterNestedChange(t *testing.T) {
 	bin := buildC4(t)
 	root := t.TempDir()

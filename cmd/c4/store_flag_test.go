@@ -12,8 +12,7 @@ import (
 // -s with no content store configured and stdin not a terminal refuses
 // with a clear error and a non-zero exit, before scanning: nothing on
 // stdout, no store created. Through 1.0.23 it silently scanned
-// without storing and exited 0 (reported by the fleet lead). With a
-// store it stores, as always.
+// without storing and exited 0. With a store it stores, as always.
 func TestStoreFlagRefusesWithoutAStore(t *testing.T) {
 	bin := buildC4(t)
 	root := t.TempDir()

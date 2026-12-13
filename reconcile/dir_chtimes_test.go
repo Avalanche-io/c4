@@ -13,9 +13,8 @@ import (
 // back after the change, even when its mtime matched the target at plan
 // time: writing a child (temp file plus rename) bumps the directory's
 // mtime, so without a chtimes the tree no longer matches the description
-// and a re-run plans nothing. (Reported by the fleet lead, 2026-11-03: a
-// changed file inside a subdirectory failed restore's verification
-// forever.)
+// and a re-run plans nothing. (Found 2026-11-03: a changed file inside a
+// subdirectory failed restore's verification forever.)
 func TestPlanAndApplyRestoreDirectoryMtimeAfterChildWrite(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "sub/n.txt", "NESTED\n")
