@@ -4,6 +4,9 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
+
+	"github.com/Avalanche-io/c4"
 )
 
 // Conflict describes a single entry where both local and remote made
@@ -136,6 +139,7 @@ func Merge(base, local, remote *Manifest) (*Manifest, []Conflict, error) {
 	ensureDirs(merged)
 
 	result := rebuildManifest(merged)
+	deriveMergedDirs(result)
 	// The ID lists of the ranges the result holds, from whichever input
 	// carried them. rebuildManifest works from entries only; through
 	// 2026-11-13 the lists were dropped here.
@@ -233,6 +237,32 @@ func reportKindClashes(merged map[string]*Entry, conflicts *[]Conflict, localMap
 			*conflicts = append(*conflicts, Conflict{Path: p, LocalEntry: local, RemoteEntry: remote})
 		}
 	}
+}
+
+// mergeNow is the clock Merge reads, once per call, for the time of the
+// folders it changes. Tests set it.
+var mergeNow = time.Now
+
+// deriveMergedDirs gives every folder in the merged result that holds
+// listed children the size and C4 ID of what the result holds under it,
+// through the filters' derivation (deriveDirs): a folder whose derived C4
+// ID equals its line's is unchanged and keeps its stated time; any other
+// takes the time of the merge. A folder with no children listed (carried
+// by reference) keeps its line as stated: there is nothing under it to
+// derive from. Through 1.0.26 a merged folder kept one input's line, so
+// with sub/a.txt on one side and sub/b.txt on the other the result's sub/
+// stated the size and C4 ID of a folder holding a.txt alone.
+func deriveMergedDirs(m *Manifest) {
+	var dirs []*Entry
+	for _, e := range m.Entries {
+		if e.IsDir() && len(m.Children(e)) > 0 {
+			dirs = append(dirs, e)
+		}
+	}
+	if len(dirs) == 0 {
+		return
+	}
+	m.deriveDirs(dirs, func(dir *Entry) c4.ID { return dir.C4ID }, mergeNow().UTC().Truncate(time.Second))
 }
 
 // conflictName appends ".conflict" to a path, preserving directory trailing slash.

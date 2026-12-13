@@ -2,6 +2,21 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ `c4 merge` left a merged folder with one input's size and C4 ID
+
+Through 1.0.26 a folder the merge changed kept one input's line: with
+`L/sub/a.txt` and `R/sub/b.txt`, `c4 merge L.c4m R.c4m` wrote `sub/` with
+L's size (133) and C4 ID, which describe a folder holding `a.txt` alone,
+where its listed children make 266 (measured on the Homebrew 1.0.26; `c4
+id` of the result on this line says "sub/: size 133 -> 266"). `c4 patch`
+still built the right files, but the c4m's description ID matched no
+scan of its own tree, and `c4 diff` carried the stale line. Now every
+folder the merge changes has the size and C4 ID derived from what the
+result holds under it, the derivation `FilterByPath` and
+`FilterByPrefix` use, and the time of the merge; a folder it doesn't
+change, and a folder carried by reference (no children listed), keep
+their lines as stated. `c4m.Merge` gives the same.
+
 ### ⚠ `c4 split` wrote over its input when two of its paths were one file
 
 `c4 split F N BEFORE AFTER` reads F and writes BEFORE in full, then AFTER.

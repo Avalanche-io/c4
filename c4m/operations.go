@@ -542,25 +542,40 @@ func (m *Manifest) keepWithAncestors(keep func(path string, e *Entry) bool) *Man
 		}
 	}
 	keepRangeData(result, m.RangeData)
+	result.deriveDirs(dirs, func(dir *Entry) c4.ID { return stated[dir].C4ID }, now)
+	return result
+}
+
+// deriveDirs gives each directory in dirs, an entry of m, the size and C4
+// ID derived from what m holds under it: its C4 ID is that of its one-level
+// listing, its size PropagateMetadata's. A directory whose derived C4 ID
+// equals statedID(dir), its C4 ID before this, is unchanged and keeps its
+// stated time, a null one included; any other takes now. No time is
+// derived from contents. It is the one derivation the filters
+// (keepWithAncestors) and Merge share.
+func (m *Manifest) deriveDirs(dirs []*Entry, statedID func(*Entry) c4.ID, now time.Time) {
+	stated := make(map[*Entry]c4.ID, len(dirs))
+	for _, dir := range dirs {
+		stated[dir] = statedID(dir)
+	}
 	// Deepest first, so each listing is read with its children's final
 	// lines; a directory's time doesn't enter its own C4 ID, only its
 	// parent's, so it is set once its C4 ID is known.
 	sort.SliceStable(dirs, func(a, b int) bool { return dirs[a].Depth > dirs[b].Depth })
 	for _, dir := range dirs {
 		listing := NewManifest()
-		for _, child := range result.Children(dir) {
+		for _, child := range m.Children(dir) {
 			c := *child
 			c.Depth = 0
 			listing.AddEntry(&c)
 		}
 		dir.C4ID = listing.ComputeC4ID()
 		dir.Size = -1
-		PropagateMetadata(result.subtree(dir))
-		if src := stated[dir]; src.C4ID != dir.C4ID {
+		PropagateMetadata(m.subtree(dir))
+		if stated[dir] != dir.C4ID {
 			dir.Timestamp = now
 		}
 	}
-	return result
 }
 
 // subtree returns dir and every entry below it, as they lie in m.Entries.
