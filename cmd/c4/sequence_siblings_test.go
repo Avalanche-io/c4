@@ -342,3 +342,39 @@ func TestLibraryFoldGroupsFramesOnlyAmongSiblings(t *testing.T) {
 		})
 	}
 }
+
+// c4m.DetectSequences of the scan without -S is the -S scan, byte for byte:
+// every folder above a range is derived from the folded listing, with its
+// own time, as the scanner derives it.
+func TestLibraryFoldOfSiblingTreesIsTheScan(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX modes")
+	}
+	bin := buildC4(t)
+	env := map[string]string{"C4_STORE": filepath.Join(t.TempDir(), "store")}
+	for _, name := range siblingNames() {
+		t.Run(name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), name)
+			buildSiblingTree(t, root, siblingTrees[name], sameContent[name])
+			unfolded, stderr, code := runC4WithEnv(t, bin, env, "id", root+"/")
+			if code != 0 {
+				t.Fatalf("c4 id: exit %d: %s", code, stderr)
+			}
+			scanned, stderr, code := runC4WithEnv(t, bin, env, "id", "-S", root+"/")
+			if code != 0 {
+				t.Fatalf("c4 id -S: exit %d: %s", code, stderr)
+			}
+			u, err := c4m.Unmarshal([]byte(unfolded))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got bytes.Buffer
+			if err := c4m.NewEncoder(&got).Encode(c4m.DetectSequences(u)); err != nil {
+				t.Fatal(err)
+			}
+			if got.String() != scanned {
+				t.Errorf("the fold:\n%s\nthe -S scan:\n%s", got.String(), scanned)
+			}
+		})
+	}
+}
