@@ -277,6 +277,16 @@ func conflictName(path string) string {
 // For files, this means the same C4 ID. For directories, existence is
 // sufficient. For symlinks, same target. For flow links, same direction
 // and target.
+//
+// A file with a null C4 ID (a scan that couldn't read it, say) carries no
+// content to compare, so two of them are the same only when their stated
+// size, mode and time are the same too. Through 1.0.26 any two null C4 IDs
+// compared equal, so a change one side made to such a file was dropped
+// without a conflict, and which side's line survived depended on the order
+// of the arguments. Two byte-identical lines have nothing to tell them
+// apart, and the merged result holds that same line whichever is kept, so
+// they are equal. A null C4 ID against a known one is a difference, as it
+// always was.
 func mergeEqual(a, b *Entry) bool {
 	if a.IsDir() != b.IsDir() {
 		return false
@@ -287,6 +297,9 @@ func mergeEqual(a, b *Entry) bool {
 	}
 	if a.IsSymlink() || b.IsSymlink() {
 		return a.IsSymlink() == b.IsSymlink() && a.Target == b.Target
+	}
+	if a.C4ID.IsNil() && b.C4ID.IsNil() {
+		return a.Size == b.Size && a.Mode == b.Mode && a.Timestamp.Equal(b.Timestamp)
 	}
 	return a.C4ID == b.C4ID
 }

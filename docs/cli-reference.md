@@ -373,8 +373,10 @@ c4 merge ./assets/ ./overrides/ ./extras/
 | `-e` | `--ergonomic` | Output ergonomic form                          |
 | `-m` | `--mode`      | Scan mode for directory arguments: `s`/`m`/`f` |
 
-Conflicts (same path, different content in both inputs) are reported to
-stderr and cause a non-zero exit.
+Conflicts (same path, different content in both inputs; for a file whose
+content wasn't read, a null C4 ID, a different size, mode or time) are
+reported to stderr and cause a non-zero exit. Two identical lines with a
+null C4 ID are taken as the same.
 
 A folder the merge changes states the size and C4 ID of what the merged
 tree holds under it, and the time of the merge; a folder it doesn't change,

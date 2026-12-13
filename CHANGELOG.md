@@ -17,6 +17,34 @@ result holds under it, the derivation `FilterByPath` and
 change, and a folder carried by reference (no children listed), keep
 their lines as stated. `c4m.Merge` gives the same.
 
+### ⚠ `c4 merge` took any two null C4 IDs for the same content
+
+`c4m.Merge` compared files by C4 ID alone, so two files with a null C4 ID
+(a scan that couldn't read them, say) always compared equal, whatever
+their size, mode or time. Through 1.0.26, `c4 merge L R` with `a.txt` at
+20 bytes in L and 30 bytes in R, both with null C4 IDs, exited 0 with no
+conflict and wrote L's line: R's change was gone (measured on 1.0.26 with
+two scans of unreadable files). `c4 merge R L` wrote R's line instead, so
+the order of the arguments decided, silently. In the library, with a base,
+it was worse:
+- with a base of 25 bytes, a side's change to 20 was dropped and the
+  base's line kept;
+- two different changes, 20 and 30, kept the base's 25 with no conflict;
+- two sides agreeing on 20 kept 25 as well.
+
+Now two null-ID files are the same only when their stated size, mode and
+time are the same:
+- a change by one side is taken;
+- two different changes are a conflict ("conflict: a.txt", exit 1,
+  nothing on stdout);
+- two agreeing changes converge.
+
+Two byte-identical null lines are taken as the same: nothing tells them
+apart, and the merged file holds that line whichever is kept. A null C4
+ID against a known one is a conflict, as before, and files with C4 IDs
+compare as before. The README and `docs/cli-reference.md` state the
+rule.
+
 ### ⚠ `c4 split` wrote over its input when two of its paths were one file
 
 `c4 split F N BEFORE AFTER` reads F and writes BEFORE in full, then AFTER.

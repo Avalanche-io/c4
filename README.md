@@ -183,9 +183,10 @@ files into one:
 c4 merge branch-a.c4m branch-b.c4m > merged.c4m
 ```
 
-On a conflict (same path, different content) c4 merge names each
-conflicting path, exits 1 and writes nothing. Non-overlapping entries are
-combined.
+On a conflict (same path, different content; for a file whose content
+wasn't read, a null C4 ID, a different size, mode or time) c4 merge names
+each conflicting path, exits 1 and writes nothing. Non-overlapping entries
+are combined.
 
 **Scan fast, hash later.** Structure-only scans skip content hashing.
 Edit the manifest, then hash only what survived:
