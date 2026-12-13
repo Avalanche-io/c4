@@ -123,8 +123,9 @@ c4 patch -n 1 project.c4m   # recover the original state
 ```
 
 A chain grown with `c4 diff … >> FILE.c4m` on 1.0.26 or earlier may end
-with a bare C4 ID, which 1.0.27 refuses ("empty patch section"). This
-removes that line, and only that line:
+with a bare C4 ID, which 1.0.27's `c4 id`, `diff`, `merge`, `paths`,
+`intersect` and `explain` refuse ("empty patch section"); `log`, `patch`,
+`split` and `cat` read it. This removes that line, and only that line:
 
 ```bash
 if tail -n 1 FILE.c4m | grep -qE '^c4[1-9A-HJ-NP-Za-km-z]{88}$'; then

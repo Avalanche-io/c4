@@ -223,7 +223,8 @@ would look like before running `c4 patch -r`:
 c4 diff -r changeset.c4m ./project/
 
 # The prior state manifest must be in the store — c4 patch stores it
-# by default (unless the patch ran with --no-store)
+# by default, except under --no-store, with no store configured, or
+# onto an empty destination
 ```
 
 ## `c4 patch` — Apply Target State
@@ -394,8 +395,11 @@ Extracts a range from a patch chain into two files, enabling branching.
 # Split at patch 3
 c4 split project.c4m 3 common.c4m remainder.c4m
 
-# Branch from common point
+# Branch from common point: each branch file starts as a copy of
+# common.c4m, then grows by appended patches
+cp common.c4m release.c4m
 c4 diff common.c4m <(c4 id ./release/) >> release.c4m
+cp common.c4m dev.c4m
 c4 diff common.c4m <(c4 id ./dev/) >> dev.c4m
 ```
 
@@ -724,6 +728,9 @@ Simple grep works for **individual files** by name pattern:
 grep -v '\.tmp ' project.c4m > clean.c4m
 ```
 
+Any `.tmp` file inside a folder leaves that folder, and each above it,
+with its old size and C4 ID. `c4 id clean.c4m > fixed.c4m` re-derives them.
+
 **Removing directories** requires removing the directory line AND all its
 children — the subsequent lines at deeper indentation, until you reach a
 line at the same or shallower depth. c4m uses indentation to show nesting
@@ -763,6 +770,9 @@ awk 'BEGIN{skip=0; sd=-1}
   skip {d=0; for(i=1;i<=length($0);i++){if(substr($0,i,1)==" ")d++;else break}; if(d>sd){next}; skip=0}
   {print}' project.c4m > filtered.c4m
 ```
+
+Cutting out an entry below the top level leaves each folder above it with
+its old size and C4 ID. `c4 id filtered.c4m > fixed.c4m` re-derives them.
 
 Or use `--exclude` at scan time, which is simpler for known patterns:
 

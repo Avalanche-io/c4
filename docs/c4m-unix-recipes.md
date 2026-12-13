@@ -41,7 +41,7 @@ indentation level:
 ```bash
 # Get the full path for a given line number
 c4m_path() {
-  head -"$2" "$1" | tac | awk '
+  head -"$2" "$1" | sed '1!G;h;$!d' | awk '
     NR==1 {d=0;s=$0;while(substr(s,1,1)==" "){d++;s=substr(s,2)}
            split(s,f," ");p=f[4];nd=d;next}
     {d=0;s=$0;while(substr(s,1,1)==" "){d++;s=substr(s,2)};split(s,f," ")
@@ -83,9 +83,10 @@ tests/test_main.go  (line 203)
 ### Alternate approach: finding parents without awk
 
 If you prefer to avoid awk, you can find the parent directories of any
-line using just head, tac, grep, and sed. The idea: from the target
+line using just head, grep, and sed. The idea: from the target
 line's indentation, step backwards through decreasing indent levels.
-At each level, `tac | grep -m1` finds the nearest directory above —
+At each level, the lines above, reversed (`sed '1!G;h;$!d'`), piped to
+`grep -m1` find the nearest directory above —
 which is always the correct parent because c4m is ordered.
 
 ```bash
@@ -95,7 +96,7 @@ INDENT=$(sed -n "${LINE}p" "$FILE" | sed 's/[^ ].*//' | wc -c)
 INDENT=$((INDENT-1))
 while [ $INDENT -gt 0 ]; do
   INDENT=$((INDENT-2))
-  head -$((LINE-1)) "$FILE" | tac | grep -m1 "^$(printf '%*s' $INDENT '')d"
+  head -$((LINE-1)) "$FILE" | sed '1!G;h;$!d' | grep -m1 "^$(printf '%*s' $INDENT '')d"
 done
 ```
 
@@ -305,6 +306,9 @@ awk '{
 }' project.c4m > filtered.c4m
 ```
 
+Cutting out an entry below the top level leaves each folder above it with
+its old size and C4 ID. `c4 id filtered.c4m > fixed.c4m` re-derives them.
+
 ---
 
 ## Diff and Patch Workflows
@@ -351,8 +355,9 @@ c4 patch target.c4m ./project/ > changeset.c4m
 
 ### Revert to pre-patch state
 
-`c4 patch` stores the pre-patch state by default (unless run with
-`--no-store`) and prints the revert command on stderr. Use `-r` to revert:
+`c4 patch` stores the pre-patch state by default and prints the revert
+command on stderr; there is none under `--no-store`, with no store
+configured, or onto an empty destination. Use `-r` to revert:
 
 ```bash
 # Revert the directory to its pre-patch state
@@ -395,12 +400,8 @@ c4 log history.c4m
 ### Verify a patch chain
 
 Each patch boundary line names the state above it. The 1.0 line's
-`c4 patch` does not check that name, and exits 0 on a mismatch;
-master verifies it:
-
-```bash
-c4 patch project.c4m > /dev/null  # on master: exits non-zero on mismatch
-```
+`c4 patch` does not check that name, and exits 0 on a mismatch, so
+resolving a chain doesn't verify it.
 
 ### Extract just the changes from a patch
 

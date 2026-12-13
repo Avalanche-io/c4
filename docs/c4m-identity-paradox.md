@@ -32,17 +32,22 @@ c4 id dir/                # every file inside a scanned folder: its entry ID
 ```
 
 The description ID comes out the same however the description was
-written. On 1.0.x the command line does not print it: `c4 id -q` prints
-nothing on this line, and `c4 id -s` narrates a different ID (below). Get it
-from the library, which computes it from any form of the description:
+written. On 1.0.x `c4 id -q` prints nothing, and `c4 id -s` narrates a
+different ID (below). The root's one-level listing is the lines of a
+normalised c4m that aren't indented, so the command line prints it from a
+folder or from any c4m file describing the tree:
+
+```
+c4 id dir/ | grep -v '^ ' | c4 -x
+c4 id tree.c4m | grep -v '^ ' | c4 -x
+```
+
+The library computes it from any form of the description:
 
 ```go
 m, err := c4m.Unmarshal(data) // the bytes of any c4m file describing the tree
 id := m.ComputeC4ID()        // the description ID
 ```
-
-On the development line (master), `c4 id -q tree.c4m`, `c4 id -q dir/` and
-`c4 id dir/ | c4 id -q -` print it; on 1.0.x `-q` prints nothing.
 
 What `c4 id -s` narrates on 1.0.x: `c4 id -s tree.c4m` and `c4 id -s dir/`
 print `stored: <ID>` on stderr, and that ID is the **byte ID of the stored
