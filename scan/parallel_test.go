@@ -81,9 +81,7 @@ func buildParallelFixture(tb testing.TB, root string) {
 // TestParallelByteIdentical verifies that parallel and sequential scans
 // produce byte-identical manifests on the same tree.
 func TestParallelByteIdentical(t *testing.T) {
-	root := filepath.Join("/tmp", "c4-parallel-test")
-	_ = os.RemoveAll(root)
-	defer os.RemoveAll(root)
+	root := filepath.Join(t.TempDir(), "tree") // a folder of its own: a fixed path is shared by every concurrent run
 	buildParallelFixture(t, root)
 
 	seq, err := Dir(root, WithMaxConcurrency(1))
@@ -117,9 +115,7 @@ func TestParallelByteIdentical(t *testing.T) {
 // TestParallelProgressCounts confirms the progress callback reports correct
 // totals when fired from multiple goroutines.
 func TestParallelProgressCounts(t *testing.T) {
-	root := filepath.Join("/tmp", "c4-parallel-progress-test")
-	_ = os.RemoveAll(root)
-	defer os.RemoveAll(root)
+	root := filepath.Join(t.TempDir(), "tree") // a folder of its own: a fixed path is shared by every concurrent run
 	buildParallelFixture(t, root)
 
 	var mu sync.Mutex
@@ -152,9 +148,7 @@ func TestParallelProgressCounts(t *testing.T) {
 // TestParallelAutoConcurrency exercises the default (n=0) path and checks
 // the result still matches the sequential scan.
 func TestParallelAutoConcurrency(t *testing.T) {
-	root := filepath.Join("/tmp", "c4-parallel-auto-test")
-	_ = os.RemoveAll(root)
-	defer os.RemoveAll(root)
+	root := filepath.Join(t.TempDir(), "tree") // a folder of its own: a fixed path is shared by every concurrent run
 	buildParallelFixture(t, root)
 
 	seq, err := Dir(root, WithMaxConcurrency(1))

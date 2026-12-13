@@ -31,9 +31,7 @@ func buildProgressFixture(t testing.TB, root string) {
 }
 
 func TestWithProgress(t *testing.T) {
-	root := filepath.Join("/tmp", "c4-progress-test")
-	_ = os.RemoveAll(root)
-	defer os.RemoveAll(root)
+	root := filepath.Join(t.TempDir(), "tree") // a folder of its own: a fixed path is shared by every concurrent run
 	buildProgressFixture(t, root)
 
 	// The callback runs inside the scan, so holding the first one holds the
@@ -84,9 +82,7 @@ func TestWithProgress(t *testing.T) {
 }
 
 func TestWithProgressNilSafe(t *testing.T) {
-	root := filepath.Join("/tmp", "c4-progress-nil-test")
-	_ = os.RemoveAll(root)
-	defer os.RemoveAll(root)
+	root := filepath.Join(t.TempDir(), "tree") // a folder of its own: a fixed path is shared by every concurrent run
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
