@@ -28,6 +28,10 @@ and merge-vector trees, every folder of `c4m/testdata` and `cmd/c4/testdata`,
 a Python source tree and a synthetic shot tree) scans byte-identically, with
 `-S` and without. **C4 IDs change only for `-S` scans of such names.**
 
+**What to check:** any folder whose frame names hold a `|` next to the
+frame number (`f|0001x`, `f0001|x`), scanned with `-S` by any released
+version. Scan that folder again with 1.0.27, or without `-S`, and compare.
+
 ### ⚠ `c4 id -S` lost frames from shots that reuse frame numbers, or recorded them under another shot's range
 
 A `-S` scan of shots that reuse frame numbers described them wrongly, rc
