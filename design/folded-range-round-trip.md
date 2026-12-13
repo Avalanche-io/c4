@@ -1,6 +1,8 @@
 # Folded ranges round-trip through materialisation
 
 Status: implemented (master: restore; release/1.0.27: patch), 2026-11-20.
+On this line there is no `c4 restore`; where this note names it, it
+describes master. `c4 patch` is this line's materialiser.
 
 ## The requirement
 

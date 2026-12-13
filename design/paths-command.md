@@ -1,5 +1,10 @@
 # c4 paths — Bidirectional Path/C4M Converter
 
+> **On this line:** a path list must be relative to the tree, with no
+> leading `./`, `/` or `../`; since 1.0.27 such paths give no output, so the
+> `find . -type f | c4 paths` examples below need `| sed 's|^\./||'` first
+> (`docs/cli-reference.md`). `c4 id -c` takes a file, not `-` (stdin).
+
 ## Summary
 
 `c4 paths` is a Unix filter that converts between c4m format and plain paths.

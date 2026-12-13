@@ -1,5 +1,10 @@
 # c4m Canonical Storage — c4m Files Are Always Canonicalized
 
+> **Superseded.** This rule was retired: a file's C4 ID is the ID of its
+> bytes, c4m text included, and `c4 cat` of it returns that file. See
+> `docs/c4m-identity-paradox.md` for the rule this line follows. Kept for
+> the record.
+
 ## Rule
 
 When C4 encounters content that parses as a valid c4m file — in any context (identification, storage, or retrieval) — it MUST canonicalize the content before computing the ID and before storing.

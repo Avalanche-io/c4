@@ -1,5 +1,9 @@
 # c4 explain — Human-Readable Command Narration
 
+> **On this line:** `c4 explain id`, `diff` and `patch` are built.
+> `c4 explain merge` and `c4 explain log`, described below, were not built
+> ("unknown command"); see `docs/cli-reference.md` for what exists.
+
 ## Summary
 
 `c4 explain <command> [args...]` runs any c4 command in a human-readable, explanatory mode. It shows what the command would do with the specific data provided, narrated in plain language. It is both a teaching tool for new users and an ergonomic dry-run for experienced users.
