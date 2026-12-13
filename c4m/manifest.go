@@ -685,25 +685,32 @@ func (m *Manifest) ensureIndex() *treeIndex {
 		}
 	}
 
-	// Second pass: build parent-child relationships
-	// For each entry, find its parent based on depth and position
-	for i, e := range m.Entries {
-		if e.Depth == 0 {
-			continue // Root entries have no parent
+	// Second pass: build parent-child relationships. An entry's parent is
+	// the nearest directory before it one level up, unless an entry
+	// shallower than that comes between. open[d] is the latest directory at
+	// depth d with nothing shallower than d after it, so the parent is
+	// open[depth-1]. Through 1.0.26 each entry searched backwards for its
+	// parent, past every earlier sibling's subtree, which made this pass
+	// quadratic in a wide folder (about 80 s to fold a 1.15M-entry tree).
+	var open []*Entry
+	for _, e := range m.Entries {
+		if e.Depth < 0 {
+			open = open[:0]
+			continue
 		}
-
-		// Search backwards for parent (first directory at depth-1)
-		for j := i - 1; j >= 0; j-- {
-			candidate := m.Entries[j]
-			if candidate.Depth == e.Depth-1 && candidate.IsDir() {
-				idx.parent[e] = candidate
-				idx.children[candidate] = append(idx.children[candidate], e)
-				break
+		if len(open) > e.Depth+1 {
+			open = open[:e.Depth+1]
+		}
+		if e.Depth > 0 && e.Depth-1 < len(open) && open[e.Depth-1] != nil {
+			parent := open[e.Depth-1]
+			idx.parent[e] = parent
+			idx.children[parent] = append(idx.children[parent], e)
+		}
+		if e.IsDir() {
+			for len(open) <= e.Depth {
+				open = append(open, nil)
 			}
-			// Stop if we've gone past possible parents
-			if candidate.Depth < e.Depth-1 {
-				break
-			}
+			open[e.Depth] = e
 		}
 	}
 
