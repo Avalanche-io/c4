@@ -3,6 +3,7 @@ package main
 import (
 	"io/ioutil"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -28,6 +29,16 @@ var driftFiles = map[string]string{
 var nestedFiles = map[string]string{
 	"t/a": "a\n", "t/sub/u": "unchanged\n", "t/sub/x": "two\n", "t/sub/y": "new\n",
 	"d/a": "a\n", "d/sub/u": "unchanged\n", "d/sub/x": "one\n",
+}
+
+// firstLine is the first line of the file at p.
+func firstLine(t *testing.T, p string) string {
+	t.Helper()
+	b, err := ioutil.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.SplitN(string(b), "\n", 2)[0]
 }
 
 // forward patches d to t and returns the case, d's scan before the patch,
@@ -179,8 +190,17 @@ func TestRevertByChangesetWarnsOnlyOnDrift(t *testing.T) {
 	// A changeset written by 1.0.26 ends with a bare C4 ID naming the state
 	// after the patch; it reads the same.
 	t.Run("a changeset written by 1.0.26", func(t *testing.T) {
-		c, start, _ := forward(t, bin, false)
+		if runtime.GOOS == "windows" {
+			// The fixture names the tree as 1.0.26 scanned it on unix, files
+			// mode 0644; Windows reads them back as 0666, so the prior state
+			// stored here has another C4 ID.
+			t.Skip("the fixture's prior state is the unix scan of the tree")
+		}
+		c, start, cs := forward(t, bin, false)
 		old := "testdata/revert-drift/changeset-1.0.26.c4m"
+		if a, b := firstLine(t, cs), firstLine(t, old); a != b {
+			t.Fatalf("the prior state stored here (%s) is not the one the fixture names (%s)", a, b)
+		}
 		_, stderr, code := c.run(t, "patch", "-r", old, c.path("d")+"/")
 		if code != 0 || strings.Contains(stderr, driftWarning) {
 			t.Errorf("rc %d, want 0 and no drift warning:\n%s", code, stderr)
