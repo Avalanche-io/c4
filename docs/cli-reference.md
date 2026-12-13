@@ -374,7 +374,7 @@ c4 merge ./assets/ ./overrides/ ./extras/
 | `-m` | `--mode`      | Scan mode for directory arguments: `s`/`m`/`f` |
 
 Conflicts (same path, different content in both inputs; for a file whose
-content wasn't read, a null C4 ID, a different size, mode or time) are
+content wasn't read, a null C4 ID, any difference in a stated field) are
 reported to stderr and cause a non-zero exit. Two identical lines with a
 null C4 ID are taken as the same.
 

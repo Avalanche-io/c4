@@ -1,6 +1,7 @@
 package c4m
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -150,5 +151,41 @@ func TestMergeNullID_IdenticalLinesAreEqual(t *testing.T) {
 	}
 	if got := onlySize(t, m); got != 20 {
 		t.Errorf("a.txt is %d bytes; want 20", got)
+	}
+}
+
+// Every stated field counts, not only size, mode and time: a hard-link
+// marker on one side only, or differing flow markers, makes the lines
+// different, so the merge is a conflict, in either argument order.
+func TestMergeNullID_EveryStatedFieldCounts(t *testing.T) {
+	with := func(f func(e *Entry)) *Manifest {
+		m := nullFile(20)
+		f(m.Entries[0])
+		return m
+	}
+	cases := map[string][2]*Manifest{
+		"hard-link marker on one side": {nullFile(20), with(func(e *Entry) { e.HardLink = -1 })},
+		"hard-link groups differ":      {with(func(e *Entry) { e.HardLink = 1 }), with(func(e *Entry) { e.HardLink = 2 })},
+		"flow direction differs":       {with(func(e *Entry) { e.FlowDirection, e.FlowTarget = FlowOutbound, "nas:" }), with(func(e *Entry) { e.FlowDirection, e.FlowTarget = FlowInbound, "nas:" })},
+		"flow target differs":          {with(func(e *Entry) { e.FlowDirection, e.FlowTarget = FlowOutbound, "nas:" }), with(func(e *Entry) { e.FlowDirection, e.FlowTarget = FlowOutbound, "studio:" })},
+		"flow marker on one side":      {nullFile(20), with(func(e *Entry) { e.FlowDirection, e.FlowTarget = FlowBidirectional, "nas:" })},
+	}
+	for name, pair := range cases {
+		for _, order := range [][2]int{{0, 1}, {1, 0}} {
+			t.Run(fmt.Sprintf("%s/%d%d", name, order[0], order[1]), func(t *testing.T) {
+				_, cs, err := Merge(nil, pair[order[0]], pair[order[1]])
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(cs) != 1 || cs[0].Path != "a.txt" {
+					t.Errorf("conflicts %+v; want one on a.txt", cs)
+				}
+			})
+		}
+	}
+	// The same markers on both sides are still one line.
+	same := with(func(e *Entry) { e.HardLink = 3 })
+	if _, cs, _ := Merge(nil, same, with(func(e *Entry) { e.HardLink = 3 })); len(cs) != 0 {
+		t.Errorf("identical lines with a hard-link marker: conflicts %+v; want none", cs)
 	}
 }

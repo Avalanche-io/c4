@@ -32,8 +32,8 @@ it was worse:
 - two different changes, 20 and 30, kept the base's 25 with no conflict;
 - two sides agreeing on 20 kept 25 as well.
 
-Now two null-ID files are the same only when their stated size, mode and
-time are the same:
+Now two null-ID files are the same only when their stated fields are the
+same (the whole line: size, mode, time, and any hard-link or flow marker):
 - a change by one side is taken;
 - two different changes are a conflict ("conflict: a.txt", exit 1,
   nothing on stdout);
