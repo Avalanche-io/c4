@@ -21,11 +21,28 @@ var driftFiles = map[string]string{
 	"d/a": "one\n", "d/k": "keep\n",
 }
 
+// nestedFiles changes a file inside a folder and leaves another there
+// (sub/u) that no changeset names: when the prior state the revert loads
+// is a one-level record, only its expansion through the stored folder
+// listings holds sub/u.
+var nestedFiles = map[string]string{
+	"t/a": "a\n", "t/sub/u": "unchanged\n", "t/sub/x": "two\n", "t/sub/y": "new\n",
+	"d/a": "a\n", "d/sub/u": "unchanged\n", "d/sub/x": "one\n",
+}
+
 // forward patches d to t and returns the case, d's scan before the patch,
 // and the changeset file the patch printed.
 func forward(t *testing.T, bin string, noStore bool) (*stdoutCase, string, string) {
 	t.Helper()
-	c := newStdoutCase(t, bin, driftFiles)
+	return forwardFiles(t, bin, noStore, driftFiles)
+}
+
+func forwardFiles(t *testing.T, bin string, noStore bool, files map[string]string) (*stdoutCase, string, string) {
+	t.Helper()
+	c := newStdoutCase(t, bin, files)
+	for _, sub := range []string{"t/sub", "d/sub"} {
+		os.Chtimes(c.path(sub), stdoutStamp, stdoutStamp)
+	}
 	start := c.scan(t, c.path("d"))
 	target := c.describe(t, c.path("t"), "T.c4m", true)
 	args := []string{"patch"}
@@ -82,6 +99,64 @@ func TestRevertByChangesetWarnsOnlyOnDrift(t *testing.T) {
 		_, stderr, code := c.run(t, "patch", "-r", "--dry-run", cs, c.path("d")+"/")
 		if code != 0 || !strings.Contains(stderr, driftWarning) {
 			t.Errorf("rc %d, want 0 and the drift warning:\n%s", code, stderr)
+		}
+	})
+	t.Run("nested, unchanged", func(t *testing.T) {
+		c, start, cs := forwardFiles(t, bin, false, nestedFiles)
+		_, stderr, code := c.run(t, "patch", "-r", cs, c.path("d")+"/")
+		if code != 0 || strings.Contains(stderr, driftWarning) {
+			t.Errorf("rc %d, want 0 and no drift warning:\n%s", code, stderr)
+		}
+		if got := c.scan(t, c.path("d")); got != start {
+			t.Errorf("the revert did not restore d:\ngot:\n%s\nwant:\n%s", got, start)
+		}
+	})
+	t.Run("nested, drifted inside the folder", func(t *testing.T) {
+		c, _, cs := forwardFiles(t, bin, false, nestedFiles)
+		if err := ioutil.WriteFile(c.path("d/sub/z"), []byte("drift\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		_, stderr, code := c.run(t, "patch", "-r", "--dry-run", cs, c.path("d")+"/")
+		if code != 0 || !strings.Contains(stderr, driftWarning) {
+			t.Errorf("rc %d, want 0 and the drift warning:\n%s", code, stderr)
+		}
+	})
+	// A changeset written by c4 diff names the old state by its description
+	// ID, the root's one-level listing, so the prior state the revert loads
+	// is expanded through the stored folder listings before the changeset
+	// is applied to it.
+	t.Run("nested, a changeset written by c4 diff", func(t *testing.T) {
+		c := newStdoutCase(t, bin, nestedFiles)
+		for _, sub := range []string{"t/sub", "d/sub"} {
+			os.Chtimes(c.path(sub), stdoutStamp, stdoutStamp)
+		}
+		start := c.scan(t, c.path("d"))
+		before := c.describe(t, c.path("d"), "before.c4m", true)
+		target := c.describe(t, c.path("t"), "T.c4m", true)
+		if _, stderr, code := c.run(t, "patch", target, c.path("d")+"/"); code != 0 {
+			t.Fatalf("forward patch: rc %d: %s", code, stderr)
+		}
+		cs := c.path("diff.c4m")
+		if err := ioutil.WriteFile(cs, []byte(c.diff(t, before, target)), 0644); err != nil {
+			t.Fatal(err)
+		}
+		_, stderr, code := c.run(t, "patch", "-r", "--dry-run", cs, c.path("d")+"/")
+		if code != 0 || strings.Contains(stderr, driftWarning) {
+			t.Errorf("unchanged: rc %d, want 0 and no drift warning:\n%s", code, stderr)
+		}
+		if err := ioutil.WriteFile(c.path("d/sub/z"), []byte("drift\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		_, stderr, code = c.run(t, "patch", "-r", "--dry-run", cs, c.path("d")+"/")
+		if code != 0 || !strings.Contains(stderr, driftWarning) {
+			t.Errorf("drifted: rc %d, want 0 and the drift warning:\n%s", code, stderr)
+		}
+		os.Remove(c.path("d/sub/z"))
+		if _, stderr, code := c.run(t, "patch", "-r", cs, c.path("d")+"/"); code != 0 {
+			t.Fatalf("revert: rc %d: %s", code, stderr)
+		}
+		if got := c.scan(t, c.path("d")); got != start {
+			t.Errorf("the revert did not restore d:\ngot:\n%s\nwant:\n%s", got, start)
 		}
 	})
 	// A c4m with no base line is a state, not a patch: it is its own prior
