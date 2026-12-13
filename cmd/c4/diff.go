@@ -10,7 +10,6 @@ import (
 
 	"github.com/Avalanche-io/c4/c4m"
 	"github.com/Avalanche-io/c4/scan"
-	"github.com/Avalanche-io/c4/store"
 )
 
 func runDiff(args []string) {
@@ -103,7 +102,7 @@ func runDiffReverse(changesetPath, dirPath string, mode scan.ScanMode, ergonomic
 	// Load pre-patch manifest from store.
 	// "Not found" only when the store reports it absent: a store that
 	// can't be read (Has answers false there too) prints its error below.
-	s, _ := store.OpenStore()
+	s := openConfiguredStoreOrExit()
 	if s != nil {
 		data, err = readVerified(s, oldID)
 	}

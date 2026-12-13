@@ -210,6 +210,11 @@ func runExplainPatch(args []string) {
 		os.Exit(1)
 	}
 
+	// The store patch would read from, opened before anything is narrated:
+	// a configured store that can't be opened stops explain as it stops
+	// patch, with nothing printed.
+	s := openConfiguredStoreOrExit()
+
 	mode, err := scan.ParseScanMode(*modeFlag)
 	if err != nil {
 		fatalf("Error: %v", err)
@@ -305,7 +310,6 @@ func runExplainPatch(args []string) {
 	// sources, so explain never refuses what patch accepts. Content the
 	// destination already holds under another name counts (patch moves
 	// it), as does the store and any --source path.
-	s, _ := store.OpenStore()
 	opts := []reconcile.Option{
 		reconcile.WithTrustedMetadata(true),
 		reconcile.WithSource(reconcile.NewDirSource(destManifest, destArg)),

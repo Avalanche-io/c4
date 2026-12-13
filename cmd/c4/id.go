@@ -788,12 +788,13 @@ func openOrSetupStore() store.Store {
 // character device, so isTerminal reports it as a terminal, and through
 // 1.0.26 its empty read counted as Enter and silently created ~/.c4/store
 // and a config pointing at it.
+//
+// A store that is configured and can't be opened stops the command
+// (fatalStoreOpen). Through 1.0.26 it printed "Warning: store error" and
+// was taken for none: c4 id -s then said "none is configured", and c4
+// patch changed a folder with no capture of its prior state, exit 0.
 func openOrSetupStoreFrom(in io.Reader, terminal bool) store.Store {
-	s, err := store.OpenStore()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: store error: %v\n", err)
-		return nil
-	}
+	s := openConfiguredStoreOrExit()
 	if s != nil {
 		return applyIngestSync(s)
 	}

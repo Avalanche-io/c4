@@ -135,7 +135,7 @@ func backfillBase(sections []*c4m.PatchSection) []*c4m.PatchSection {
 		return sections
 	}
 	base := sections[0].BaseID
-	s, _ := store.OpenStore()
+	s := storeOrUnopened()
 	var src store.Source
 	if s != nil {
 		src = s
@@ -667,11 +667,15 @@ func runPatchReverse(source, dirPath string, storeRemovals, noStore bool, dryRun
 }
 
 // reconcileStore returns the store handle for a reconcile: the prompting
-// ingest handle when the prior state will be captured, a silent open
-// otherwise (--no-store must not prompt).
+// ingest handle when the prior state will be captured (a configured store
+// that can't be opened stops the command there), a silent open otherwise
+// (--no-store must not prompt). Under --no-store the store is only a
+// content source the user didn't ask to capture into, so one that can't
+// be opened is an error only if the plan needs content from it, and the
+// refusal then names it (storeOrUnopened).
 func reconcileStore(noStore bool) store.Store {
 	if noStore {
-		return openStoreOrNil()
+		return storeOrUnopened()
 	}
 	return getOrSetupStore()
 }

@@ -18,6 +18,42 @@ written: exit 1, both paths named. `c4 patch FILE OUT` with OUT the same
 file as FILE, which replaced a chain with its flattened state, exit 0, is
 refused the same way. Use different files.
 
+### ⚠ `c4 patch` changed a folder with no capture when the configured store couldn't be opened
+
+Through 1.0.26, `c4 patch SRC/ DEST/` and `c4 patch FILE.c4m DEST/`,
+with a store configured that couldn't be opened (`C4_STORE` naming a
+file, or a folder that can't be created), printed "Warning: store error:
+…", then "Warning: no content store configured — prior state not stored",
+and changed DEST, exit 0: the prior state the default capture keeps for
+`c4 patch -r` was nowhere, and the second warning said no store was
+configured when one was. Measured on 1.0.26: "Reconciled dest/: 3
+updated", exit 0, nothing stored. Now a store that is configured and
+can't be opened stops the patch before DEST is touched: exit 1, "Error:
+the configured content store couldn't be opened: store "…": …". With no
+store configured, patch still warns and proceeds, as before.
+
+### ⚠ A configured store that couldn't be opened was taken for none, and the command reported success
+
+Through 1.0.26, with a store configured that couldn't be opened, `c4
+patch DIR OUT.c4m` wrote OUT.c4m and data on stdin (`echo data | c4`)
+printed its C4 ID, each after "Warning: store error", exit 0, nothing
+stored; `c4 explain patch` narrated a plan with no store, exit 0. Each
+now exits 1 with the same error, before anything is written. Under
+`--no-store` the store is only a source of content the user didn't ask
+to capture into, so it is opened only if the plan needs content it would
+serve; then the refusal names it.
+
+### A configured store that couldn't be opened is named as the reason
+
+Through 1.0.26 the commands that refused gave another reason: `c4 id -s`
+and `c4 FILE` printed "Warning: store error: …" and then "-s needs a
+content store and none is configured"; `c4 patch -r` said "no content
+store configured"; `c4 diff -r` said the pre-patch description was "not
+found in store"; a description over a base (`c4 patch`, `c4 split`) said
+"no content source to read it from"; `c4 cat` said "Error opening store".
+Each now says "the configured content store couldn't be opened", with the
+store and the cause.
+
 ### ⚠ `c4 paths` wrote names a c4m can't hold, and then wrote nothing at all
 
 Through 1.0.26, a path list holding an absolute path, a `../` or `./`

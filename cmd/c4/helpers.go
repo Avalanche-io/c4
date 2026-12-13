@@ -42,7 +42,10 @@ func loadManifestFromStore(path string) (*c4m.Manifest, error) {
 		return nil, err
 	}
 	defer f.Close()
-	s, _ := store.OpenStore()
+	// The store is read only if the description names a base; a
+	// configured store that couldn't be opened then names itself in the
+	// error, and a description with no base never touches it.
+	s := storeOrUnopened()
 	if s == nil {
 		return c4m.DecodeResolved(f, nil)
 	}

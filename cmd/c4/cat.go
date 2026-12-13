@@ -51,10 +51,7 @@ func runCat(args []string) {
 		fatalf("Error: invalid C4 ID: %v", err)
 	}
 
-	s, err := store.OpenStore()
-	if err != nil {
-		fatalf("Error opening store: %v", err)
-	}
+	s := openConfiguredStoreOrExit()
 	if s == nil {
 		fatalf("Error: no content store configured.\nSet C4_STORE=/path/to/store or s3://bucket/prefix")
 	}
@@ -76,7 +73,7 @@ func catFile(path string, ergonomic, recursive bool) {
 		os.Stdout.Write(data)
 		return
 	}
-	m := parseShown(data, openStoreOrNil())
+	m := parseShown(data, storeOrUnopened())
 	if m == nil {
 		// Not c4m — the formatting flags have nothing to act on.
 		os.Stdout.Write(data)
@@ -87,7 +84,7 @@ func catFile(path string, ergonomic, recursive bool) {
 	if recursive {
 		// A nil store expands nothing and names every collapsed directory
 		// as missing: -r without a store is a partial answer, not a quiet one.
-		m, missing = expandListings(m, openStoreOrNil(), nil)
+		m, missing = expandListings(m, storeOrUnopened(), nil)
 	}
 
 	outputManifest(m, ergonomic)
@@ -273,16 +270,6 @@ func parseShown(data []byte, src store.Store) *c4m.Manifest {
 		return nil
 	}
 	return m
-}
-
-// openStoreOrNil opens the configured store, returning nil on error or if
-// no store is configured. Unlike getOrSetupStore, this never prompts.
-func openStoreOrNil() store.Store {
-	s, err := store.OpenStore()
-	if err != nil || s == nil {
-		return nil
-	}
-	return s
 }
 
 func looksLikeC4ID(s string) bool {
