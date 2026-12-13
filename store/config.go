@@ -214,7 +214,7 @@ func configFilePath() string {
 // from then on no store was configured: c4 cat said "no content store
 // configured", and c4 id -s in a terminal offered to make ~/.c4/store, a
 // second store (measured with c4 1.0.26; store split race, decided
-// 2026-11-16 by the release lead; reversible). No object name starts "co"
+// 2026-11-16; reversible). No object name starts "co"
 // (every C4 ID starts "c4"), so a split files nothing else there.
 //
 // The displaced file is only read: SetupDefaultStore writes the root's,

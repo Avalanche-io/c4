@@ -4,7 +4,7 @@
 
 The maintainer, 2026-11-03: "Isn't there a way to use the cli to get a hand
 edited c4m file to be canonical? Like a gofmt inspired tool?", then "Yes
-unless the c4 lead comes up with an issue we should have the normalizer do
+unless [a reviewer] comes up with an issue we should have the normalizer do
 the tree walk fixes as well."
 
 ## What the line did (measured on 06f5f8f and 9b11f40)

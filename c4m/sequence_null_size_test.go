@@ -13,7 +13,7 @@ import (
 // whose size is unknown makes the total unknown, as a null child does a
 // directory's size. Through 2026-11-13 the frame's -1 was added in: four
 // 6-byte frames with one unknown folded to size 17, a known and wrong value
-// (decided 2026-11-13 by the release lead; reversible).
+// (decided 2026-11-13; reversible).
 func TestSequenceSizeIsNullWhenAFrameSizeIsNull(t *testing.T) {
 	ts := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	build := func(nullFrame int) *Manifest {

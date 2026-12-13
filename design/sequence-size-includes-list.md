@@ -1,7 +1,7 @@
 # A folded range's size counts its ID list
 
 Status: implemented on branch `sequence-size-includes-list` (decided
-2026-11-13 by the release lead; reversible). Shared fixture:
+2026-11-13; reversible). Shared fixture:
 `c4m/testdata/sequence-size-vector/`.
 
 ## The rulings

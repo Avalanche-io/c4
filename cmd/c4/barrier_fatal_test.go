@@ -18,7 +18,7 @@ import (
 // or to write the c4m, with rc 0, while the store held none of it: c4 cat
 // of the claimed ID said "content not found".
 //
-// The barrier is made to fail as the release lead measured it: the store's
+// The barrier is made to fail as it was measured: the store's
 // root holds a c4/ shard folder its owner can't write, so a Put lands its
 // temp file in the root and the barrier's rename into c4/ is refused.
 

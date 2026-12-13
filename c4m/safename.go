@@ -191,7 +191,7 @@ func tier2Unescape(c byte) (byte, bool) {
 // is the same on every runtime: through 2026-11-13 it followed whichever
 // Unicode the building Go carried (13.0 on Go 1.16, 17.0 on Go 1.27), and
 // a code point a later version assigned changed the IDs of names holding
-// it (decided 2026-11-13 by the release lead; reversible).
+// it (decided 2026-11-13; reversible).
 func isPrintable(r rune) bool {
 	lo, hi := 0, len(printableRanges)
 	for lo < hi {

@@ -1203,8 +1203,7 @@ built with no longer changes how a name is written. Non-ASCII spaces (U+00A0, U+
 separator but U+0020) and code points unassigned in 17.0.0, such as
 U+0378, were escaped and stay escaped. With the ports' matching changes,
 every implementation writes a name as Go does. The shared vector is
-`c4m/testdata/safename-vector/`. Decided 2026-11-16 by the release lead;
-reversible.
+`c4m/testdata/safename-vector/`. Decided 2026-11-16; reversible.
 
 ### ⚠ `c4 id -s` never names content the store doesn't hold
 
@@ -1343,8 +1342,8 @@ a write racing a split can still leave a second copy with the same bytes.
 `Open` searches again when the file it found is moved down before it opens
 it. A split now moves only objects: before, it filed every other non-dot
 file under a two-character directory, such as `~/.c4/config` in a store
-rooted at `~/.c4`, or a file a user left in the store. Decided 2026-11-16
-by the release lead; reversible (`design/store-split-race.md`). `Open`'s search again is bounded at 90 passes, one per
+rooted at `~/.c4`, or a file a user left in the store. Decided 2026-11-16;
+reversible (`design/store-split-race.md`). `Open`'s search again is bounded at 90 passes, one per
 character of a C4 ID, and ends as not found.
 
 **A config the split displaced is read where it lies.** A store rooted at
@@ -1355,7 +1354,7 @@ configured: `c4 cat` said "no content store configured", and `c4 id -s`
 in a terminal offered to create `~/.c4/store`, a second store (measured
 with c4 1.0.26). Now, when `~/.c4/config` does not exist, `~/.c4/co/config`
 is read. It is never written, moved back or removed. When both exist the
-root's is read. Decided 2026-11-16 by the release lead.
+root's is read. Decided 2026-11-16.
 
 ### On Windows, storing content another process was storing failed ⚠
 

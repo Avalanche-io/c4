@@ -1,7 +1,6 @@
 # The tree store's split race
 
-Status: fixed 2026-11-16 (decided 2026-11-16 by the release lead;
-reversible). Found as F2 of a review of the store's garbage collection (2026-11-16).
+Status: fixed 2026-11-16 (decided 2026-11-16; reversible). Found as F2 of a review of the store's garbage collection (2026-11-16).
 
 ## The fault
 
@@ -251,8 +250,8 @@ object. The default store is `~/.c4/store`, so only a hand-written
 `store = ~/.c4` reaches this. A config already at `co/config` is read
 where it lies when `~/.c4/config` does not exist (`configReadPath`). It is
 never written, moved back or removed, and when both exist the root's is
-read: it is the file c4 writes, so the newer. Decided 2026-11-16 by the
-release lead (`TestConfigDisplacedBySplitIsReadWhereItLies`).
+read: it is the file c4 writes, so the newer. Decided 2026-11-16
+(`TestConfigDisplacedBySplitIsReadWhereItLies`).
 
 ## Same-ID publishers on Windows
 

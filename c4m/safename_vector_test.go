@@ -97,7 +97,7 @@ func TestSafeNameVector(t *testing.T) {
 	// SafeName's printable test is pinned to one Unicode version
 	// (printable-<version>.txt), so every Go release writes every case the
 	// same way and the recorded version is the pinned one (decided
-	// 2026-11-13 by the release lead; reversible).
+	// 2026-11-13; reversible).
 	for name, want := range files {
 		got, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {

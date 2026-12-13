@@ -51,7 +51,7 @@ and the test fails if a file differs from what the library writes).
 | c4m-swift      | 14 / 31: the same twelve plus U+FFFE; invalid UTF-8 can't be held in a Swift String                       | 27 / 31      | differs                            |
 | libc4          | 18 / 31: the same thirteen written raw                                                                    | 31 / 31      | differs                            |
 
-## Decided 2026-11-13 (by the release lead; reversible)
+## Decided 2026-11-13 (reversible)
 
 - **The Unicode version is pinned to 17.0.0.** Printable means
   `unicode.IsPrint` at Unicode 17.0.0 (letters, marks, numbers,
