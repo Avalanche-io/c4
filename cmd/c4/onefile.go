@@ -28,7 +28,7 @@ func refuseOneFile(verb string, paths ...rolePath) {
 		for j := i + 1; j < len(paths); j++ {
 			a, b := paths[i], paths[j]
 			if sameFile(a.path, b.path) || newNamesAreOneFile(a.path, b.path) {
-				fatalf("Error: %s %s and %s %s are one file; %s writes each in full, so one would replace the other. Use different files; nothing was written.",
+				fatalf("Error: %s %s and %s %s are one file, so %s would write one over the other. Use different files; nothing was written.",
 					a.role, a.path, b.role, b.path, verb)
 			}
 		}
