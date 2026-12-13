@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"io/ioutil"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
 )
 
@@ -374,6 +376,99 @@ func TestLibraryFoldOfSiblingTreesIsTheScan(t *testing.T) {
 			}
 			if got.String() != scanned {
 				t.Errorf("the fold:\n%s\nthe -S scan:\n%s", got.String(), scanned)
+			}
+		})
+	}
+}
+
+// rangeFrames gives the paths, under folder, of the frames a range line
+// names ("f.[0001-0003].exr": f.0001.exr to f.0003.exr).
+func rangeFrames(t *testing.T, folder, name string) []string {
+	t.Helper()
+	open, close := strings.Index(name, "["), strings.Index(name, "]")
+	dash := strings.Index(name, "-")
+	if open < 0 || close < open || dash < open || dash > close {
+		t.Fatalf("range name %q", name)
+	}
+	first, last := name[open+1:dash], name[dash+1:close]
+	var start, end int
+	if _, err := fmt.Sscanf(first, "%d", &start); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fmt.Sscanf(last, "%d", &end); err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for n := start; n <= end; n++ {
+		out = append(out, filepath.Join(folder, fmt.Sprintf("%s%0*d%s", name[:open], len(first), n, name[close+1:])))
+	}
+	return out
+}
+
+// Every range line of a -S scan carries the C4 ID of its own folder's
+// frames, read from disk; two range lines carry one C4 ID only when their
+// frames are byte for byte the same; and in the shot tree each of the four
+// frame folders holds exactly one range, four different C4 IDs. Through
+// 1.0.26 the two shots' ranges both carried the second shot's C4 ID.
+func TestScanGivesEachRangeItsOwnFolderFrames(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX modes")
+	}
+	bin := buildC4(t)
+	env := map[string]string{"C4_STORE": filepath.Join(t.TempDir(), "store")}
+	for _, name := range siblingNames() {
+		t.Run(name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), name)
+			buildSiblingTree(t, root, siblingTrees[name], sameContent[name])
+			out, stderr, code := runC4WithEnv(t, bin, env, "id", "-S", root+"/")
+			if code != 0 {
+				t.Fatalf("c4 id -S: exit %d: %s", code, stderr)
+			}
+			m, err := c4m.Unmarshal([]byte(out))
+			if err != nil {
+				t.Fatal(err)
+			}
+			paths := entryPathList(m.Entries)
+			byID := map[c4.ID]string{} // a range's C4 ID -> its frames' bytes
+			perFolder := map[string][]c4.ID{}
+			for i, e := range m.Entries {
+				if !e.IsSequence {
+					continue
+				}
+				folder := strings.TrimSuffix(paths[i], e.Name)
+				var ids strings.Builder
+				var data []byte
+				for _, p := range rangeFrames(t, filepath.Join(root, filepath.FromSlash(folder)), e.Name) {
+					b, err := ioutil.ReadFile(p)
+					if err != nil {
+						t.Fatalf("%s names %s, which isn't there: %v", paths[i], p, err)
+					}
+					ids.WriteString(c4.Identify(bytes.NewReader(b)).String())
+					data = append(append(data, b...), 0)
+				}
+				if want := c4.Identify(strings.NewReader(ids.String())); e.C4ID != want {
+					t.Errorf("%s: C4 ID %s, but its folder's frames give %s", paths[i], e.C4ID, want)
+				}
+				if prev, ok := byID[e.C4ID]; ok && prev != string(data) {
+					t.Errorf("%s: C4 ID %s is another range's, whose frames differ", paths[i], e.C4ID)
+				}
+				byID[e.C4ID] = string(data)
+				perFolder[folder] = append(perFolder[folder], e.C4ID)
+			}
+			if name != "shots" {
+				return
+			}
+			seen := map[c4.ID]string{}
+			for _, f := range []string{"shots/s010/comp/", "shots/s010/plates/bg/", "shots/s020/comp/", "shots/s020/plates/bg/"} {
+				if len(perFolder[f]) != 1 {
+					t.Errorf("%s holds %d ranges, want 1", f, len(perFolder[f]))
+					continue
+				}
+				id := perFolder[f][0]
+				if other, ok := seen[id]; ok {
+					t.Errorf("%s and %s carry one range C4 ID", other, f)
+				}
+				seen[id] = f
 			}
 		})
 	}
