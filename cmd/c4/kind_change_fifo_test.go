@@ -36,7 +36,7 @@ func TestPatchKindChangeRefusesANamedPipe(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "patch", filepath.Join(root, "t1.c4m"), d+"/")
-	cmd.Env = childEnv(env)
+	cmd.Env = childEnv(t, env)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	err := cmd.Run()

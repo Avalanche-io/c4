@@ -57,7 +57,7 @@ func settledTree(t *testing.T, dir string, files map[string]string) {
 // and text (a scan of a real tree), and a destination holding prior.
 func moveCopyCase(t *testing.T, bin string, prior, target map[string]string) (env map[string]string, tgtC4m, tgtText, dest string) {
 	t.Helper()
-	root := t.TempDir()
+	root := scratchDir(t)
 	env = map[string]string{"HOME": filepath.Join(root, "home"), "C4_STORE": filepath.Join(root, "store")}
 	os.MkdirAll(env["HOME"], 0o755)
 	os.MkdirAll(env["C4_STORE"], 0o755)
@@ -117,6 +117,7 @@ func TestPatchMovesNoBytesTheTargetStillNeeds(t *testing.T) {
 				}
 				if flags == nil {
 					revertCommand(t, stderr) // with the store, a prior state is reported
+					requireStored(t, env["C4_STORE"], priorState(t, stderr))
 				}
 				revertIfStored(t, bin, env, stderr, dest, prior)
 			})
@@ -138,6 +139,7 @@ func TestPatchRevertRestoresTheTreeAMoveOverwrote(t *testing.T) {
 			}
 			_, stderr, _ = runC4WithEnv(t, bin, env, "patch", tgtC4m, dest+"/")
 			revertCommand(t, stderr) // the run must report a prior state
+			requireStored(t, env["C4_STORE"], priorState(t, stderr))
 
 			onDisk := map[string]bool{}
 			filepath.Walk(dest, func(p string, info os.FileInfo, err error) error {
@@ -269,6 +271,7 @@ func TestPatchRenumberingAndRotatingLoseNothing(t *testing.T) {
 					}
 					if flags == nil {
 						revertCommand(t, stderr)
+						requireStored(t, env["C4_STORE"], priorState(t, stderr))
 					}
 					revertIfStored(t, bin, env, stderr, dest, prior)
 				})

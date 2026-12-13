@@ -395,7 +395,7 @@ func TestCatFromStore(t *testing.T) {
 func runC4WithEnv(t *testing.T, bin string, env map[string]string, args ...string) (string, string, int) {
 	t.Helper()
 	cmd := exec.Command(bin, args...)
-	cmd.Env = childEnv(env)
+	cmd.Env = childEnv(t, env)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

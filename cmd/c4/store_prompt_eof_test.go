@@ -36,7 +36,7 @@ func TestIDStoreWithStdinAtDevNullCreatesNoStore(t *testing.T) {
 	}
 	defer devnull.Close()
 	cmd := exec.Command(bin, "id", "-s", dir)
-	cmd.Env = childEnv(map[string]string{"HOME": home, "USERPROFILE": home})
+	cmd.Env = childEnv(t, map[string]string{"HOME": home, "USERPROFILE": home})
 	cmd.Stdin = devnull
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

@@ -27,7 +27,7 @@ func limited(t *testing.T, blocks int, out string, env map[string]string, bin st
 	t.Helper()
 	script := fmt.Sprintf(`ulimit -f %d; exec "$@"`, blocks)
 	cmd := exec.Command("sh", append([]string{"-c", script, "sh", bin}, args...)...)
-	cmd.Env = childEnv(env)
+	cmd.Env = childEnv(t, env)
 	if out != "" {
 		f, err := os.Create(out)
 		if err != nil {

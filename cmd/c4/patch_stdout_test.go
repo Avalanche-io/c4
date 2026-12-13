@@ -36,7 +36,7 @@ var stdoutStamp = time.Date(2021, 3, 4, 5, 6, 0, 0, time.UTC)
 // one fixed time, and t and d as folders at that time.
 func newStdoutCase(t *testing.T, bin string, files map[string]string) *stdoutCase {
 	t.Helper()
-	c := &stdoutCase{bin: bin, root: t.TempDir(), home: t.TempDir()}
+	c := &stdoutCase{bin: bin, root: scratchDir(t), home: scratchDir(t)}
 	c.st = filepath.Join(c.root, "store")
 	for rel, body := range files {
 		p := filepath.Join(c.root, filepath.FromSlash(rel))
@@ -214,6 +214,7 @@ func TestPatchStdoutOnSuccessIsTheChangeset(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("rc %d: %s", code, stderr)
 		}
+		requireStored(t, c.st, priorState(t, stderr))
 		cs := c.path("changeset.c4m")
 		ioutil.WriteFile(cs, []byte(out), 0644)
 		// -r prints the reverse changeset: what c4 diff writes from the

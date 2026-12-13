@@ -78,7 +78,12 @@ func runWith(t *testing.T, bin string, pathDirs []string, workdir, stdin string,
 	cmd.Stdin = strings.NewReader(stdin)
 	env := []string{
 		"PATH=" + strings.Join(pathDirs, string(os.PathListSeparator)),
-		"C4_STORE=" + t.TempDir(),
+		"C4_STORE=" + scratchDir(t),
+	}
+	for _, kv := range extraEnv {
+		if strings.HasPrefix(kv, "C4_STORE=") {
+			checkStoreEnv(t, strings.TrimPrefix(kv, "C4_STORE="))
+		}
 	}
 	for _, kv := range os.Environ() {
 		key := strings.SplitN(kv, "=", 2)[0]

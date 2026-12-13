@@ -28,7 +28,7 @@ type splitFixture struct {
 
 func newSplitFixture(t *testing.T, bin string) splitFixture {
 	t.Helper()
-	dir := t.TempDir()
+	dir := scratchDir(t)
 	env := map[string]string{"HOME": filepath.Join(dir, "home"), "C4_STORE": filepath.Join(dir, "st")}
 	os.MkdirAll(env["HOME"], 0o755)
 	tree := func(name string, files map[string]string) string {

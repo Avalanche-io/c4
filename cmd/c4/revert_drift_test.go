@@ -64,6 +64,9 @@ func forwardFiles(t *testing.T, bin string, noStore bool, files map[string]strin
 	if code != 0 {
 		t.Fatalf("forward patch: rc %d: %s", code, stderr)
 	}
+	if !noStore {
+		requireStored(t, c.st, priorState(t, stderr))
+	}
 	cs := c.path("changeset.c4m")
 	if err := ioutil.WriteFile(cs, []byte(out), 0644); err != nil {
 		t.Fatal(err)
@@ -144,14 +147,16 @@ func TestRevertByChangesetWarnsOnlyOnDrift(t *testing.T) {
 		start := c.scan(t, c.path("d"))
 		before := c.describe(t, c.path("d"), "before.c4m", true)
 		target := c.describe(t, c.path("t"), "T.c4m", true)
-		if _, stderr, code := c.run(t, "patch", target, c.path("d")+"/"); code != 0 {
+		_, stderr, code := c.run(t, "patch", target, c.path("d")+"/")
+		if code != 0 {
 			t.Fatalf("forward patch: rc %d: %s", code, stderr)
 		}
+		requireStored(t, c.st, priorState(t, stderr))
 		cs := c.path("diff.c4m")
 		if err := ioutil.WriteFile(cs, []byte(c.diff(t, before, target)), 0644); err != nil {
 			t.Fatal(err)
 		}
-		_, stderr, code := c.run(t, "patch", "-r", "--dry-run", cs, c.path("d")+"/")
+		_, stderr, code = c.run(t, "patch", "-r", "--dry-run", cs, c.path("d")+"/")
 		if code != 0 || strings.Contains(stderr, driftWarning) {
 			t.Errorf("unchanged: rc %d, want 0 and no drift warning:\n%s", code, stderr)
 		}

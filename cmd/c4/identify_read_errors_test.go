@@ -28,7 +28,7 @@ func runC4Stdin(t *testing.T, bin string, env map[string]string, in string, args
 	}
 	defer f.Close()
 	cmd := exec.Command(bin, args...)
-	cmd.Env = childEnv(env)
+	cmd.Env = childEnv(t, env)
 	cmd.Stdin = f
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout

@@ -55,7 +55,7 @@ func TestStoreFlagRefusesWithoutAStore(t *testing.T) {
 func runC4WithStdinEnv(t *testing.T, bin string, env map[string]string, stdin string, args ...string) (string, string, int) {
 	t.Helper()
 	cmd := exec.Command(bin, args...)
-	cmd.Env = childEnv(env)
+	cmd.Env = childEnv(t, env)
 	cmd.Stdin = strings.NewReader(stdin)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

@@ -65,11 +65,11 @@ func TestChildEnvGivesAHomeToBothPlatforms(t *testing.T) {
 		}
 		return v
 	}
-	env := childEnv(map[string]string{"HOME": "/tmp/own-home"})
+	env := childEnv(t, map[string]string{"HOME": "/tmp/own-home"})
 	if got := last(env, "USERPROFILE"); got != "/tmp/own-home" {
 		t.Errorf("USERPROFILE = %q, want the test's own HOME", got)
 	}
-	env = childEnv(map[string]string{"HOME": "/tmp/h", "USERPROFILE": "/tmp/p"})
+	env = childEnv(t, map[string]string{"HOME": "/tmp/h", "USERPROFILE": "/tmp/p"})
 	if got := last(env, "USERPROFILE"); got != "/tmp/p" {
 		t.Errorf("USERPROFILE = %q, want the test's own USERPROFILE", got)
 	}
