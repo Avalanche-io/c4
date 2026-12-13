@@ -2,6 +2,7 @@ package c4m
 
 import (
 	"bytes"
+	"crypto/sha512"
 	"fmt"
 	"io"
 	"sort"
@@ -190,12 +191,20 @@ func (m *Manifest) ComputeC4ID() c4.ID {
 	canonical := m.Copy()
 	canonical.Canonicalize()
 
-	pr, pw := io.Pipe()
-	go func() {
-		err := canonical.WriteCanonical(pw)
-		pw.CloseWithError(err)
-	}()
-	return c4.Identify(pr)
+	// The canonical text goes straight into the hash: the same bytes
+	// c4.Identify would read, and the same ID (SHA-512 of them). Through
+	// the 1.0.27 work this went through a goroutine and an io.Pipe that
+	// c4.Identify read with a fresh 32 KB copy buffer, per call; with one
+	// call per derived folder that was most of a large merge's time and
+	// memory. A hash never fails a write, and refusePathNames is checked
+	// above, so the error branch only guards.
+	h := sha512.New()
+	if err := canonical.WriteCanonical(h); err != nil {
+		return c4.ID{}
+	}
+	var id c4.ID
+	copy(id[:], h.Sum(nil))
+	return id
 }
 
 // Canonicalize resolves each null directory size its listed children
