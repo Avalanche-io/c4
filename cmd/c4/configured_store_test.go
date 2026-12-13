@@ -254,6 +254,18 @@ func TestNoStoreUsesABrokenStoreOnlyWhenItNeedsIt(t *testing.T) {
 			t.Errorf("extra.txt wasn't removed: the patch didn't run")
 		}
 	})
+	t.Run("a folder source: the plan needs nothing from the store", func(t *testing.T) {
+		w, _ := os.MkdirTemp(f.dir, "w")
+		dest := filepath.Join(w, "dest")
+		copyFixtureTree(t, f.tree, dest)
+		_, stderr, code := runC4Env(t, f.bin, f.env(t, "file"), "", "patch", "--no-store", f.tree2+"/", dest+"/")
+		if code != 0 {
+			t.Fatalf("exit %d:\n%s", code, stderr)
+		}
+		if b, err := os.ReadFile(filepath.Join(dest, "c.txt")); err != nil || string(b) != "c\n" {
+			t.Errorf("DEST wasn't patched from the folder: %v", err)
+		}
+	})
 	t.Run("the plan needs content only the store has", func(t *testing.T) {
 		w, _ := os.MkdirTemp(f.dir, "w")
 		dest := filepath.Join(w, "dest")
@@ -265,6 +277,9 @@ func TestNoStoreUsesABrokenStoreOnlyWhenItNeedsIt(t *testing.T) {
 		}
 		if !strings.Contains(stderr, storeOpenText) || !strings.Contains(stderr, "not-a-store") {
 			t.Errorf("the refusal doesn't name the store's open error:\n%s", stderr)
+		}
+		if strings.Contains(stderr, "Missing content") || strings.Contains(stderr, "missing content") {
+			t.Errorf("the refusal calls the content missing; the store couldn't be opened:\n%s", stderr)
 		}
 		if after := treeState(t, w); after != before {
 			t.Errorf("the refusal changed DEST")
