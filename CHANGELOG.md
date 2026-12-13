@@ -28,10 +28,10 @@ content). `c4 id -S -s` of the two shots recorded every frame with nulls
 fold only among the files of one folder; a scan of a tree with no frame
 name in two folders is byte for byte what it was. To tell whether a c4m
 written with `-S` by 1.0.26 or earlier is affected: rescan the tree with
-this version and compare; without the tree, it is affected if a folder
-holds two range lines of one name, or a folder is listed with no children
-beside a range whose frames it doesn't hold, and it may be affected
-wherever the same range name appears in two folders.
+this version and compare. Without the tree: it is affected if a folder
+holds two range lines of one name, or if a folder that held frames is
+listed with no children; and it may be affected wherever one range name
+appears in two folders (the two shots above look right and aren't).
 
 ### ⚠ `c4m.DetectSequences` left the folders above a range as unfolded
 
