@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,9 +25,20 @@ func TestMergeVectorInputs(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		return
 	}
+	// A file with no permissions is still readable by root, so its C4 ID
+	// would not be null.
+	if os.Geteuid() == 0 {
+		t.Skip("running as root: an unreadable file can be read")
+	}
 	tl := time.Date(2026, 1, 2, 9, 4, 5, 0, time.UTC)
 	tr := time.Date(2026, 1, 3, 10, 5, 6, 0, time.UTC)
-	type sides struct{ local, remote []changesetTreeEntry }
+	// unreadable names the files made unreadable before each side is
+	// scanned, so the scan records them with a null C4 ID.
+	type sides struct {
+		local, remote []changesetTreeEntry
+		unreadable    []string
+	}
+	b20, b30 := strings.Repeat("a", 19)+"\n", strings.Repeat("b", 29)+"\n"
 	cases := map[string]sides{
 		// No conflict: one folder, a file added on each side.
 		"flat-add": {
@@ -71,12 +83,30 @@ func TestMergeVectorInputs(t *testing.T) {
 			local:  []changesetTreeEntry{{"sub/", "", tl}, {"sub/a.txt", "a\n", tl}, {"sub/x.txt", "one\n", tl}},
 			remote: []changesetTreeEntry{{"sub/", "", tr}, {"sub/b.txt", "b\n", tr}, {"sub/x.txt", "two\n", tr}},
 		},
+		// One name, unreadable on each side, so each scan records it with a
+		// null C4 ID: 20 bytes on one side and 30 on the other, both orders.
+		// Their lines differ, so they are not the same change.
+		"null-id": {
+			local:      []changesetTreeEntry{{"a.txt", b20, tl}},
+			remote:     []changesetTreeEntry{{"a.txt", b30, tr}},
+			unreadable: []string{"a.txt"},
+		},
+		"null-id-swapped": {
+			local:      []changesetTreeEntry{{"a.txt", b30, tl}},
+			remote:     []changesetTreeEntry{{"a.txt", b20, tr}},
+			unreadable: []string{"a.txt"},
+		},
 	}
 	vec := filepath.Join("..", "c4m", "testdata", "merge-vector")
 	for name, c := range cases {
 		for side, entries := range map[string][]changesetTreeEntry{"local.c4m": c.local, "remote.c4m": c.remote} {
 			root := filepath.Join(t.TempDir(), "tree")
 			writeChangesetTree(t, root, entries)
+			for _, u := range c.unreadable {
+				if err := os.Chmod(filepath.Join(root, u), 0); err != nil {
+					t.Fatal(err)
+				}
+			}
 			m, err := NewGenerator().GenerateFromPath(root)
 			if err != nil {
 				t.Fatal(err)

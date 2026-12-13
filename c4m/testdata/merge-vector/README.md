@@ -13,15 +13,19 @@ what the merge gives:
 
 ## Cases
 
-| Case              | local                                       | remote                                 | What it pins                                                                                                                           |
-| ----------------- | ------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `flat-add`        | `sub/a.txt`                                 | `sub/b.txt`                            | no conflict; `sub/` is derived from what it holds and takes the merge's time                                                           |
-| `nested`          | `deep/x/a.txt`, `same/s.txt`, `onlyL/o.txt` | `deep/x/b.txt`, `same/s.txt`           | `deep/x/` and `deep/` above it are derived; `same/` (alike on both sides) and `onlyL/` (one side only) keep their lines, time included |
-| `kind-file-dir`   | the file `name`, `keep.txt`                 | the folder `name/` holding `inner.txt` | a file and a folder of one name are a conflict on `name`; both are kept as they are, neither renamed                                   |
-| `kind-dir-file`   | the folder `name/`                          | the file `name`                        | the same, the other order                                                                                                              |
-| `kind-deep`       | `sub/name`                                  | `sub/name/inner.txt`                   | the same, one folder down; `sub/` is derived holding both                                                                              |
-| `content`         | `a.txt` "one"                               | `a.txt` "two"                          | one name, two contents: a conflict; the newer (remote) keeps the name, the other is kept as `a.txt.conflict`                           |
-| `folder-both-add` | `sub/a.txt`, `sub/x.txt` "one"              | `sub/b.txt`, `sub/x.txt` "two"         | a content conflict inside a folder both sides add to; `sub/` keeps its line in place, holds all four files, and is derived from them   |
+| Case              | local                                       | remote                                 | What it pins                                                                                                                                |
+| ----------------- | ------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flat-add`        | `sub/a.txt`                                 | `sub/b.txt`                            | no conflict; `sub/` is derived from what it holds and takes the merge's time                                                                |
+| `nested`          | `deep/x/a.txt`, `same/s.txt`, `onlyL/o.txt` | `deep/x/b.txt`, `same/s.txt`           | `deep/x/` and `deep/` above it are derived; `same/` (alike on both sides) and `onlyL/` (one side only) keep their lines, time included      |
+| `kind-file-dir`   | the file `name`, `keep.txt`                 | the folder `name/` holding `inner.txt` | a file and a folder of one name are a conflict on `name`; both are kept as they are, neither renamed                                        |
+| `kind-dir-file`   | the folder `name/`                          | the file `name`                        | the same, the other order                                                                                                                   |
+| `kind-deep`       | `sub/name`                                  | `sub/name/inner.txt`                   | the same, one folder down; `sub/` is derived holding both                                                                                   |
+| `content`         | `a.txt` "one"                               | `a.txt` "two"                          | one name, two contents: a conflict; the newer (remote) keeps the name, the other is kept as `a.txt.conflict`                                |
+| `folder-both-add` | `sub/a.txt`, `sub/x.txt` "one"              | `sub/b.txt`, `sub/x.txt` "two"         | a content conflict inside a folder both sides add to; `sub/` keeps its line in place, holds all four files, and is derived from them        |
+| `null-id`         | `a.txt`, 20 bytes, unreadable               | `a.txt`, 30 bytes, unreadable          | two files whose C4 IDs are null, with different lines: a conflict; the newer (remote) keeps the name, the other is kept as `a.txt.conflict` |
+| `null-id-swapped` | `a.txt`, 30 bytes, unreadable               | `a.txt`, 20 bytes, unreadable          | the same, with the sizes exchanged                                                                                                          |
+
+In `null-id` and `null-id-swapped` each `a.txt` is unreadable when its tree is scanned, so the scan records it with a null C4 ID. Its mode is null (`-`) as well, because this line's scanner records an unreadable file's mode as null. If that rule changes, those lines change, and the vector is regenerated.
 
 ## What every implementation must do
 
