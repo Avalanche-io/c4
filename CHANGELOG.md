@@ -964,23 +964,28 @@ find it. It fails with the old barrier.
 
 ### Repairing a chain an older `c4 diff >>` grew
 
-A chain grown with `c4 diff … >> FILE.c4m` on 1.0.26 or earlier may end
-with a bare C4 ID, which 1.0.27 refuses ("empty patch section"). This
-removes that line, and only that line:
+A chain grown with `c4 diff … >> FILE.c4m` on 1.0.26 or earlier ends with
+a bare C4 ID, and where two or more patches were appended, one patch's
+trailing ID stands on the line before the next one's opening ID. `c4 id`,
+`diff`, `merge`, `paths`, `intersect` and `explain` refuse such a chain
+("empty patch section"), in 1.0.26 and 1.0.27 alike; `log`, `patch`,
+`split` and `cat` read it. This removes a bare C4 ID that ends the file and
+the first of two on consecutive lines, and nothing else:
 
 ```bash
-if tail -n 1 FILE.c4m | grep -qE '^c4[1-9A-HJ-NP-Za-km-z]{88}$'; then
-  sed '$d' FILE.c4m > FILE.c4m.tmp && mv FILE.c4m.tmp FILE.c4m
-fi
+awk 'function bare(s) { return length(s) == 90 && s ~ /^c4[1-9A-HJ-NP-Za-km-z]+$/ }
+     NR > 1 { if (!(bare(prev) && bare($0))) print prev }
+     { prev = $0 }
+     END { if (NR > 0 && !bare(prev)) print prev }' FILE.c4m > FILE.c4m.tmp && mv FILE.c4m.tmp FILE.c4m
 ```
 
 Or run `c4 patch FILE.c4m > fixed.c4m` for one plain c4m of the final
-state, without the history. The guard deletes nothing else: a decoder reads
-a line of exactly 90 characters as a bare C4 ID and a longer one as a
+state, without the history. The repair deletes nothing else: a decoder
+reads a line of exactly 90 characters as a bare C4 ID and a longer one as a
 range's ID list, and the shortest list, two members, is 180 characters.
-`TestTrailingIDRepair` runs this text over the 1.0.24 chain (now in
-`c4m/testdata/legacy/`, from master) and four healthy files, and checks
-that `c4 patch` flattens the chain unrepaired.
+`TestTrailingIDRepair` runs this text over the 1.0.24 chain and a chain
+1.0.26 grew with two appends (both in `c4m/testdata/legacy/`), and four
+healthy files, and checks that `c4 patch` flattens each chain unrepaired.
 
 ### ⚠ A time inside the epoch second is null: one description ID again
 
