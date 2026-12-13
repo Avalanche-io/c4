@@ -1,0 +1,21 @@
+name: Measure (not for merging)
+
+# The revert drift test, verbose, on every OS, on its PR's exact head. Throwaway.
+on:
+  pull_request:
+
+jobs:
+  verbose:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+      - name: TestRevertByChangesetWarnsOnlyOnDrift, verbose
+        run: go test -count=1 -v -run TestRevertByChangesetWarnsOnlyOnDrift ./cmd/c4/
