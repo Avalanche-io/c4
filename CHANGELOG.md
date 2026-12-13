@@ -2,6 +2,31 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ `c4 paths` wrote names a c4m can't hold, and then wrote nothing at all
+
+Through 1.0.26, a path list holding an absolute path, a `../` or `./`
+path, or an empty component (`a//b`) was written as a c4m with a name the
+format forbids ("", `.` or `..`), exit 0. A c4m reader on this line refuses
+such a name. On the 1.0.27 line before this change the encoder refused the
+whole c4m and the error went unseen: one such line made the run write
+nothing, the good lines included, exit 0, with nothing on stderr. Now
+`c4 paths` refuses before writing anything: exit 1, nothing on stdout, and
+each such line named on stderr (the first five, then how many more), with
+a hint that paths are relative to the tree with no leading `./`.
+
+### ⚠ A c4m cut short by a failed write was reported as written
+
+Through 1.0.26, when writing a c4m failed (a full disk, or a file that may
+not grow), `c4 id`, `c4 diff`, `c4 intersect`, `c4 paths`, the changeset
+`c4 patch` prints, and the second file `c4 split` writes ignored the
+failure: the c4m was empty or cut short (for `c4 diff`, the old state's C4
+ID and the patch cut off mid-line) and the command exited 0. Measured
+on 1.0.26 with `ulimit -f`: `c4 id DIR > out.c4m` wrote 0 bytes, exit 0;
+`c4 split` wrote 1024 bytes of a 6.4 KB second file, exit 0; a removal-only
+`c4 patch` made its change and wrote an empty changeset, exit 0. Now each
+says "Error writing …" and exits 1. `c4 patch` names the destination,
+which was changed before the changeset was printed.
+
 ### ⚠ `c4 patch -r CHANGESET DIR` warned of drift on every revert by a changeset file
 
 Through 1.0.26, reverting with the changeset a forward `c4 patch` printed
@@ -1320,8 +1345,10 @@ Now:
 Pinned by the shared `c4m/testdata/name-rule-vector/`, made by the library.
 No scan writes such a name, since a filesystem cannot hold one. `c4 paths`
 could: it turned a `./`-prefixed path list (`find . -type f` output) into
-a `./` directory line. Such a list now gives no output, so strip the
-prefix first: `find . -type f | sed 's|^\./||' | c4 paths`.
+a `./` directory line. Such a list is now refused, naming each such line
+(see "`c4 paths` wrote names a c4m can't hold" above; corrected before
+release, where this said it gave no output), so strip the prefix first:
+`find . -type f | sed 's|^\./||' | c4 paths`.
 
 ## v1.0.26
 
