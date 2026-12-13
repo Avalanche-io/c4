@@ -991,6 +991,18 @@ such a publish now succeeds and leaves no temp file. A failed rename with
 nothing at the name is still an error. Master's fix, the same change (c4
 #179).
 
+Corrected before release: that change looked for the other writer's
+object once, and a refusal can come while the other writer's rename is
+still landing, before its object is visible. Measured on Windows with
+that change: 1 of 1,920,000 concurrent same-ID Puts still failed. Now a
+refused publish looks again after waits of 1, 2, 4 ... 64 ms (127 ms in
+all), and `Put` and a batch `Sync` also retry the rename after each wait;
+`Create`'s writer outside batch mode only looks again, since its temp file
+is already gone. Measured on Windows with this change: 0 of 1,920,000.
+A refusal with nothing at the name after the bound is still an error,
+the rename's own (a read-only store folder still fails with "permission
+denied"), up to 127 ms later than before.
+
 ### A shared changeset vector pins every patch writer to `c4 diff`'s bytes
 
 New conformance fixture `c4m/testdata/changeset-vector/`, master's files
