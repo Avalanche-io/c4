@@ -35,10 +35,15 @@ var emptyID = c4.Identify(bytes.NewReader(nil))
 
 // Missing names a folder whose listing was found nowhere: its path as
 // recorded (slash-separated, ending in "/"), its listing's C4 ID, and why.
+// Err is the store's error when the store couldn't read the listing; it is
+// nil when the listing is absent, there is no store, or the object does
+// not parse as a listing. A caller that must not take an unreadable store
+// for missing content tells the two apart by it.
 type Missing struct {
 	Path string
 	ID   c4.ID
 	Why  string
+	Err  error
 }
 
 // mismatchError is a source's answer to a C4 ID whose bytes do not hash to
@@ -110,14 +115,15 @@ func expand(m *c4m.Manifest, prefix string, src store.Source, dest Dest) (*c4m.M
 			sub = held(dest(path), e.C4ID)
 		}
 		if sub == nil {
-			var why string
+			var miss Missing
 			var err error
-			sub, why, err = fetch(src, e.C4ID)
+			sub, miss, err = fetch(src, e.C4ID)
 			if err != nil {
 				return nil, nil, err
 			}
 			if sub == nil {
-				missing = append(missing, Missing{path, e.C4ID, why})
+				miss.Path, miss.ID = path, e.C4ID
+				missing = append(missing, miss)
 				continue
 			}
 			var more []Missing
@@ -168,30 +174,31 @@ func held(observed *c4m.Manifest, id c4.ID) *c4m.Manifest {
 }
 
 // fetch reads a listing from src, checks it against id, and parses it.
-// One that is absent or does not parse returns nil and why.
-func fetch(src store.Source, id c4.ID) (*c4m.Manifest, string, error) {
+// One that is absent, couldn't be read or does not parse returns nil and
+// why, with the store's error when it couldn't be read.
+func fetch(src store.Source, id c4.ID) (*c4m.Manifest, Missing, error) {
 	if src == nil {
-		return nil, "no store configured", nil
+		return nil, Missing{Why: "no store configured"}, nil
 	}
 	data, err := read(src, id)
 	if err != nil {
 		if _, bad := err.(mismatchError); bad {
-			return nil, "", err
+			return nil, Missing{}, err
 		}
 		// "Not in store" only when the store reports it absent. Through
 		// 1.0.26 every failure read so, and since the store carries its
 		// read errors (#235) an unreadable store was reported as missing
 		// content.
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, "not in store", nil
+			return nil, Missing{Why: "not in store"}, nil
 		}
-		return nil, "can't read it from the store: " + err.Error(), nil
+		return nil, Missing{Why: "can't read it from the store: " + err.Error(), Err: err}, nil
 	}
 	sub, err := c4m.Unmarshal(data)
 	if err != nil || len(sub.Entries) == 0 {
-		return nil, "does not parse as a listing", nil
+		return nil, Missing{Why: "does not parse as a listing"}, nil
 	}
-	return sub, "", nil
+	return sub, Missing{}, nil
 }
 
 // read returns the object src holds for id, refused unless its bytes hash

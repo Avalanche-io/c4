@@ -34,16 +34,30 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 	// file under it hashed. Through 1.0.26 such a folder
 	// was left opaque, so a new destination got it empty and an existing
 	// one kept whatever it held, and the apply reported success.
+	// A listing a source holds but couldn't read is not missing: the plan
+	// is refused naming its C4 ID and the error, before anything else, as
+	// unreadable content is (see contentReadErrors). It used to be reported
+	// as Missing, so a direct caller took an unreadable store for an absent
+	// listing.
 	target, unlisted, err := listings.Expand(target, sourcesOpener{r}, destIn(dirPath))
 	if err != nil {
 		return nil, err
 	}
-	if len(unlisted) > 0 {
-		missing := make([]c4.ID, len(unlisted))
-		for i, u := range unlisted {
-			missing[i] = u.ID
+	var unreadListings []contentReadError
+	var missingListings []c4.ID
+	for _, u := range unlisted {
+		if u.Err != nil {
+			unreadListings = append(unreadListings, contentReadError{u.ID, u.Err})
+			continue
 		}
-		return &Plan{Missing: missing}, nil
+		missingListings = append(missingListings, u.ID)
+	}
+	if len(unreadListings) > 0 {
+		sort.Slice(unreadListings, func(i, j int) bool { return unreadListings[i].id.String() < unreadListings[j].id.String() })
+		return nil, contentReadErrors(unreadListings)
+	}
+	if len(missingListings) > 0 {
+		return &Plan{Missing: missingListings}, nil
 	}
 
 	// A folded range is written as its frames: its ID list, inline or
