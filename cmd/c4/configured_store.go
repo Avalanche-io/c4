@@ -27,7 +27,12 @@ func (e *storeOpenError) Error() string {
 	return "the configured content store couldn't be opened: " + e.cause.Error()
 }
 
-func (e *storeOpenError) Unwrap() error { return e.cause }
+// storeOpenError has no Unwrap: it is never fs.ErrNotExist, whatever its
+// cause. On Windows the cause of a store under a regular file is "the
+// system cannot find the path specified", which is fs.ErrNotExist there,
+// and a planner that settles a missing object by opening it would take
+// the store for one that lacks the content ("Missing content") instead of
+// one that can't be opened.
 
 // openConfiguredStore opens the configured store. It returns nil, nil when
 // none is configured; the store when it opened; and a *storeOpenError when
