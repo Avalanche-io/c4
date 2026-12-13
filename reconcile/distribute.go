@@ -120,6 +120,28 @@ func Distribute(srcPath string, targets ...Target) (*DistributeResult, error) {
 		return filepath.Join(targets[i].(DirTarget).Path, filepath.FromSlash(rel))
 	}
 
+	// Each folder target's root exists afterwards, even for an empty
+	// source, as mkdir -p makes it. One the copy makes takes the source
+	// root's mode and time, set last, as every folder it fills does; one
+	// that already exists (a mount point, say) is left as it is. Through
+	// 1.0.26 an empty source made no folder target at all.
+	var madeRoots []int
+	for _, i := range dirTargets {
+		root := targets[i].(DirTarget).Path
+		if _, err := os.Lstat(root); !os.IsNotExist(err) {
+			continue
+		}
+		mkErr := os.MkdirAll(filepath.Dir(root), 0755)
+		if mkErr == nil {
+			mkErr = os.Mkdir(root, info.Mode().Perm()|0o700)
+		}
+		if mkErr != nil {
+			fail(i, mkErr)
+			continue
+		}
+		madeRoots = append(madeRoots, i)
+	}
+
 	var dirs []string
 	dirEntries := map[string]*c4m.Entry{}
 	for _, e := range manifest.Entries {
@@ -181,6 +203,12 @@ func Distribute(srcPath string, targets ...Target) (*DistributeResult, error) {
 				os.Chmod(dst, e.Mode.Perm())
 			}
 		}
+	}
+
+	for _, i := range madeRoots {
+		root := targets[i].(DirTarget).Path
+		os.Chtimes(root, info.ModTime(), info.ModTime())
+		os.Chmod(root, info.Mode().Perm())
 	}
 
 	return &DistributeResult{Manifest: manifest, Targets: results}, nil
