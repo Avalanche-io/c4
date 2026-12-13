@@ -110,6 +110,12 @@ func TestSplitRefusesAnyTwoPathsThatAreOneFile(t *testing.T) {
 			setup: func(t *testing.T, f splitFixture) {
 				os.WriteFile(f.path("existing.c4m"), []byte("keep me\n"), 0o644)
 			}},
+		{name: "one new file through a linked folder", before: "B.c4m", after: "dl/B.c4m",
+			setup: func(t *testing.T, f splitFixture) {
+				if err := os.Symlink(".", f.path("dl")); err != nil {
+					t.Skip(err)
+				}
+			}},
 		{name: "two spellings of one new file", before: "B.c4m", after: "./sub/../B.c4m",
 			setup: func(t *testing.T, f splitFixture) { os.Mkdir(f.path("sub"), 0o755) }},
 	}
