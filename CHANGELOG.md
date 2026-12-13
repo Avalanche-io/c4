@@ -2,6 +2,37 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ `c4 id -S` pooled numbered frames across folders
+
+Sequence detection grouped frames by name alone, whichever folder they
+were in, so a tree with the same frame names in more than one folder was
+described wrongly, rc 0, with nothing on stderr. Measured on the
+Homebrew 1.0.26:
+- two shots, `s010/f.0001-0003.exr` and `s020/f.0001-0003.exr`, each
+  with its own pictures: both range lines carried the second shot's frame
+  C4 IDs, so the c4m said `s010/` held `s020/`'s frames;
+- a render split over `part1/f.0001-0003` and `part2/f.0004-0006`:
+  `part1/` held `f.[0001-0006].exr` and `part2/` listed nothing (a
+  continuation in `seq/sub/` the same);
+- `frame.0001-0004.exr` in `shots/{s010,s020}/{comp,plates/bg}/`: both
+  `comp/` folders listed nothing and `s020/plates/bg/` held three range
+  lines of one name.
+
+`c4 patch` of such a scan doesn't rebuild the tree. For the split render
+it refuses, naming the missing listing. For the two shots, with their
+frames in the store, this line's `c4 patch` before the fix wrote
+`s020/`'s pictures into `s010/`, rc 0; 1.0.26's refuses it (missing
+content). `c4 id -S -s` of the two shots recorded every frame with nulls
+("changed since the scan"), rc 2, where `c4 id -S` exited 0.
+`c4m.DetectSequences` did the same to a c4m. Now frames
+fold only among the files of one folder; a scan of a tree with no frame
+name in two folders is byte for byte what it was. To tell whether a c4m
+written with `-S` by 1.0.26 or earlier is affected: rescan the tree with
+this version and compare; without the tree, it is affected if a folder
+holds two range lines of one name, or a folder is listed with no children
+beside a range whose frames it doesn't hold, and it may be affected
+wherever the same range name appears in two folders.
+
 ### ⚠ `c4 merge` left a merged folder with one input's size and C4 ID
 
 Through 1.0.26 a folder the merge changed kept one input's line: with

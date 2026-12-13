@@ -647,8 +647,21 @@ func (sd *SequenceDetector) DetectSequences(manifest *Manifest) *Manifest {
 	groups := make(map[string]*fileGroup)
 	member := make(map[int]membership) // entry index -> its group and frame
 
+	// Frames fold only among the files of one folder. In a nested c4m every
+	// name is one component, so path.Dir below is "" for every entry and
+	// can't tell folders apart; the folder is the stack of directories
+	// enclosing the entry. Through 1.0.26 the key held path.Dir alone, so
+	// frames with one prefix, suffix and padding were pooled across every
+	// folder of the tree: a run split over part1/ and part2/ became one
+	// range in part1/ and nothing in part2/, and sibling shots numbered
+	// alike both took the second shot's frames.
+	var enclosing []string
 	for i, entry := range manifest.Entries {
+		for len(enclosing) > entry.Depth {
+			enclosing = enclosing[:len(enclosing)-1]
+		}
 		if entry.IsDir() {
+			enclosing = append(enclosing, entry.Name)
 			continue
 		}
 		basename := path.Base(entry.Name)
@@ -670,7 +683,7 @@ func (sd *SequenceDetector) DetectSequences(manifest *Manifest) *Manifest {
 			dir = dir + "/"
 		}
 		isSymlink := entry.Mode&os.ModeSymlink != 0
-		groupKey := fmt.Sprintf("%s|%s|%s|%d|%v", dir, prefix, suffix, len(frameStr), isSymlink)
+		groupKey := fmt.Sprintf("%q|%s|%s|%s|%d|%v", strings.Join(enclosing, ""), dir, prefix, suffix, len(frameStr), isSymlink)
 		group, exists := groups[groupKey]
 		if !exists {
 			group = &fileGroup{
