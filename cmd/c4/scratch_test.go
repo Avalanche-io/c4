@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Avalanche-io/c4"
@@ -29,25 +31,64 @@ func scratchDir(t testing.TB) string {
 	return d
 }
 
+// meantLists holds every C4_STORE list a test built on purpose with
+// storeList; checkStoreEnv passes a comma only in one of these.
+var (
+	meantMu    sync.Mutex
+	meantLists = map[string]bool{}
+)
+
+// storeList joins dirs into a C4_STORE list of several stores, and records
+// that the commas in it are meant. A test that wants more than one store
+// builds its C4_STORE with storeList; any other comma is a mistake.
+func storeList(t testing.TB, dirs ...string) string {
+	t.Helper()
+	for _, d := range dirs {
+		if strings.Contains(d, ",") {
+			t.Fatalf("store %q holds a comma itself; make it with scratchDir", d)
+		}
+	}
+	v := strings.Join(dirs, ",")
+	meantMu.Lock()
+	meantLists[v] = true
+	meantMu.Unlock()
+	return v
+}
+
 // checkStoreEnv fails t if value, a C4_STORE a test gives a c4 process,
-// has a member that is a relative path: a comma in a scratch path splits
-// it into a relative tail (see scratchDir). A deliberate list of stores,
-// each an absolute path or a URL, passes.
+// has a problem storeEnvProblem names.
 func checkStoreEnv(t testing.TB, value string) {
 	t.Helper()
+	if p := storeEnvProblem(value); p != "" {
+		t.Fatal(p)
+	}
+}
+
+// storeEnvProblem says what is wrong with value as a test's C4_STORE, or
+// "": a comma the test did not mean (one not built with storeList), or a
+// member that is a relative path. A comma in a scratch path splits a store
+// into an accidental pair, one of them relative (see scratchDir).
+func storeEnvProblem(value string) string {
+	meantMu.Lock()
+	meant := meantLists[value]
+	meantMu.Unlock()
+	if strings.Contains(value, ",") && !meant {
+		return fmt.Sprintf("C4_STORE %q holds a comma the test did not mean: it is read as a list of stores; build the path from scratchDir, or a list with storeList", value)
+	}
 	for _, m := range strings.Split(value, ",") {
 		if m == "" || strings.Contains(m, "://") || filepath.IsAbs(m) {
 			continue
 		}
-		t.Fatalf("C4_STORE %q has a relative member %q: a comma in a scratch path split it; build the path from scratchDir", value, m)
+		return fmt.Sprintf("C4_STORE %q has a relative member %q; build the path from scratchDir", value, m)
 	}
+	return ""
 }
 
 // requireStored fails t unless the one store folder dir holds the object
 // id. The folder is opened as itself, never through C4_STORE, which would
 // split a comma in its path: a test that names one store checks that that
 // store, and no accidental pair, received what the run stored.
-func requireStored(t testing.TB, dir, id string) {
+func requireStored(t *testing.T, dir, id string) {
 	t.Helper()
 	ts, err := store.NewTreeStore(dir)
 	if err != nil {
@@ -59,5 +100,37 @@ func requireStored(t testing.TB, dir, id string) {
 	}
 	if !ts.Has(cid) {
 		t.Errorf("the store the test names, %s, does not hold %s", dir, id)
+	}
+	if n := countObjects(t, dir); n == 0 {
+		t.Errorf("the store the test names, %s, holds no objects", dir)
+	}
+}
+
+// The guard every runner applies: a comma a test didn't mean, or a relative
+// member, is refused; a list built with storeList, and a scratchDir path,
+// pass. A subtest named like the ones that leaked gives a t.TempDir path
+// with a comma in it, which the guard refuses.
+func TestStoreEnvGuard(t *testing.T) {
+	t.Run("a swap, with the store", func(t *testing.T) {
+		leaky := filepath.Join(t.TempDir(), "store")
+		if !strings.Contains(leaky, ",") {
+			t.Fatalf("expected a comma in %q", leaky)
+		}
+		if storeEnvProblem(leaky) == "" {
+			t.Errorf("a t.TempDir store with a comma passed: %q", leaky)
+		}
+		if p := storeEnvProblem(filepath.Join(scratchDir(t), "store")); p != "" {
+			t.Errorf("a scratchDir store was refused: %s", p)
+		}
+	})
+	a, b := filepath.Join(scratchDir(t), "A"), filepath.Join(scratchDir(t), "B")
+	if p := storeEnvProblem(storeList(t, a, b)); p != "" {
+		t.Errorf("a list built with storeList was refused: %s", p)
+	}
+	if storeEnvProblem(b+","+a) == "" {
+		t.Errorf("a list not built with storeList passed")
+	}
+	if storeEnvProblem("store") == "" {
+		t.Errorf("a relative store passed")
 	}
 }

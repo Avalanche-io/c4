@@ -185,7 +185,7 @@ func TestCatWithTwoStoresSaysNotFoundOnlyWhenTheObjectIsAbsent(t *testing.T) {
 	}
 	inB := put(b, "held only in B\n")
 	inA := put(a, "held in A\n")
-	env["C4_STORE"] = a + "," + b
+	env["C4_STORE"] = storeList(t, a, b)
 
 	t.Run("absent from both", func(t *testing.T) {
 		absent := c4.Identify(strings.NewReader("never stored\n")).String()
