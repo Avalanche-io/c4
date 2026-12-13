@@ -34,9 +34,16 @@ func TestMergeVectorInputs(t *testing.T) {
 	tr := time.Date(2026, 1, 3, 10, 5, 6, 0, time.UTC)
 	// unreadable names the files made unreadable before each side is
 	// scanned, so the scan records them with a null C4 ID.
+	//
+	// localLinks names, on the local side, files hard-linked to the first
+	// of them (made with os.Link before the scan). This line's scanner
+	// records no hard-link marker, so the marker is set on those entries
+	// through c4m.Entry (HardLink group 1) after the scan, before Marshal;
+	// the c4m text is never edited.
 	type sides struct {
 		local, remote []changesetTreeEntry
 		unreadable    []string
+		localLinks    []string
 	}
 	b20, b30 := strings.Repeat("a", 19)+"\n", strings.Repeat("b", 29)+"\n"
 	cases := map[string]sides{
@@ -96,12 +103,30 @@ func TestMergeVectorInputs(t *testing.T) {
 			remote:     []changesetTreeEntry{{"a.txt", b20, tr}},
 			unreadable: []string{"a.txt"},
 		},
+		// One name, unreadable on each side, with lines alike but for a
+		// hard-link marker: on the local side b.txt is a hard link to a.txt.
+		// The marker tells them apart, so they are not the same change.
+		"null-id-hardlink": {
+			local:      []changesetTreeEntry{{"a.txt", b20, tl}},
+			remote:     []changesetTreeEntry{{"a.txt", b20, tl}},
+			unreadable: []string{"a.txt"},
+			localLinks: []string{"a.txt", "b.txt"},
+		},
 	}
 	vec := filepath.Join("..", "c4m", "testdata", "merge-vector")
 	for name, c := range cases {
 		for side, entries := range map[string][]changesetTreeEntry{"local.c4m": c.local, "remote.c4m": c.remote} {
 			root := filepath.Join(t.TempDir(), "tree")
 			writeChangesetTree(t, root, entries)
+			links := c.localLinks
+			if side != "local.c4m" {
+				links = nil
+			}
+			for i := 1; i < len(links); i++ {
+				if err := os.Link(filepath.Join(root, links[0]), filepath.Join(root, links[i])); err != nil {
+					t.Fatal(err)
+				}
+			}
 			for _, u := range c.unreadable {
 				if err := os.Chmod(filepath.Join(root, u), 0); err != nil {
 					t.Fatal(err)
@@ -110,6 +135,13 @@ func TestMergeVectorInputs(t *testing.T) {
 			m, err := NewGenerator().GenerateFromPath(root)
 			if err != nil {
 				t.Fatal(err)
+			}
+			for _, e := range m.Entries {
+				for _, l := range links {
+					if e.Depth == 0 && e.Name == l {
+						e.HardLink = 1
+					}
+				}
 			}
 			var b bytes.Buffer
 			if err := c4m.NewEncoder(&b).Encode(m); err != nil {
