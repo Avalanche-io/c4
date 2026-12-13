@@ -2,26 +2,35 @@
 
 ## Unreleased (1.0.27)
 
-### ⚠ `c4 id -S` could record one shot's frames under another shot's range
+### ⚠ `c4 id -S` lost frames from shots that reuse frame numbers, or recorded them under another shot's range
 
-A `-S` scan of shots that reuse frame numbers could record one shot's
-frames under another's range; materialising such a description writes the
-wrong pictures. Every version from 1.0.0 through 1.0.26 is affected
-(measured on each tagged version). After this fix, the `-S` scan of any
-real shot tree with one frame name in more than one folder WILL change:
-that is the fix, not a regression. A description made with `-S` by an
-affected version must be made again before it is submitted to a farm or
-materialised anywhere: a farm expands a range from the list its C4 ID
-names and checks only the frame count, so it would mount another shot's
-frames under this shot's names, with nothing to notice.
+A `-S` scan of shots that reuse frame numbers described them wrongly, rc
+0, with nothing on stderr, in every version from 1.0.0 through 1.0.26
+(measured on each tagged version). For two shots side by side, through
+1.0.19 one shot's frames went missing from the description (one range
+line under one folder, the other folder listed empty); from 1.0.20
+through 1.0.26 each shot had a range, but carrying the other shot's C4
+ID, so the description recorded one shot's frames under another's range.
+Deeper layouts lost frames in every version (below). Released versions couldn't materialise a
+folded description at all (1.0.26's `c4 patch` refuses every one,
+"Missing content", naming the range's list); this line can, since a
+range's list is expanded from where its C4 ID is found, so before this
+fix it wrote the wrong pictures: `s010/f.0001.exr` came out byte for byte
+`s020/f.0001.exr`, rc 0.
+
+After this fix, the `-S` scan of any real shot tree with one frame name
+in more than one folder WILL change: that is the fix, not a regression.
+A description made with `-S` by an affected version must be made again
+before it is submitted to a farm or materialised anywhere: a farm expands
+a range from the list its C4 ID names and checks only the frame count, so
+it would mount another shot's frames under this shot's names, with
+nothing to notice.
 
 Sequence detection grouped frames by name alone, whichever folder they
-were in, and wrote the result rc 0, with nothing on stderr. Measured on
-the Homebrew 1.0.26:
+were in. Measured on the Homebrew 1.0.26:
 - two shots, `s010/f.0001-0003.exr` and `s020/f.0001-0003.exr`, each
   with its own pictures: the shape was right, but both range lines
-  carried `s020/`'s range C4 ID, so the c4m said `s010/` held `s020/`'s
-  frames;
+  carried `s020/`'s range C4 ID;
 - a render split over `part1/f.0001-0003` and `part2/f.0004-0006`:
   `part1/` held `f.[0001-0006].exr` and `part2/` listed nothing (a
   continuation in `seq/sub/` the same);
@@ -29,24 +38,20 @@ the Homebrew 1.0.26:
   `comp/` folders listed nothing and `s020/plates/bg/` held three range
   lines of one name.
 
-For the two shots, with their frames in the store, this line's `c4 patch`
-before the fix wrote `s020/`'s pictures into `s010/`, rc 0; 1.0.26's
-refuses that description (missing content). For the split render `c4
-patch` refuses, naming the missing listing. `c4 id -S -s` of the two
-shots recorded every frame with nulls ("changed since the scan"), rc 2,
-where `c4 id -S` exited 0; now both write the same c4m, rc 0.
-`c4m.DetectSequences` did the same to a c4m. Now frames fold only among
-the files of one folder. A tree with no frame name in two folders scans
-byte for byte as before; that says nothing about shot trees, which do.
+On this line before the fix, `c4 id -S -s` of the two shots recorded
+every frame with nulls ("changed since the scan"), rc 2, where `c4 id -S`
+exited 0; now both write the same c4m, rc 0. `c4m.DetectSequences` did
+the same to a c4m. Now frames fold only among the files of one folder. A
+tree with no frame name in two folders scans byte for byte as before;
+that says nothing about shot trees, which do have them.
 
-To check a description you hold: rescan the tree with this version and
-compare. To check one folder of frames without rescanning everything,
-scan that folder alone with `c4 id -S` and compare its range's C4 ID with
-the whole-tree description's line for that folder (an affected version
-scans such a folder rightly when no folder below it reuses its frame
-names). Without the tree, a description is certainly affected if a
-folder holds two range lines of one name or a folder that held frames is
-listed with no children, and may be affected wherever one range name
+To check a description you hold: scan the tree without `-S`, or scan each
+folder of frames alone, and compare. A folder scanned alone was described
+rightly by an affected version when no folder below it reuses its frame
+names; compare its range's C4 ID with the whole-tree description's line
+for that folder. Without the tree, a description is certainly affected if
+a folder holds two range lines of one name or a folder that held frames
+is listed with no children, and may be affected wherever one range name
 appears in two folders.
 
 ### ⚠ `c4m.DetectSequences` left the folders above a range as unfolded
