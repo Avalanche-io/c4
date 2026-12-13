@@ -1,0 +1,104 @@
+package scan
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+
+	"github.com/Avalanche-io/c4/c4m"
+)
+
+// TestMergeVectorInputs pins the inputs of c4m/testdata/merge-vector, each
+// case's local.c4m and remote.c4m, as this line's scanner writes them
+// (`c4 id` on each tree). The local side is dated 2026-01-02T09:04:05Z and
+// the remote 2026-01-03T10:05:06Z, so where a content conflict is settled
+// by the newer entry, the remote one keeps the name; an entry alike on both
+// sides carries the same time on both. `C4M_UPDATE_VECTORS=1 go test ./scan
+// -run TestMergeVectorInputs` rewrites them.
+func TestMergeVectorInputs(t *testing.T) {
+	// Windows reports different permission bits, so the files differ there
+	// for reasons unrelated to the merge.
+	if runtime.GOOS == "windows" {
+		return
+	}
+	tl := time.Date(2026, 1, 2, 9, 4, 5, 0, time.UTC)
+	tr := time.Date(2026, 1, 3, 10, 5, 6, 0, time.UTC)
+	type sides struct{ local, remote []changesetTreeEntry }
+	cases := map[string]sides{
+		// No conflict: one folder, a file added on each side.
+		"flat-add": {
+			local:  []changesetTreeEntry{{"sub/", "", tl}, {"sub/a.txt", "a\n", tl}},
+			remote: []changesetTreeEntry{{"sub/", "", tr}, {"sub/b.txt", "b\n", tr}},
+		},
+		// No conflict, nested: deep/x/ is merged, so deep/ above it changes
+		// too; same/ is alike on both sides and onlyL/ is on one side only.
+		"nested": {
+			local: []changesetTreeEntry{
+				{"deep/", "", tl}, {"deep/x/", "", tl}, {"deep/x/a.txt", "a\n", tl},
+				{"same/", "", tl}, {"same/s.txt", "s\n", tl},
+				{"onlyL/", "", tl}, {"onlyL/o.txt", "o\n", tl},
+			},
+			remote: []changesetTreeEntry{
+				{"deep/", "", tr}, {"deep/x/", "", tr}, {"deep/x/b.txt", "b\n", tr},
+				{"same/", "", tl}, {"same/s.txt", "s\n", tl},
+			},
+		},
+		// A file and a folder of one name, one from each side, both orders.
+		"kind-file-dir": {
+			local:  []changesetTreeEntry{{"name", "f\n", tl}, {"keep.txt", "k\n", tl}},
+			remote: []changesetTreeEntry{{"name/", "", tr}, {"name/inner.txt", "inner\n", tr}, {"keep.txt", "k\n", tl}},
+		},
+		"kind-dir-file": {
+			local:  []changesetTreeEntry{{"name/", "", tl}, {"name/inner.txt", "inner\n", tl}, {"keep.txt", "k\n", tl}},
+			remote: []changesetTreeEntry{{"name", "f\n", tr}, {"keep.txt", "k\n", tl}},
+		},
+		// The same, one folder down.
+		"kind-deep": {
+			local:  []changesetTreeEntry{{"sub/", "", tl}, {"sub/name", "f\n", tl}},
+			remote: []changesetTreeEntry{{"sub/", "", tr}, {"sub/name/", "", tr}, {"sub/name/inner.txt", "inner\n", tr}},
+		},
+		// One name, two contents.
+		"content": {
+			local:  []changesetTreeEntry{{"a.txt", "one\n", tl}},
+			remote: []changesetTreeEntry{{"a.txt", "two\n", tr}},
+		},
+		// A folder both sides add to differently, with one name in it
+		// holding two contents.
+		"folder-both-add": {
+			local:  []changesetTreeEntry{{"sub/", "", tl}, {"sub/a.txt", "a\n", tl}, {"sub/x.txt", "one\n", tl}},
+			remote: []changesetTreeEntry{{"sub/", "", tr}, {"sub/b.txt", "b\n", tr}, {"sub/x.txt", "two\n", tr}},
+		},
+	}
+	vec := filepath.Join("..", "c4m", "testdata", "merge-vector")
+	for name, c := range cases {
+		for side, entries := range map[string][]changesetTreeEntry{"local.c4m": c.local, "remote.c4m": c.remote} {
+			root := filepath.Join(t.TempDir(), "tree")
+			writeChangesetTree(t, root, entries)
+			m, err := NewGenerator().GenerateFromPath(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var b bytes.Buffer
+			if err := c4m.NewEncoder(&b).Encode(m); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(vec, name, side)
+			if os.Getenv("C4M_UPDATE_VECTORS") != "" {
+				os.MkdirAll(filepath.Dir(path), 0o755)
+				if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(b.Bytes(), want) {
+				t.Errorf("%s/%s differs from what the scanner writes:\n--- file\n%s--- scanner\n%s", name, side, want, b.Bytes())
+			}
+		}
+	}
+}
