@@ -410,7 +410,12 @@ such a folder through the same expansion `c4 patch`, `c4 patch -r` and
 destination's own folder, when the C4 ID derived from what is under it is
 the line's (it needs no change); the store, whose object must hash to that
 C4 ID; otherwise the listing is missing content, its C4 ID is in
-`Plan.Missing`, and nothing is planned. To match the destination, `Plan`
+`Plan.Missing`, and nothing is planned. A listing the store holds but
+couldn't read is not missing: `Plan` refuses with the store's error,
+naming the listing's C4 ID ("can't read the content of 1 entry"), as it
+does for unreadable content (corrected before release: it was first
+reported in `Plan.Missing`, so a direct caller took an unreadable store
+for an absent listing). To match the destination, `Plan`
 scans the folder there, hashing every file under it. A stored listing
 whose bytes are not its C4 ID is now an error before it is parsed. Nothing
 new is exported, and `c4sh` needs no change. **No C4 ID changes.**
