@@ -23,10 +23,10 @@ Now every string field of the key is quoted, so no two prefix and suffix
 pairs share a group. The first folder scans as two ranges, `f|[0001-0003]x`
 and `f[0001-0003]|x`, each naming its own three files. The second doesn't
 fold. `c4 id -S -s` and `c4 patch` round-trip both. Only names holding a `|`
-next to the frame number change: a corpus of 46 trees (the range-roundtrip
-and merge-vector trees, every folder of `c4m/testdata` and `cmd/c4/testdata`,
-a Python source tree and a synthetic shot tree) scans byte-identically, with
-`-S` and without. **C4 IDs change only for `-S` scans of such names.**
+next to the frame number change: a corpus of 52 trees (the range-roundtrip
+trees, both sides of every merge-vector case, every folder of `c4m/testdata`
+and `cmd/c4/testdata`, a Python source tree and a synthetic shot tree) scans
+byte-identically, with `-S` and without. **C4 IDs change only for `-S` scans of such names.**
 
 **What to check:** any folder whose frame names hold a `|` next to the
 frame number (`f|0001x`, `f0001|x`), scanned with `-S` by any released
