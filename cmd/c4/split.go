@@ -69,10 +69,12 @@ func writeManifestFile(path string, m *c4m.Manifest) {
 	if err != nil {
 		fatalf("Error creating %s: %v", path, err)
 	}
-	defer f.Close()
-
 	enc := c4m.NewEncoder(f)
 	if err := enc.Encode(m); err != nil {
+		f.Close()
+		fatalf("Error writing %s: %v", path, err)
+	}
+	if err := f.Close(); err != nil {
 		fatalf("Error writing %s: %v", path, err)
 	}
 }
@@ -82,8 +84,6 @@ func writeRawSections(path string, sections []*c4m.PatchSection) {
 	if err != nil {
 		fatalf("Error creating %s: %v", path, err)
 	}
-	defer f.Close()
-
 	enc := c4m.NewEncoder(f)
 	for _, sec := range sections {
 		// Write the base ID line if present.
@@ -92,6 +92,12 @@ func writeRawSections(path string, sections []*c4m.PatchSection) {
 		}
 		// Write entries.
 		m := &c4m.Manifest{Version: "1.0", Entries: sec.Entries, RangeData: sec.RangeData}
-		enc.Encode(m)
+		if err := enc.Encode(m); err != nil {
+			f.Close()
+			fatalf("Error writing %s: %v", path, err)
+		}
+	}
+	if err := f.Close(); err != nil {
+		fatalf("Error writing %s: %v", path, err)
 	}
 }

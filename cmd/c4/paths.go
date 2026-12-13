@@ -190,6 +190,22 @@ func printPaths(paths map[string]*c4m.Entry) {
 
 // pathsToC4M takes path lines and builds a c4m with null metadata.
 func pathsToC4M(lines []string) {
+	// A path a c4m can't hold (absolute, or with an empty, "." or ".."
+	// component) is refused before anything is written, naming each. Through
+	// 1.0.26 such a line became a name the format forbids. Before this
+	// check, the encoder refused the whole c4m and the error went unseen, so
+	// the run wrote nothing, the good lines included, and exited 0.
+	var unholdable []string
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line != "" && !holdablePath(line) {
+			unholdable = append(unholdable, line)
+		}
+	}
+	if len(unholdable) > 0 {
+		refuseUnholdable(unholdable)
+	}
+
 	// Collect unique paths and ensure parent directories exist.
 	pathSet := make(map[string]bool)
 	for _, line := range lines {
@@ -237,8 +253,40 @@ func pathsToC4M(lines []string) {
 	}
 
 	m.SortEntries()
-	enc := c4m.NewEncoder(os.Stdout)
-	enc.Encode(m)
+	if err := c4m.NewEncoder(os.Stdout).Encode(m); err != nil {
+		fatalf("Error writing output: %v", err)
+	}
+}
+
+// holdablePath reports whether a path can be a path in a c4m: relative to
+// the tree, every component a name (none empty, "." or ".."). A trailing
+// "/" marks a folder.
+func holdablePath(p string) bool {
+	for _, c := range strings.Split(strings.TrimSuffix(p, "/"), "/") {
+		if c == "" || c == "." || c == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+// refuseUnholdable names the paths a c4m can't hold, the first five and
+// then how many more, and exits 1 with nothing written.
+func refuseUnholdable(paths []string) {
+	noun := "paths"
+	if len(paths) == 1 {
+		noun = "path"
+	}
+	fmt.Fprintf(os.Stderr, "Error: %d %s a c4m can't hold (absolute, or with an empty, . or .. component):\n", len(paths), noun)
+	for i, p := range paths {
+		if i == 5 {
+			fmt.Fprintf(os.Stderr, "  and %d more\n", len(paths)-5)
+			break
+		}
+		fmt.Fprintf(os.Stderr, "  %s\n", p)
+	}
+	fmt.Fprintf(os.Stderr, "Paths are relative to the tree, with no leading ./ (strip it with: sed 's|^\\./||').\n")
+	os.Exit(1)
 }
 
 // pathToDepth returns the nesting depth for a full path.

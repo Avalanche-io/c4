@@ -84,8 +84,9 @@ func runIntersectID(args []string) {
 		}
 	}
 
-	enc := c4m.NewEncoder(os.Stdout)
-	enc.Encode(intersection(aManifest, bManifest, keep))
+	if err := c4m.NewEncoder(os.Stdout).Encode(intersection(aManifest, bManifest, keep)); err != nil {
+		fatalf("Error writing output: %v", err)
+	}
 }
 
 func runIntersectPath(args []string) {
@@ -106,8 +107,9 @@ func runIntersectPath(args []string) {
 	aManifest := resolveManifestOrDir(fs.args[0], mode)
 	bManifest := resolveManifestOrDir(fs.args[1], mode)
 
-	enc := c4m.NewEncoder(os.Stdout)
-	enc.Encode(intersection(aManifest, bManifest, namedPaths(aManifest)))
+	if err := c4m.NewEncoder(os.Stdout).Encode(intersection(aManifest, bManifest, namedPaths(aManifest))); err != nil {
+		fatalf("Error writing output: %v", err)
+	}
 }
 
 // namedPaths is the set of paths a names: each file, link or range it

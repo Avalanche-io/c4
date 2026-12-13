@@ -962,7 +962,9 @@ func printChangeset(current, target *c4m.Manifest, dirPath string, quiet bool, r
 		diff := c4m.PatchDiff(current, target)
 		if !diff.IsEmpty() {
 			fmt.Println(diff.OldID)
-			c4m.NewEncoder(os.Stdout).Encode(diff.Patch)
+			if err := c4m.NewEncoder(os.Stdout).Encode(diff.Patch); err != nil {
+				fatalf("Error writing the changeset: %v (%s was changed)", err, dirPath)
+			}
 		}
 		return
 	}

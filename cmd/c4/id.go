@@ -836,7 +836,9 @@ func outputManifest(manifest *c4m.Manifest, ergonomic bool) {
 	if ergonomic {
 		enc.SetPretty(true)
 	}
-	enc.Encode(manifest)
+	if err := enc.Encode(manifest); err != nil {
+		fatalf("Error writing output: %v", err)
+	}
 }
 
 // reportPartial declares every file a scan could not read, recorded with

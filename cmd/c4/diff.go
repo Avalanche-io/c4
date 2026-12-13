@@ -208,6 +208,8 @@ func outputDiff(oldManifest, newManifest *c4m.Manifest, ergonomic bool) {
 	if ergonomic {
 		enc.SetPretty(true)
 	}
-	enc.Encode(result.Patch)
+	if err := enc.Encode(result.Patch); err != nil {
+		fatalf("Error writing output: %v", err)
+	}
 
 }
