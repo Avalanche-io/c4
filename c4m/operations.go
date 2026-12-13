@@ -440,7 +440,8 @@ func entriesEqual(a, b *Entry) bool {
 		a.Target == b.Target
 }
 
-// PathList returns just the paths from a manifest
+// PathList returns the entries' names, sorted: each entry's bare name, not
+// its full path, so a name used in two folders appears twice.
 func (m *Manifest) PathList() []string {
 	paths := make([]string, 0, len(m.Entries))
 	for _, entry := range m.Entries {
