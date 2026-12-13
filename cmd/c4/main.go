@@ -87,10 +87,18 @@ func main() {
 		}
 	}
 
-	// Bare c4 with piped stdin → identify + store (unless -x).
+	// Bare c4 with piped stdin → identify + store (unless -x). Only a
+	// typed -s makes storing a requirement; the bare default stores when a
+	// store is configured and otherwise says so.
 	stat, _ := os.Stdin.Stat()
 	if (stat.Mode() & os.ModeCharDevice) == 0 {
-		doStdin(!excludeStore)
+		typedS := false
+		for _, arg := range bareArgs {
+			if arg == "-s" {
+				typedS = true
+			}
+		}
+		doStdin(!excludeStore, typedS)
 		return
 	}
 
@@ -121,7 +129,7 @@ Usage:
 
   c4 <path>                      Identify + store (shortcut for c4 id -s)
   c4 <path> -x                   Identify only, skip store
-  echo "data" | c4               Identify + store from stdin
+  echo "data" | c4               Identify + store from stdin (store if configured)
   echo "data" | c4 -x            Identify only from stdin
 
   c4 farm ...                    Run c4-farm; c4 <name> runs c4-<name> from PATH when no

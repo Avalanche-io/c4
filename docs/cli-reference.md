@@ -47,7 +47,7 @@ c4 version                      Print version
 
 c4 <path>                       Identify + store (shortcut for c4 id -s)
 c4 <path> -x                    Identify only, skip store
-echo "data" | c4                Identify + store from stdin
+echo "data" | c4                Identify + store from stdin (store if configured)
 echo "data" | c4 -x             Identify only from stdin
 ```
 
@@ -539,7 +539,8 @@ C4_STORE=/fast/ssd,s3://bucket/c4?region=us-west-2,/mnt/archive
 On first use of `-s` without a configured store, the CLI offers to
 create `~/.c4/store`. Where the offer can't be answered (stdin not a
 terminal, as under cron), `c4 id -s` creates nothing and exits 1; set
-`C4_STORE`.
+`C4_STORE`. The same holds for data on stdin with a typed `-s`
+(`echo data | c4 -s`, `echo data | c4 id -s`).
 
 ### Durability
 
@@ -561,6 +562,12 @@ Piping content to bare `c4` (no subcommand) outputs the C4 ID:
 echo "hello" | c4
 tar cf - ./dir | c4
 ```
+
+With a store configured, the content is stored too. With none, the ID is
+printed as always and one line on stderr says it wasn't stored
+(`c4: not stored: no content store is configured; …`), exit 0. A typed
+`-s` makes storing a requirement: `echo "hello" | c4 -s` with no store
+refuses, exit 1, as `c4 id -s` does. `-x` identifies only, silently.
 
 ## Scan Modes
 

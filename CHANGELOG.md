@@ -86,6 +86,35 @@ the file is one conflict, naming both sides. One side replacing the file
 with a folder while the other leaves the file alone is still a plain
 change, not a conflict. Names are compared exactly.
 
+### ⚠ Data on stdin with no store configured: a typed `-s` refuses, the bare form says it didn't store
+
+Through 1.0.26, with no store configured, `echo data | c4` (the help's
+"Identify + store from stdin"), `echo data | c4 -s` and `echo data | c4 id
+-s` each printed the C4 ID, stored nothing and exited 0, with nothing on
+stderr. Measured on 1.0.26 with `C4_STORE` unset and a fresh home: each
+printed the ID, exit 0, and no `~/.c4` was made. Since 1.0.24, `c4 id -s
+PATH` and `c4 PATH` refuse in that case ("`c4 id -s` refuses without a
+content store"), but stdin took another path.
+
+Now, with no store configured:
+- **`echo data | c4 -s` and `echo data | c4 id -s`**, where storing was
+  asked for, refuse before reading stdin: exit 1, nothing on stdout, and
+  the message `c4 id -s PATH` gives (now one function).
+- **The bare `echo data | c4`** prints the ID and exits 0 as before, and
+  writes one line on stderr: "c4: not stored: no content store is
+  configured; set C4_STORE or run c4 id -s in a terminal". It makes no
+  `~/.c4` and asks nothing. Whether the bare form should refuse too is
+  held for the maintainer.
+
+Unchanged:
+- with a store configured, every form stores, with no note;
+- a configured store that can't be opened is an error, as for every
+  storing command;
+- `-x` and `c4 id` without `-s` identify only, silently.
+
+The README, the help, `docs/cli-reference.md` and `docs/getting-started.md`
+say "stores it when a store is configured".
+
 ### ⚠ `c4 paths` wrote names a c4m can't hold, and then wrote nothing at all
 
 Through 1.0.26, a path list holding an absolute path, a `../` or `./`

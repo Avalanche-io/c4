@@ -214,7 +214,8 @@ c4 id -c scan.c4m ./project/          # hash the rest
 `c4 id`, `diff`, `patch`, `merge` and `intersect` take a directory
 wherever they take a c4m file; `log`, `split`, `paths` and `cat` read
 c4m files. `c4 <path>` is a shortcut for `c4 id -s` (identify and store).
-`echo "data" | c4` produces a bare ID from stdin and stores it.
+`echo "data" | c4` produces a bare ID from stdin and stores it when a
+store is configured; with none, it says so on stderr and stores nothing.
 
 ## The c4m format
 

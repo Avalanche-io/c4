@@ -41,7 +41,7 @@ func runID(args []string) {
 		// stdin → bare C4 ID
 		stat, _ := os.Stdin.Stat()
 		if (stat.Mode() & os.ModeCharDevice) == 0 {
-			doStdin(*storeFlag)
+			doStdin(*storeFlag, true)
 			return
 		}
 		fmt.Fprintf(os.Stderr, "Usage: c4 id [flags] <path>...\n")
@@ -67,7 +67,7 @@ func runID(args []string) {
 	// believed its content was stored when nothing was.
 	if shouldStore {
 		if s := getOrSetupStore(); s == nil {
-			fatalf("Error: -s needs a content store and none is configured: set C4_STORE=/path/to/store or s3://bucket/prefix, or run c4 id -s in a terminal to create %s", store.DefaultStorePath())
+			refuseWithoutStore()
 		}
 	}
 
@@ -161,10 +161,17 @@ func runID(args []string) {
 	}
 }
 
-func doStdin(storeFlag bool) {
+// doStdin identifies stdin and, when storeFlag is set, stores it. required
+// says the user typed -s: storing is then a requirement, and with no store
+// configured it refuses before reading stdin, as -s on a path does. The
+// bare `echo data | c4`, which stores by default, prints the ID as before
+// and says on stderr that nothing was stored. Through 1.0.26 all three
+// forms printed the ID, stored nothing and exited 0, silently. Whether the
+// bare form should refuse too is held for the maintainer.
+func doStdin(storeFlag, required bool) {
 	if storeFlag {
-		s := getOrSetupStore()
-		if s != nil {
+		switch s := getOrSetupStore(); {
+		case s != nil:
 			id, err := storeContentBytes(s, os.Stdin)
 			if err != nil {
 				fatalf("Error storing: %v", err)
@@ -172,6 +179,10 @@ func doStdin(storeFlag bool) {
 			barrierOrExit(s)
 			fmt.Println(id)
 			return
+		case required:
+			refuseWithoutStore()
+		default:
+			fmt.Fprintln(os.Stderr, notStoredNote)
 		}
 	}
 
@@ -185,6 +196,19 @@ func doStdin(storeFlag bool) {
 		fatalf("Error reading stdin: %v", err)
 	}
 	fmt.Println(id)
+}
+
+// notStoredNote is the one line bare `echo data | c4` writes on stderr
+// when no store is configured: the ID is printed as before, and stored
+// nowhere.
+const notStoredNote = "c4: not stored: no content store is configured; set C4_STORE or run c4 id -s in a terminal"
+
+// refuseWithoutStore is the one refusal of a store request with no store
+// configured, for every form where storing was asked for: c4 id -s on a
+// path, the bare c4 PATH, and stdin through c4 -s and c4 id -s. Exit 1,
+// nothing on stdout.
+func refuseWithoutStore() {
+	fatalf("Error: -s needs a content store and none is configured: set C4_STORE=/path/to/store or s3://bucket/prefix, or run c4 id -s in a terminal to create %s", store.DefaultStorePath())
 }
 
 // scanDirectory scans dirPath. It stores nothing: a caller that stores

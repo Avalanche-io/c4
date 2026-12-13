@@ -20,7 +20,7 @@ $ echo "hello world" | c4
 c45PDQdgo41nG9RopnFaMCwBng3fnziEXcJEdPpFh8JeTeLXkHHAji8Zx8fwbwtBV5paRGPUZyrN5yhWLMrmfGyUNN
 ```
 
-Piped data has no filesystem metadata, so it outputs a bare C4 ID. A directory produces a full recursive c4m listing:
+Piped data has no filesystem metadata, so it outputs a bare C4 ID. With a content store configured, the data is stored too; with none, one line on stderr says it wasn't stored. A directory produces a full recursive c4m listing:
 
 ```bash
 $ c4 id myproject/
