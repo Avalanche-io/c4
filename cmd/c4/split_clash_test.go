@@ -66,7 +66,14 @@ func newSplitFixture(t *testing.T, bin string) splitFixture {
 	return splitFixture{dir: dir, env: env, in: in, orig: chain}
 }
 
-func (f splitFixture) path(rel string) string { return filepath.Join(f.dir, filepath.FromSlash(rel)) }
+// path joins rel under the fixture. A rel holding ".." is kept as spelled
+// (filepath.Join would clean it), so a test can name one file two ways.
+func (f splitFixture) path(rel string) string {
+	if strings.Contains(rel, "..") {
+		return f.dir + string(filepath.Separator) + filepath.FromSlash(rel)
+	}
+	return filepath.Join(f.dir, filepath.FromSlash(rel))
+}
 
 func TestSplitRefusesAnyTwoPathsThatAreOneFile(t *testing.T) {
 	bin := buildC4(t)
