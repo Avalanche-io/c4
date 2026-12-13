@@ -850,7 +850,7 @@ owner-writable, the safe direction, and the error names each folder whose
 mode was not set back; a folder the same run removes is not set back and
 not named. `reconcile.Distribute` made the same read-only copy
 of a read-only source folder, and copies its contents first too. No C4 ID
-changes. (#219)
+changes. (#220)
 
 ### ⚠ Behaviour change: `c4 patch` creates a file or folder from a null timestamp at the epoch
 
@@ -869,8 +869,8 @@ never overwrites. A stated timestamp is set as before.
 null-dated entries now carry 1970-01-01T00:00:00Z instead of the time of
 the patch, including every file created from a `c4 id -m s` description. If you relied on such files carrying the time they were
 written, set the time yourself afterwards (`touch`). This is the rule for
-materialising a null timestamp; the same rule's handling of a mode of zero
-is not on this line. `TestPatchCreatesNullTimestampsAtTheEpoch` fails without it.
+materialising a null timestamp. `TestPatchCreatesNullTimestampsAtTheEpoch`
+fails without it.
 
 ### SafeName's printable test is pinned to Unicode 17.0.0 ⚠
 
@@ -895,7 +895,7 @@ built with no longer changes how a name is written. Non-ASCII spaces (U+00A0, U+
 separator but U+0020) and code points unassigned in 17.0.0, such as
 U+0378, were escaped and stay escaped. With the ports' matching changes,
 every implementation writes a name as Go does. The shared vector is
-`c4m/testdata/safename-vector/`. Carried to this line as decided 2026-11-16 by the release lead;
+`c4m/testdata/safename-vector/`. Decided 2026-11-16 by the release lead;
 reversible.
 
 ### ⚠ `c4 id -s` never names content the store doesn't hold
@@ -939,7 +939,7 @@ durable but not their names. Now every name a writer relies on, published
 or skipped, is synced before the ID can be printed. The barrier syncs each
 such directory once per batch, `SyncEach` syncs before `Put` or `Create`'s
 `Close` returns, and `SyncNone` stays atomic and not durable, by choice.
-`TestSkippedObjectSurvivesAPowerCut` fails without the change. (c4 #196)
+`TestSkippedObjectSurvivesAPowerCut` fails without the change. (c4 #203)
 
 ### The batch barrier makes the names it publishes durable ⚠
 
@@ -1061,7 +1061,7 @@ across eight stores on one directory failed, on every Windows Go version
 tested (1.16, 1.21, 1.27), and none on Linux or macOS. The store is
 content-addressed, so a name that is already there holds the same bytes:
 such a publish now succeeds and leaves no temp file. A failed rename with
-nothing at the name is still an error. (c4 #179)
+nothing at the name is still an error. (c4 #184)
 
 Corrected before release: that change looked for the other writer's
 object once, and a refusal can come while the other writer's rename is
@@ -1121,7 +1121,7 @@ by anything done to the result. **No C4 ID changes for a caller that kept
 its input and its fold apart. A caller that relied on the sharing, and
 read a fold's re-derived sizes or C4 IDs back from its input, now gets
 the input's own values.** Ports that fold sequences should copy rather
-than share. (c4 #162)
+than share. (c4 #169)
 
 ### A folded range's size counts its ID list; `-S` sizes directories from the folded listing ⚠
 
@@ -1147,7 +1147,7 @@ compleately deducable size based on the item count alone since c4 id's
 have a fixed length." SPECIFICATION.md and C4M-STANDARD.md state it as
 errata (`design/sequence-size-includes-list.md`). The shared
 `sequence-size-vector/` is new, and `range-data-vector/` and
-`sequence-null-size-vector/` are regenerated. (c4 #161)
+`sequence-null-size-vector/` are regenerated. (c4 #168)
 
 ### No list, no expansion: a folded range expands only from its ID list ⚠
 
@@ -1165,7 +1165,7 @@ expand a sequence if you don't have a description of it's contents, this
 is the same for any content." The shared `range-data-vector` gains
 `expanded.c4m` and `folded-no-lists.c4m`. Measured on
 release/1.0.27 before the change: `folded-no-lists.c4m` expanded to seven
-frames, each carrying its range's own C4 ID. (c4 #160)
+frames, each carrying its range's own C4 ID. (c4 #166)
 
 ### A folded range's ID list is kept as a subdirectory listing is ⚠
 
@@ -1190,7 +1190,7 @@ file you would also expect of the frame id list." The list format does
 not change. A range line whose list is not inline stays valid, as a
 directory line in one-level form is. The ports test it with the shared
 `c4m/testdata/range-data-vector/`
-(`design/range-data-through-operations.md`). (c4 #159)
+(`design/range-data-through-operations.md`). (c4 #165)
 
 ### A folded sequence's size is null when a frame's size is ⚠
 
@@ -1208,7 +1208,7 @@ state it as a one-line erratum (`design/sequence-null-size.md`). The ports
 test it with the shared `c4m/testdata/sequence-null-size-vector/`.
 On this line a frame's `0` size is a known
 zero (the zero-versus-null rule is held off 1.0.x), so the vector's
-`frames-zero-spelled.c4m` folds to a known size here. (c4 #155)
+`frames-zero-spelled.c4m` folds to a known size here. (c4 #164)
 
 ### `c4 diff` no longer ends its output with a bare C4 ID
 
