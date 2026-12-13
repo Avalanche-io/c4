@@ -2,6 +2,32 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ `c4 id -S` took frames whose names differ only in where a `|` falls for one sequence
+
+Frames are grouped for folding by their prefix, their suffix and their
+folder. The group key joined prefix and suffix with a bare `|`, so files
+named `f|0001x` and `f0001|x` (prefix `f|`, suffix `x`; and prefix `f`,
+suffix `|x`) fell into one group. Measured on the installed 1.0.26 and on
+v1.0.0:
+- A folder holding `f|0001x`…`f|0003x` and `f0001|x`…`f0003|x` scanned with
+  `c4 id -S` as one range, `f[0001-0003]|x`, rc 0. Three of the six files
+  were gone from the description, and the range's ID list named one file of
+  each frame number from either name.
+- `f|0001x`, `f|0002x` and `f0003|x` folded into `f[0001-0003]|x`, a range
+  naming two files that don't exist.
+- `c4 id -S -s` of the first folder exited 0; 1.0.26 printed a "rebuilt ID
+  list" warning and 1.0.0 printed nothing. `c4 patch` of the result into an
+  empty folder wrote nothing, rc 1.
+
+Now every string field of the key is quoted, so no two prefix and suffix
+pairs share a group. The first folder scans as two ranges, `f|[0001-0003]x`
+and `f[0001-0003]|x`, each naming its own three files. The second doesn't
+fold. `c4 id -S -s` and `c4 patch` round-trip both. Only names holding a `|`
+next to the frame number change: a corpus of 46 trees (the range-roundtrip
+and merge-vector trees, every folder of `c4m/testdata` and `cmd/c4/testdata`,
+a Python source tree and a synthetic shot tree) scans byte-identically, with
+`-S` and without. **C4 IDs change only for `-S` scans of such names.**
+
 ### ⚠ `c4 id -S` lost frames from shots that reuse frame numbers, or recorded them under another shot's range
 
 A `-S` scan of shots that reuse frame numbers described them wrongly, rc
