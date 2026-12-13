@@ -2,6 +2,8 @@ package reconcile
 
 import (
 	"crypto/sha512"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/scan"
 	"github.com/Avalanche-io/c4/store"
 )
 
@@ -41,20 +44,38 @@ func ToStore(s store.Store) StoreTarget { return StoreTarget{Store: s} }
 
 // DistributeResult holds the outcome of a Distribute operation.
 type DistributeResult struct {
-	Manifest *c4m.Manifest // scanned manifest with C4 IDs
+	Manifest *c4m.Manifest // the source's scan: what c4 id gives for it
 	Targets  []TargetResult
 }
 
 // TargetResult reports per-target outcomes.
 type TargetResult struct {
 	Target  string  // target description
-	Created int     // files/objects created
+	Created int     // files, links and objects created
 	Errors  []error // per-file errors (non-fatal)
 }
 
-// Distribute reads a source directory once and writes to all targets
-// simultaneously. Content is hashed during the read — no second pass.
-// Returns the manifest (with C4 IDs) and per-target results.
+// Distribute copies a source folder to every target.
+//
+// The tree is the scanner's: scan.Dir with its defaults, so links, the
+// racy re-observation and C4_EXCLUDE_FILE are what c4 id does, and the
+// returned manifest is the c4m c4 id gives for the source. Distribute
+// only fans the content out. Through 1.0.26 it walked the source with a
+// walker of its own, which left out links, named pipes, files it couldn't
+// open and folders it couldn't list, without a word, and left folder
+// sizes and C4 IDs underived.
+//
+// Before any target is touched, Distribute refuses a source the scan
+// couldn't take whole: a folder it couldn't list (the scan's error), or
+// an entry it recorded with a null C4 ID because it couldn't read it
+// (an unreadable file, a named pipe). This is the rule c4 patch SRC/ DEST/
+// follows.
+//
+// Each file is hashed as it is copied. One that no longer hashes to the
+// scan's C4 ID (it changed after the scan) is written to no target and is
+// an error in every target: "couldn't be stored as scanned". A link is
+// made in each folder target as the scan recorded it; a link to a file
+// also gives store targets the bytes it opens to, as c4 id -s stores them.
 func Distribute(srcPath string, targets ...Target) (*DistributeResult, error) {
 	srcPath, err := filepath.Abs(srcPath)
 	if err != nil {
@@ -69,220 +90,247 @@ func Distribute(srcPath string, targets ...Target) (*DistributeResult, error) {
 		return nil, os.ErrInvalid
 	}
 
-	// Precompute target indices.
-	targetIdx := make(map[Target]int, len(targets))
-	var dirTargets []DirTarget
-	var storeTargets []StoreTarget
+	manifest, err := scan.Dir(srcPath, scan.WithMode(scan.ModeFull))
+	if err != nil {
+		return nil, err
+	}
+	if untaken := untakenEntries(manifest); len(untaken) > 0 {
+		return nil, &untakenError{Source: srcPath, Paths: untaken}
+	}
+
+	var dirTargets []int
+	var storeTargets []int
 	results := make([]TargetResult, len(targets))
 	for i, t := range targets {
-		targetIdx[t] = i
 		results[i].Target = t.Kind()
-		switch tt := t.(type) {
+		switch t.(type) {
 		case DirTarget:
-			dirTargets = append(dirTargets, tt)
+			dirTargets = append(dirTargets, i)
 		case StoreTarget:
-			storeTargets = append(storeTargets, tt)
+			storeTargets = append(storeTargets, i)
 		}
 	}
-
-	manifest := c4m.NewManifest()
-
-	// Track directories for post-pass timestamp setting.
-	type dirMeta struct {
-		rel   string
-		entry *c4m.Entry
+	fail := func(i int, err error) { results[i].Errors = append(results[i].Errors, err) }
+	failAll := func(err error) {
+		for i := range results {
+			fail(i, err)
+		}
 	}
-	var dirs []dirMeta
+	dirPath := func(i int, rel string) string {
+		return filepath.Join(targets[i].(DirTarget).Path, filepath.FromSlash(rel))
+	}
 
-	// Walk the source directory.
-	err = filepath.Walk(srcPath, func(path string, fi os.FileInfo, walkErr error) error {
-		if walkErr != nil {
-			return nil
-		}
-
-		rel, err := filepath.Rel(srcPath, path)
-		if err != nil || rel == "." {
-			return nil
-		}
-		rel = filepath.ToSlash(rel)
-		depth := strings.Count(rel, "/")
-
-		if fi.IsDir() {
-			entry := &c4m.Entry{
-				Name:      filepath.Base(rel) + "/",
-				Mode:      fi.Mode(),
-				Timestamp: fi.ModTime().UTC(),
-				Size:      -1,
-				Depth:     depth,
-			}
-			manifest.AddEntry(entry)
-
-			// Create directory in all dir targets.
-			for _, dt := range dirTargets {
-				dstDir := filepath.Join(dt.Path, filepath.FromSlash(rel))
+	var dirs []string
+	dirEntries := map[string]*c4m.Entry{}
+	for _, e := range manifest.Entries {
+		rel := manifest.EntryPath(e)
+		switch {
+		case e.IsDir():
+			rel = strings.TrimSuffix(rel, "/")
+			for _, i := range dirTargets {
 				// Made writable by its owner while it is filled, whatever
 				// the source folder's mode (a read-only source folder made
 				// a read-only copy that refused its own files), with missing
 				// parents at the default; the post-pass sets its mode.
-				mkErr := os.MkdirAll(filepath.Dir(dstDir), 0755)
+				dst := dirPath(i, rel)
+				mkErr := os.MkdirAll(filepath.Dir(dst), 0755)
 				if mkErr == nil {
-					if mkErr = os.Mkdir(dstDir, fi.Mode().Perm()|0o700); os.IsExist(mkErr) {
+					if mkErr = os.Mkdir(dst, e.Mode.Perm()|0o700); os.IsExist(mkErr) {
 						mkErr = nil
 					}
 				}
 				if mkErr != nil {
-					results[targetIdx[dt]].Errors = append(results[targetIdx[dt]].Errors, mkErr)
+					fail(i, mkErr)
 				}
 			}
-			dirs = append(dirs, dirMeta{rel, entry})
-			return nil
-		}
-
-		if !fi.Mode().IsRegular() {
-			return nil
-		}
-
-		// Open source file.
-		src, err := os.Open(path)
-		if err != nil {
-			return nil
-		}
-		defer src.Close()
-
-		// Hash writer — always present.
-		hasher := sha512.New()
-
-		// Per-dir-target writers. Each writes independently so one
-		// failure doesn't poison the others.
-		type targetWriter struct {
-			dw   *store.DurableWriter
-			idx  int
-			path string
-		}
-		var tws []targetWriter
-		for _, dt := range dirTargets {
-			dstPath := filepath.Join(dt.Path, filepath.FromSlash(rel))
-			if mkErr := os.MkdirAll(filepath.Dir(dstPath), 0755); mkErr != nil {
-				results[targetIdx[dt]].Errors = append(results[targetIdx[dt]].Errors, mkErr)
-				continue
-			}
-			dw, dwErr := store.NewDurableWriter(dstPath)
-			if dwErr != nil {
-				results[targetIdx[dt]].Errors = append(results[targetIdx[dt]].Errors, dwErr)
-				continue
-			}
-			tws = append(tws, targetWriter{dw, targetIdx[dt], dstPath})
-		}
-
-		// Temp file for store targets (if any).
-		var storeTmp *os.File
-		if len(storeTargets) > 0 {
-			storeTmp, err = os.CreateTemp("", "c4dist.*")
-			if err != nil {
-				// Can't create temp — store targets will fail.
-				for _, st := range storeTargets {
-					results[targetIdx[st]].Errors = append(results[targetIdx[st]].Errors, err)
-				}
-			}
-		}
-
-		// Build the MultiWriter: hasher + all healthy dir writers + store temp.
-		writers := make([]io.Writer, 0, 1+len(tws)+1)
-		writers = append(writers, hasher)
-		for _, tw := range tws {
-			writers = append(writers, tw.dw)
-		}
-		if storeTmp != nil {
-			writers = append(writers, storeTmp)
-		}
-
-		mw := io.MultiWriter(writers...)
-		_, copyErr := io.Copy(mw, src)
-
-		// Close dir target writers.
-		for _, tw := range tws {
-			if closeErr := tw.dw.Close(); closeErr != nil {
-				results[tw.idx].Errors = append(results[tw.idx].Errors, closeErr)
-			} else if copyErr == nil {
-				results[tw.idx].Created++
-				// Set file metadata (permissions, timestamps).
-				os.Chmod(tw.path, fi.Mode().Perm())
-				os.Chtimes(tw.path, fi.ModTime(), fi.ModTime())
-			}
-		}
-
-		// Compute C4 ID.
-		var id c4.ID
-		copy(id[:], hasher.Sum(nil))
-
-		// Store to all store targets.
-		if storeTmp != nil && copyErr == nil {
-			for _, st := range storeTargets {
-				if st.Store.Has(id) {
-					results[targetIdx[st]].Created++ // already present counts
-					continue
-				}
-				if _, seekErr := storeTmp.Seek(0, 0); seekErr != nil {
-					results[targetIdx[st]].Errors = append(results[targetIdx[st]].Errors, seekErr)
-					continue
-				}
-				if _, putErr := st.Store.Put(storeTmp); putErr != nil {
-					results[targetIdx[st]].Errors = append(results[targetIdx[st]].Errors, putErr)
+			dirs = append(dirs, rel)
+			dirEntries[rel] = e
+		case e.Target != "":
+			for _, i := range dirTargets {
+				if err := makeLink(dirPath(i, rel), e); err != nil {
+					fail(i, err)
 				} else {
-					results[targetIdx[st]].Created++
+					results[i].Created++
 				}
 			}
-		}
-		if storeTmp != nil {
-			storeTmp.Close()
-			os.Remove(storeTmp.Name())
-		}
-
-		// Build manifest entry only if the copy succeeded.
-		if copyErr == nil {
-			entry := &c4m.Entry{
-				Name:      filepath.Base(rel),
-				Mode:      fi.Mode(),
-				Timestamp: fi.ModTime().UTC(),
-				Size:      fi.Size(),
-				C4ID:      id,
-				Depth:     depth,
+			if len(storeTargets) > 0 && !e.C4ID.IsNil() {
+				// The bytes the link opens to, if it opens to a file.
+				p := filepath.Join(srcPath, filepath.FromSlash(rel))
+				if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+					fanOut(p, rel, e, nil, storeTargets, targets, results, failAll)
+				}
 			}
-			manifest.AddEntry(entry)
+		default:
+			fanOut(filepath.Join(srcPath, filepath.FromSlash(rel)), rel, e, dirTargets, storeTargets, targets, results, failAll)
 		}
+	}
 
-		return nil
-	})
+	// Post-pass: each folder target's folders take their recorded mode and
+	// time, deepest first, so writing a child doesn't move its parent's.
+	sort.Slice(dirs, func(a, b int) bool { return len(dirs[a]) > len(dirs[b]) })
+	for _, rel := range dirs {
+		e := dirEntries[rel]
+		ts := e.Timestamp
+		if e.TimestampIsNull() {
+			ts = c4m.NullTimestamp()
+		}
+		for _, i := range dirTargets {
+			dst := dirPath(i, rel)
+			os.Chtimes(dst, ts, ts)
+			if e.Mode != 0 {
+				os.Chmod(dst, e.Mode.Perm())
+			}
+		}
+	}
+
+	return &DistributeResult{Manifest: manifest, Targets: results}, nil
+}
+
+// fanOut reads the file at path once, writing it to every folder target
+// in dirs (at rel) and to every store target in stores, hashing it as it
+// goes. Bytes that don't hash to e's C4 ID are kept by no target.
+func fanOut(path, rel string, e *c4m.Entry, dirs, stores []int, targets []Target, results []TargetResult, failAll func(error)) {
+	src, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		failAll(fmt.Errorf("%s: couldn't be stored as scanned: %w", rel, err))
+		return
 	}
+	defer src.Close()
 
-	// Derive directory sizes from children (a directory keeps its own time).
-	manifest.Canonicalize()
-
-	// Post-pass: set directory timestamps on dir targets (deepest first).
-	sort.Slice(dirs, func(i, j int) bool {
-		return len(dirs[i].rel) > len(dirs[j].rel)
-	})
-	for _, di := range dirs {
-		for _, dt := range dirTargets {
-			dstDir := filepath.Join(dt.Path, filepath.FromSlash(di.rel))
-			if di.entry != nil {
-				// The source folder's own observed time, as each file
-				// gets its own above; one that reads null (the epoch) is
-				// copied as the epoch. Through 1.0.26 a null was skipped
-				// here, after the fill had replaced it with the newest
-				// file's time, so the copy was dated that time.
-				os.Chtimes(dstDir, di.entry.Timestamp, di.entry.Timestamp)
-				if di.entry.Mode != 0 {
-					os.Chmod(dstDir, di.entry.Mode.Perm())
-				}
+	type dirWriter struct {
+		dw  *store.DurableWriter
+		idx int
+		dst string
+	}
+	var dws []dirWriter
+	writers := []io.Writer{}
+	hasher := sha512.New()
+	writers = append(writers, hasher)
+	for _, i := range dirs {
+		dst := filepath.Join(targets[i].(DirTarget).Path, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
+			results[i].Errors = append(results[i].Errors, err)
+			continue
+		}
+		dw, err := store.NewDurableWriter(dst)
+		if err != nil {
+			results[i].Errors = append(results[i].Errors, err)
+			continue
+		}
+		dws = append(dws, dirWriter{dw, i, dst})
+		writers = append(writers, dw)
+	}
+	var tmp *os.File
+	if len(stores) > 0 {
+		tmp, err = os.CreateTemp("", "c4dist.*")
+		if err != nil {
+			for _, i := range stores {
+				results[i].Errors = append(results[i].Errors, err)
 			}
+		} else {
+			defer func() { tmp.Close(); os.Remove(tmp.Name()) }()
+			writers = append(writers, tmp)
 		}
 	}
 
-	return &DistributeResult{
-		Manifest: manifest,
-		Targets:  results,
-	}, nil
+	_, copyErr := io.Copy(io.MultiWriter(writers...), src)
+	var id c4.ID
+	copy(id[:], hasher.Sum(nil))
+	if copyErr == nil && id != e.C4ID {
+		copyErr = errors.New("its content changed after the scan")
+	}
+	if copyErr != nil {
+		for _, w := range dws {
+			w.dw.Abort()
+		}
+		failAll(fmt.Errorf("%s: couldn't be stored as scanned: %w", rel, copyErr))
+		return
+	}
+
+	ts := e.Timestamp
+	if e.TimestampIsNull() {
+		ts = c4m.NullTimestamp()
+	}
+	for _, w := range dws {
+		if err := w.dw.Close(); err != nil {
+			results[w.idx].Errors = append(results[w.idx].Errors, err)
+			continue
+		}
+		results[w.idx].Created++
+		if e.Mode != 0 {
+			os.Chmod(w.dst, e.Mode.Perm())
+		}
+		os.Chtimes(w.dst, ts, ts)
+	}
+	if tmp == nil {
+		return
+	}
+	for _, i := range stores {
+		st := targets[i].(StoreTarget).Store
+		if st.Has(id) {
+			results[i].Created++ // already present counts
+			continue
+		}
+		if _, err := tmp.Seek(0, 0); err != nil {
+			results[i].Errors = append(results[i].Errors, err)
+			continue
+		}
+		if _, err := st.Put(tmp); err != nil {
+			results[i].Errors = append(results[i].Errors, err)
+		} else {
+			results[i].Created++
+		}
+	}
+}
+
+// makeLink makes at dst the link e records, with e's time on the link
+// itself, as the materialiser does (applySymlink): from a null time, the
+// epoch, which scans back as null.
+func makeLink(dst string, e *c4m.Entry) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
+		return err
+	}
+	if err := os.Symlink(e.Target, dst); err != nil {
+		return err
+	}
+	ts := e.Timestamp
+	if e.TimestampIsNull() {
+		ts = c4m.NullTimestamp()
+	}
+	return setLinkTime(dst, ts)
+}
+
+// untakenEntries lists, sorted, the entries a full scan recorded with a
+// null C4 ID because it couldn't read them: c4 id's rule (a folder, a
+// folded sequence and a link carry no content of their own).
+func untakenEntries(m *c4m.Manifest) []string {
+	var paths []string
+	for path, e := range c4m.EntryPaths(m.Entries) {
+		if e.IsDir() || e.IsSequence || e.Target != "" || !e.C4ID.IsNil() {
+			continue
+		}
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	return paths
+}
+
+// untakenError is Distribute's refusal of a source holding entries the
+// scan couldn't read. Nothing was written to any target.
+type untakenError struct {
+	Source string   // the source folder
+	Paths  []string // the entries, relative to it, sorted
+}
+
+func (e *untakenError) Error() string {
+	const shown = 5
+	list := strings.Join(e.Paths, ", ")
+	if len(e.Paths) > shown {
+		list = fmt.Sprintf("%s, and %d more", strings.Join(e.Paths[:shown], ", "), len(e.Paths)-shown)
+	}
+	noun := "entries"
+	if len(e.Paths) == 1 {
+		noun = "entry"
+	}
+	return fmt.Sprintf("%s: %d %s couldn't be read: %s; no target was touched", e.Source, len(e.Paths), noun, list)
 }

@@ -325,7 +325,7 @@ if they match the requested ID; a mismatch aborts the temp file, leaves
 the destination untouched, and fails that operation. Same-device moves
 are a rename and are not re-hashed (the plan's ID is trusted).
 
-Distribution (single-pass multi-target):
+Distribution (multi-target): `Distribute` takes its tree from `scan.Dir` (the defaults, so the manifest is `c4 id`'s) and only fans content out; it has no walker of its own. A source the scan couldn't take whole is refused before any target is touched; a file that changed after the scan is kept by no target (`design/distribute-one-walker.md`).
 
 | Type               | Description                            |
 | ------------------ | -------------------------------------- |
@@ -433,7 +433,7 @@ c4 --> (stdlib only)
 - **Guided scanning**: reuse IDs from a reference manifest for unchanged files (size + mtime match)
 - **Canonical ordering**: entries sorted by natural sort; decoder auto-sorts on read
 - **Patch chains**: append-only versioning via bare C4 ID separators in c4m files
-- **Single-pass distribution**: `reconcile.Distribute` hashes + copies in one read pass
+- **Distribution over a scan**: `reconcile.Distribute` fans out what `scan.Dir` found, verifying each copy's hash against the scan's C4 ID; one walker for every capture
 - **Atomic writes**: `store.DurableWriter` writes to temp file then renames
 - **Batch durability barrier**: CLI ingest lands objects with cheap per-object fsyncs and issues one `F_FULLFSYNC` (`store.Syncer.Sync`) at completion — durable-at-completion instead of durable-per-object (`design/store-ingest-performance.md`)
 - **Safety defaults**: snapshots store their own description (manifest text + root record, `stored:` on stderr); patch reconcile forms capture the destination's prior state before applying and print a verbatim revert command (`design/safety-defaults.md`)

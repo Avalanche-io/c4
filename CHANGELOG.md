@@ -45,6 +45,33 @@ ID against a known one is a conflict, as before, and files with C4 IDs
 compare as before. The README and `docs/cli-reference.md` state the
 rule.
 
+### ⚠ `reconcile.Distribute` takes its tree from the scanner: links are carried, and nothing is left out silently
+
+Through 1.0.26, `reconcile.Distribute` walked the source with a walker of
+its own and left out, without a word, every link, named pipe, socket and
+device, every file it couldn't open, and every folder it couldn't list,
+with its own line. Its manifest left folder sizes and C4 IDs underived.
+Measured on 1.0.26 with a tree holding a file, an unreadable file, an
+unlistable folder, a link to a file, a link to a folder and a named pipe:
+err nil, every target's `Errors` empty, and only the readable file and an
+ordinary subfolder carried.
+
+Now Distribute takes its tree from `scan.Dir` with the scanner's defaults,
+so its manifest is the c4m `c4 id` gives for the source, and it only fans
+the content out:
+- **Links** are made in each folder target as recorded, so a copy scans
+  back to the source.
+- **Refused before any target is touched:** a source the scan couldn't
+  take whole, meaning a folder it couldn't list, or an entry it couldn't
+  read (an unreadable file, a named pipe): "SRC: 1 entry couldn't be
+  read: u.txt; no target was touched". This is the rule
+  `c4 patch SRC/ DEST/` follows.
+- **A file that changed after the scan** is written to no target and is
+  an error in every target ("couldn't be stored as scanned").
+
+Distribute's own walker is gone (`design/distribute-one-walker.md`). Its
+one caller in the suite is c4sh's multi-destination `cp`.
+
 ### ⚠ `c4 split` wrote over its input when two of its paths were one file
 
 `c4 split F N BEFORE AFTER` reads F and writes BEFORE in full, then AFTER.
