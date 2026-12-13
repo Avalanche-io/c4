@@ -72,7 +72,10 @@ folded listing, the derivation `c4m.Merge` and the filters use, and keeps
 its own time, as a scan with sequence detection reads it; every other
 folder keeps its line. The library fold of a c4m scanned without `-S`
 now equals the `-S` scan of the same tree, byte for byte, for every case
-of the range-roundtrip vector.
+of the range-roundtrip vector. This is a library change: no `c4` command
+folds an existing c4m (`c4 id -S FILE.c4m` doesn't fold one), so the
+only command it touches is the `-S` scan, whose output it leaves as it
+was.
 
 ### ⚠ `c4 merge` left a merged folder with one input's size and C4 ID
 
