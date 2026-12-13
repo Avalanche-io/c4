@@ -820,8 +820,8 @@ NAME (ID)". A folded range of symbolic links is refused: a folded line
 records the members' targets as one range expression (or `...` when they
 differ), not one target per member, and this version does not write links
 from it. **No C4 ID changes.**
-New shared vector `c4m/testdata/range-roundtrip-vector/`, master's bytes,
-written by the library on this line too (`design/folded-range-round-trip.md`).
+New shared vector `c4m/testdata/range-roundtrip-vector/`, written by the
+library on this line (`design/folded-range-round-trip.md`).
 
 ### ⚠ A folder recorded read-only is patched with its contents
 
@@ -850,7 +850,7 @@ owner-writable, the safe direction, and the error names each folder whose
 mode was not set back; a folder the same run removes is not set back and
 not named. `reconcile.Distribute` made the same read-only copy
 of a read-only source folder, and copies its contents first too. No C4 ID
-changes. Master's fix, the same change (#219).
+changes. (#219)
 
 ### ⚠ Behaviour change: `c4 patch` creates a file or folder from a null timestamp at the epoch
 
@@ -868,10 +868,9 @@ never overwrites. A stated timestamp is set as before.
 **What changes for you:** files and folders that `c4 patch` creates from
 null-dated entries now carry 1970-01-01T00:00:00Z instead of the time of
 the patch, including every file created from a `c4 id -m s` description. If you relied on such files carrying the time they were
-written, set the time yourself afterwards (`touch`). This is the rule
-master's specification gives for materialising null metadata, and master's
-change (dfd6e12, its apply half); that commit's zero-mode half is not on
-this line. `TestPatchCreatesNullTimestampsAtTheEpoch` fails without it.
+written, set the time yourself afterwards (`touch`). This is the rule for
+materialising a null timestamp; the same rule's handling of a mode of zero
+is not on this line. `TestPatchCreatesNullTimestampsAtTheEpoch` fails without it.
 
 ### SafeName's printable test is pinned to Unicode 17.0.0 ⚠
 
@@ -895,9 +894,8 @@ do the directories above it. From 1.0.27 the Go version a binary is
 built with no longer changes how a name is written. Non-ASCII spaces (U+00A0, U+202F, U+3000 and every other space
 separator but U+0020) and code points unassigned in 17.0.0, such as
 U+0378, were escaped and stay escaped. With the ports' matching changes,
-every implementation writes a name as Go does. The shared
-`c4m/testdata/safename-vector/` is master's, byte for byte. Master's
-change, carried to this line as decided 2026-11-16 by the release lead;
+every implementation writes a name as Go does. The shared vector is
+`c4m/testdata/safename-vector/`. Carried to this line as decided 2026-11-16 by the release lead;
 reversible.
 
 ### ⚠ `c4 id -s` never names content the store doesn't hold
@@ -927,7 +925,7 @@ created `~/.c4/store` and `~/.c4/config` without anyone answering
 read now declines: nothing is created, and the run exits 1 naming
 `C4_STORE`. In a terminal the prompt is unchanged. If your store is
 configured elsewhere, `ls -d ~/.c4/store ~/.c4/config` shows whether an
-earlier run made one. Master goes further and never prompts. (c4 #187)
+earlier run made one. (c4 #187)
 
 ### A printed ID never rests on a name that isn't on disk ⚠
 
@@ -941,9 +939,7 @@ durable but not their names. Now every name a writer relies on, published
 or skipped, is synced before the ID can be printed. The barrier syncs each
 such directory once per batch, `SyncEach` syncs before `Put` or `Create`'s
 `Close` returns, and `SyncNone` stays atomic and not durable, by choice.
-`TestSkippedObjectSurvivesAPowerCut` fails without the change. Master's
-fix, the same change (c4 #196); master's journal part has no counterpart
-on this line.
+`TestSkippedObjectSurvivesAPowerCut` fails without the change. (c4 #196)
 
 ### The batch barrier makes the names it publishes durable ⚠
 
@@ -956,8 +952,7 @@ directory the barrier renamed into, the shard directories it made, and
 their ancestors up to the store root get a plain fsync after the renames,
 then one more device flush. The ancestor walk is bounded by the store
 root, which is cleaned on open, so no spelling of the root can make the
-barrier open directories above the store. This is master's change of
-2026-11-09 (12b8fc9), which never reached 1.0.x.
+barrier open directories above the store.
 `TestBatchPublishSurvivesAPowerCut` models the cut: every entry not
 synced since it appeared is lost, and `c4 cat` of each object must still
 find it. It fails with the old barrier.
@@ -999,9 +994,9 @@ ID of the c4m that describes it. Every null test compared the unfloored in-memor
 epoch, so the entry was not null, and its line was written
 `1970-01-01T00:00:00Z`, which reads back as null. The new
 `Entry.TimestampIsNull` floors to the second before comparing, and all 16
-null-time tests use it (master's fix). **C4 IDs change** only for trees
+null-time tests use it. **C4 IDs change** only for trees
 holding a time in (0, 1) s after the epoch. New shared vector
-`c4m/testdata/epoch-second-vector/`, byte-identical to master's.
+`c4m/testdata/epoch-second-vector/`.
 
 ### A store shared by several processes no longer loses objects to a split ⚠
 
@@ -1066,8 +1061,7 @@ across eight stores on one directory failed, on every Windows Go version
 tested (1.16, 1.21, 1.27), and none on Linux or macOS. The store is
 content-addressed, so a name that is already there holds the same bytes:
 such a publish now succeeds and leaves no temp file. A failed rename with
-nothing at the name is still an error. Master's fix, the same change (c4
-#179).
+nothing at the name is still an error. (c4 #179)
 
 Corrected before release: that change looked for the other writer's
 object once, and a refusal can come while the other writer's rename is
@@ -1083,8 +1077,7 @@ denied"), up to 127 ms later than before.
 
 ### A shared changeset vector pins every patch writer to `c4 diff`'s bytes
 
-New conformance fixture `c4m/testdata/changeset-vector/`, master's files
-byte for byte: two states of a nested tree, the changeset between them as
+New conformance fixture `c4m/testdata/changeset-vector/`: two states of a nested tree, the changeset between them as
 `c4 diff` writes it, and the chain `c4 diff >>` makes. Its MUST rule:
 every patch writer, given `base.c4m` and `v2.c4m`, writes `changeset.c4m`
 byte for byte (the old state's ID, the patch in canonical order, and no
@@ -1114,7 +1107,7 @@ The maintainer: "it would be an error to create a c4m tree and drop the
 subdirectories". No C4 ID changes. **A store filled by `c4 id -s FILE.c4m`
 before 1.0.27 lacks those listings: store the same file again with
 `c4 id -s FILE.c4m` on 1.0.27 to add them.** Records already present are
-skipped. Master's `storeManifestSelf`.
+skipped.
 
 ### `DetectSequences` shares nothing with its input ⚠
 
@@ -1128,7 +1121,7 @@ by anything done to the result. **No C4 ID changes for a caller that kept
 its input and its fold apart. A caller that relied on the sharing, and
 read a fold's re-derived sizes or C4 IDs back from its input, now gets
 the input's own values.** Ports that fold sequences should copy rather
-than share. Master's c4 #162.
+than share. (c4 #162)
 
 ### A folded range's size counts its ID list; `-S` sizes directories from the folded listing ⚠
 
@@ -1154,8 +1147,7 @@ compleately deducable size based on the item count alone since c4 id's
 have a fixed length." SPECIFICATION.md and C4M-STANDARD.md state it as
 errata (`design/sequence-size-includes-list.md`). The shared
 `sequence-size-vector/` is new, and `range-data-vector/` and
-`sequence-null-size-vector/` are regenerated, all master's bytes. Master's
-c4 #161.
+`sequence-null-size-vector/` are regenerated. (c4 #161)
 
 ### No list, no expansion: a folded range expands only from its ID list ⚠
 
@@ -1171,9 +1163,9 @@ list, returns the error any unavailable content gives
 the ranges it keeps. Ruled 2026-11-13 by the maintainer: "You can't
 expand a sequence if you don't have a description of it's contents, this
 is the same for any content." The shared `range-data-vector` gains
-`expanded.c4m` and `folded-no-lists.c4m`, master's bytes. Measured on
+`expanded.c4m` and `folded-no-lists.c4m`. Measured on
 release/1.0.27 before the change: `folded-no-lists.c4m` expanded to seven
-frames, each carrying its range's own C4 ID. Master's c4 #160.
+frames, each carrying its range's own C4 ID. (c4 #160)
 
 ### A folded range's ID list is kept as a subdirectory listing is ⚠
 
@@ -1197,8 +1189,8 @@ you would expect of the creation and retention of that subdirectory c4m
 file you would also expect of the frame id list." The list format does
 not change. A range line whose list is not inline stays valid, as a
 directory line in one-level form is. The ports test it with the shared
-`c4m/testdata/range-data-vector/`, copied from master byte for byte
-(`design/range-data-through-operations.md`). Master's c4 #159.
+`c4m/testdata/range-data-vector/`
+(`design/range-data-through-operations.md`). (c4 #159)
 
 ### A folded sequence's size is null when a frame's size is ⚠
 
@@ -1213,10 +1205,10 @@ frame it cannot read has no C4 ID and is not folded. Ruled 2026-11-13 by
 the maintainer: "One cannot use size as an expectation if there are nulls
 present, so we must say nothing." SPECIFICATION.md and C4M-STANDARD.md
 state it as a one-line erratum (`design/sequence-null-size.md`). The ports
-test it with the shared `c4m/testdata/sequence-null-size-vector/`, copied
-from master byte for byte. On this line a frame's `0` size is a known
+test it with the shared `c4m/testdata/sequence-null-size-vector/`.
+On this line a frame's `0` size is a known
 zero (the zero-versus-null rule is held off 1.0.x), so the vector's
-`frames-zero-spelled.c4m` folds to a known size here. Master's c4 #155.
+`frames-zero-spelled.c4m` folds to a known size here. (c4 #155)
 
 ### `c4 diff` no longer ends its output with a bare C4 ID
 
@@ -1239,7 +1231,7 @@ exit 0, so reconciling a directory to such a file deleted every file only
 the base names, and `c4 id FILE.c4m` printed the block alone. Now
 `c4 patch` backfills the base from the configured store, following a
 fetched block's own base in turn, and every other reader refuses the file,
-naming the base it cannot read. Master's 5f5a5d2.
+naming the base it cannot read.
 *Correction:* that held for one section only. With two or more, every
 reader but `c4 patch` took the sections without the base, exit 0; see "A
 chain of two or more sections over a base: resolved in full, or refused"
@@ -1259,7 +1251,7 @@ not. **C4 IDs change for a non-canonical c4m file identified as a file,
 on stdin or through the store.** Every path now hashes and stores the
 bytes, and `c4 cat FILE` without `-e` or `-r` writes the file's bytes. A
 `.c4m` file given to `c4 id` as an argument is still read as a
-description and printed in canonical form, as on master. Stdin, or a file
+description and printed in canonical form. Stdin, or a file
 given to `c4 id`, that can't be read is still an error with nothing on
 stdout ("Error reading stdin: …", "Error reading FILE: …"), as in 1.0.26;
 an ID is never printed for bytes that weren't all read.
@@ -1281,8 +1273,7 @@ for a directory it listed as empty. `c4 id` output is byte-identical to
 written by the 1.0.26 binary). In `-m s` and `-m m` this line leaves an
 observed empty directory's C4 ID null rather than stating the empty
 listing's ID; both are true descriptions, and full mode is identical.
-Pinned by `c4m/testdata/childless-dir-vector/`, byte-identical to
-master's.
+Pinned by `c4m/testdata/childless-dir-vector/`.
 
 ### A link whose target starts with `c4` reads back as written
 
@@ -1318,7 +1309,7 @@ unescaped. It is now written as an ordinary escaped name.
 
 Only `/` separates paths in c4m. A backslash, a colon and every other
 byte is a literal character in a name, written `\\` by SafeName where
-needed. The scanner, the decoder and `c4 restore` already handled such
+needed. The scanner, the decoder and `c4 patch` already handled such
 names, but the library refused them: `Manifest.Validate` reported a name
 like `trail\` as path traversal, and the line Validator rejected any
 backslash in a name, so a description of a real tree failed validation.
@@ -1330,8 +1321,7 @@ SPECIFICATION.md's name rules say `/` where they said "path separators".
 
 The decoder cut a name at its first `/` and dropped the rest of the line,
 C4 ID included. So `sub/real.txt` on a file line read as a directory `sub/`
-with no ID, with exit 0. `restore` then made a directory `sub` with the
-file's mode and failed its own verification. The names `.`, `..`, `./`,
+with no ID, with exit 0. The names `.`, `..`, `./`,
 `../` and `/` decoded as names. The encoder wrote all of these raw, so the
 library broke its own round trip.
 
