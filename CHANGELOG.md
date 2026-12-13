@@ -2,6 +2,16 @@
 
 ## Unreleased (1.0.27)
 
+### `reconcile.Distribute` makes each folder target, even for an empty source
+
+Through 1.0.26, `reconcile.Distribute` of an empty source made no folder
+target: `c4sh cp EMPTY/ two.c4m: copy/` exited 0 with an empty c4m and no
+`copy/`. Now each folder target's root exists afterwards, as `mkdir -p`
+makes it, so a copy of an empty folder is an empty folder that scans back
+to the source. A root Distribute makes takes the source root's mode and
+time, set after its contents, as every folder it fills does. A root that
+already exists (a mount point, say) is left as it is.
+
 ### ⚠ `c4 merge` left a merged folder with one input's size and C4 ID
 
 Through 1.0.26 a folder the merge changed kept one input's line: with
