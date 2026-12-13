@@ -349,7 +349,7 @@ func (s *TreeStore) Create(id c4.ID) (io.WriteCloser, error) {
 
 // createWriter is Create's writer outside batch mode. Its rename is the
 // same publish as Put's and fails the same way on Windows when another
-// writer published the ID first (see publish); the object is then stored,
+// writer published the ID first (see publish and recheck); the object is then stored,
 // and Close reports success. Only a failed rename is forgiven, never a
 // failed flush, and only when the object is present; the DurableWriter
 // has already removed the temp file. DurableWriter itself keeps failing:
@@ -364,7 +364,11 @@ type createWriter struct {
 func (w *createWriter) Close() error {
 	err := w.DurableWriter.Close()
 	var le *os.LinkError
-	if err != nil && !(errors.As(err, &le) && w.s.Has(w.id)) {
+	// A refused rename waits for the other writer's object as publish does
+	// (see recheck), but only looks: the DurableWriter has removed the temp
+	// file, so there is nothing to rename again. No lock is held here
+	// during the wait; Has takes s.mu only around its pending-map read.
+	if err != nil && !(errors.As(err, &le) && recheck(func() bool { return w.s.Has(w.id) })) {
 		return err
 	}
 	at := w.DurableWriter.final
@@ -536,12 +540,54 @@ func (s *TreeStore) publish(tmpName, p string, id c4.ID) (published bool, at str
 	if err == nil {
 		return true, p, nil
 	}
-	if found, ok := s.locate(id); ok {
-		os.Remove(tmpName)
-		return false, found, nil
+	// One look can still find nothing: see recheck. After each wait the
+	// rename is tried again too, in case the other writer's never lands.
+	// Every caller of publish holds s.mu, so in that rare case the wait
+	// (127 ms at most) also holds this store's other publishes; no caller
+	// holds another lock across it.
+	first := true
+	if recheck(func() bool {
+		if !first {
+			if err = rename(tmpName, p); err == nil {
+				published, at = true, p
+				return true
+			}
+		}
+		first = false
+		if found, ok := s.locate(id); ok {
+			os.Remove(tmpName)
+			at = found
+			return true
+		}
+		return false
+	}) {
+		return published, at, nil
 	}
 	return false, "", err
 }
+
+// recheck is how long a store waits for another writer's object after a
+// refused rename. A refusal met while another writer's rename of the same
+// name is in flight can come before that object is visible, so one look
+// can find nothing: measured on Windows, 1 of 1,920,000 concurrent
+// same-ID Puts failed that way. recheck calls look, then again after
+// waits of 1, 2, 4 ... 64 ms (127 ms in all), until look reports the
+// object found, and reports whether it was. Not found within the bound,
+// the refusal is the caller's error, as before.
+func recheck(look func() bool) bool {
+	for wait := time.Millisecond; ; wait *= 2 {
+		if look() {
+			return true
+		}
+		if wait > publishRecheck {
+			return false
+		}
+		time.Sleep(wait)
+	}
+}
+
+// publishRecheck is recheck's longest wait.
+const publishRecheck = 64 * time.Millisecond
 
 // holdName makes the directory entry of an object this writer relies on,
 // in dir, durable by the time the caller's claim can be made: an object
