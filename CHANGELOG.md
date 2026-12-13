@@ -2,6 +2,20 @@
 
 ## Unreleased (1.0.27)
 
+### Merge, intersect, the filters and the `-S` fold no longer slow quadratically on wide trees
+
+On this line `c4 merge`, `c4 intersect`, `FilterByPath`, `FilterByPrefix`
+and `c4m.DetectSequences` derive every folder they change from what it
+holds. Each derivation read the library's tree index, which found every
+entry's parent by searching backwards past every earlier sibling's
+subtree, so building it was quadratic in a wide folder. At 96,002 folders
+(576,002 entries) `c4 merge` of two such trees took 112 s. The index now
+finds every parent in one pass, the same parent and the same children in
+the same order, and the same merge takes 25 s. 1.0.26 took 4 s there:
+it copied an input's folder line instead of deriving it (see the merge
+and intersect entries), and the derivation's remaining cost is building
+a listing per folder.
+
 ### ⚠ `c4 id -S` took frames whose names differ only in where a `|` falls for one sequence
 
 Frames are grouped for folding by their prefix, their suffix and their
