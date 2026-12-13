@@ -8,13 +8,23 @@ On this line `c4 merge`, `c4 intersect`, `FilterByPath`, `FilterByPrefix`
 and `c4m.DetectSequences` derive every folder they change from what it
 holds. Each derivation read the library's tree index, which found every
 entry's parent by searching backwards past every earlier sibling's
-subtree, so building it was quadratic in a wide folder. At 96,002 folders
-(576,002 entries) `c4 merge` of two such trees took 112 s. The index now
+subtree, so building it was quadratic in a wide folder. The index now
 finds every parent in one pass, the same parent and the same children in
-the same order, and the same merge takes 25 s. 1.0.26 took 4 s there:
-it copied an input's folder line instead of deriving it (see the merge
-and intersect entries), and the derivation's remaining cost is building
-a listing per folder.
+the same order; and identifying each derived folder's listing no longer
+starts a goroutine with a pipe and a copy buffer, nor looks the folder up
+from the start of the tree. Every command that derives folders (merge,
+intersect, the normaliser, `-S`) now grows in proportion to the tree. They are still slower than 1.0.26 on
+very large trees, because 1.0.26 copied an input's folder line instead
+of deriving it (see the merge and intersect entries): at 192,002 folders
+(1,152,002 entries), a `c4 merge` that adds a file to every folder takes
+36 s against 1.0.26's 17 s, of which building and hashing one listing
+per folder, the work 1.0.26 skipped, is 4.5 s; the rest is known and
+scheduled after 1.0.27. `c4 id` without `-S` costs what it did, and
+`c4 patch --dry-run` plans faster than 1.0.26 did (92 s against 470 s
+there). (Corrected 2026-12-13: this entry first gave 112 s and 25 s for
+`c4 merge` at 96,002 folders; those runs were of two inputs changing the
+same files, which the merge reports as conflicts, exiting 1 with nothing
+written.)
 
 ### ⚠ `c4 id -S` took frames whose names differ only in where a `|` falls for one sequence
 
