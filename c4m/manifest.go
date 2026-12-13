@@ -692,6 +692,9 @@ func (m *Manifest) ensureIndex() *treeIndex {
 	// open[depth-1]. Through 1.0.26 each entry searched backwards for its
 	// parent, past every earlier sibling's subtree, which made this pass
 	// quadratic in a wide folder (about 80 s to fold a 1.15M-entry tree).
+	// A negative depth, which no decoder produces, has no parent and cuts
+	// every open folder off (the old search could give an entry at -1 a
+	// parent at -2).
 	var open []*Entry
 	for _, e := range m.Entries {
 		if e.Depth < 0 {
