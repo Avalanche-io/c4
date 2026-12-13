@@ -2,6 +2,23 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ `c4 patch -r CHANGESET DIR` warned of drift on every revert by a changeset file
+
+Through 1.0.26, reverting with the changeset a forward `c4 patch` printed
+(`c4 patch -r changeset.c4m DIR/`) always warned "directory has changed
+since this patch was applied", whether or not the folder had changed.
+Measured on 1.0.26: right after `c4 patch T.c4m d/ > changeset.c4m`, with
+d scanning equal to T, `c4 patch -r --dry-run changeset.c4m d/` printed the
+warning, and printed it the same after a file was added to d. The check
+read the changeset alone, as if its patch were the whole tree; a changeset
+is a patch over the prior state its first line names. Now the revert
+applies the changeset to that prior state, which it already loads from the
+store by the same C4 ID, and warns only when the folder differs from the
+result. A changeset written by 1.0.26 (ending in a bare C4 ID) reads the
+same, a c4m with no base line is still its own prior state, and a prior
+state not in the store is refused as before, before any check. The revert
+itself was always right; the exit codes are unchanged.
+
 ### ⚠ `c4 patch DIR` and `c4 patch DIR OUT.c4m` exited 0 without a file they couldn't read
 
 Both describe a folder, as `c4 id DIR` does, and on a folder holding a
