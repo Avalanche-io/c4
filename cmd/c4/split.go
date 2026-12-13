@@ -53,6 +53,16 @@ func runSplit(args []string) {
 	}
 	var beforeManifest *c4m.Manifest
 	fatalOnInvalidEntry("Error resolving "+inputPath, func() { beforeManifest = c4m.ResolvePatchChain(resolveFrom[:upTo], 0) })
+
+	// Any two of the three paths being one file is refused before anything
+	// is written. Through 1.0.26 split wrote over what it still needed: the
+	// input cut to its before section (and, when the after file then
+	// couldn't be created, the after section in no file), or two outputs
+	// in one file holding only the after section.
+	refuseOneFile("split",
+		rolePath{"the input", inputPath},
+		rolePath{"the before file", beforePath},
+		rolePath{"the after file", afterPath})
 	writeManifestFile(beforePath, beforeManifest)
 
 	// Write after: the remaining sections as raw patches.

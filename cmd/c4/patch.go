@@ -184,6 +184,11 @@ func scanDest(dirPath, guidePath string) *c4m.Manifest {
 func runPatchC4mToC4m(target, dest string, ergonomic bool) {
 	m := resolveC4m(target)
 
+	// dest the same file as target would replace the target with its
+	// resolved state (a chain with its flattened state); through 1.0.26
+	// that happened, exit 0. It is refused before anything is written.
+	refuseOneFile("patch", rolePath{"the target", target}, rolePath{"the destination", dest})
+
 	f, err := os.Create(dest)
 	if err != nil {
 		fatalf("Error creating %s: %v", dest, err)

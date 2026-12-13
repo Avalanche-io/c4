@@ -2,6 +2,22 @@
 
 ## Unreleased (1.0.27)
 
+### ⚠ `c4 split` wrote over its input when two of its paths were one file
+
+`c4 split F N BEFORE AFTER` reads F and writes BEFORE in full, then AFTER.
+Through 1.0.26, when any two of the three were one file, it wrote over
+what it still needed. Measured on 1.0.26 with a two-section chain F:
+`split F 1 F F` left F holding only the after section, exit 0; `split F 1
+F A`, and a BEFORE that is a hard link to F, cut F to the before section
+(and `split F 1 F nodir/A` did so and then exited 1, the after section in
+no file); an AFTER that is a link to F replaced F with the after section;
+`split F 1 B B`, and `B.c4m b.c4m` on a volume that folds case, kept only
+the after section. Now any two of the three being one file (by name,
+through a link, or measured by the volume) is refused before anything is
+written: exit 1, both paths named. `c4 patch FILE OUT` with OUT the same
+file as FILE, which replaced a chain with its flattened state, exit 0, is
+refused the same way. Use different files.
+
 ### ⚠ `c4 paths` wrote names a c4m can't hold, and then wrote nothing at all
 
 Through 1.0.26, a path list holding an absolute path, a `../` or `./`
