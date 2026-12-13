@@ -261,7 +261,7 @@ func TestPatchTellsAbsentFromPresentMultiStore(t *testing.T) {
 			if state == "absent" {
 				fake.drop(id)
 			}
-			env := s3Env(home, filepath.Join(t.TempDir(), "store")+","+fake.url())
+			env := s3Env(home, storeList(t, filepath.Join(scratchDir(t), "store"), fake.url()))
 			_, stderr, code := runC4WithEnv(t, bin, env, "patch", "--no-store", target, dst+"/")
 			expectRead(t, state, id, dst, stderr, code, "")
 		})
