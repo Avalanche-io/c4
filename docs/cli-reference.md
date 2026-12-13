@@ -376,6 +376,10 @@ c4 merge ./assets/ ./overrides/ ./extras/
 Conflicts (same path, different content in both inputs) are reported to
 stderr and cause a non-zero exit.
 
+A folder the merge changes states the size and C4 ID of what the merged
+tree holds under it, and the time of the merge; a folder it doesn't change,
+and one carried by reference, keep their lines as stated.
+
 ## `c4 log` — List Patches
 
 Enumerates the patches in a c4m chain with summary statistics.
