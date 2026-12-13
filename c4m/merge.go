@@ -26,6 +26,12 @@ type Conflict struct {
 // neither side loses data. The returned conflicts list identifies
 // which paths had genuine conflicts.
 //
+// A file p on one side and a folder p/ on the other (a kind clash) is a
+// conflict on p too, but it is reported with both entries kept as they
+// are, not renamed: the merged manifest then names both p and p/, which no
+// folder can hold, so a caller must resolve every conflict before using
+// it. c4 merge prints the conflicts and writes nothing.
+//
 // If base is nil, local is used as the base (first sync).
 func Merge(base, local, remote *Manifest) (*Manifest, []Conflict, error) {
 	if base == nil {
@@ -120,6 +126,12 @@ func Merge(base, local, remote *Manifest) (*Manifest, []Conflict, error) {
 		}
 	}
 
+	// A file and a folder of one name, one from each side, are a conflict
+	// too. Their paths differ by the folder's trailing slash, so the
+	// per-path switch above never compares them; through 1.0.26 nothing was
+	// reported and the result named both, which no folder can hold.
+	reportKindClashes(merged, &conflicts, localMap, remoteMap)
+
 	// Ensure parent directories exist for all entries in the merged set.
 	ensureDirs(merged)
 
@@ -162,6 +174,65 @@ func addConflict(merged map[string]*Entry, conflicts *[]Conflict, path string, l
 	// Preserve the losing version with a .conflict suffix.
 	conflictPath := conflictName(path)
 	merged[conflictPath] = cloneEntry(loser)
+}
+
+// reportKindClashes finds each name the merged set holds both as a file
+// (p) and as a folder (p/), where one side holds the file and the other the
+// folder, and reports it as a conflict on p. Both entries are kept as they
+// are; neither is renamed. Where p already has a conflict (the side holding
+// the file changed it while the other replaced it with the folder), that
+// conflict is completed with the other side's entry rather than a second
+// one recorded. A name one input already holds both ways is not a clash
+// between the sides and is left as it is. Spellings are compared exactly:
+// whether a disk takes Name and name/ for one is the materialiser's
+// question.
+func reportKindClashes(merged map[string]*Entry, conflicts *[]Conflict, localMap, remoteMap map[string]*Entry) {
+	var names []string
+	for p := range merged {
+		if strings.HasSuffix(p, "/") {
+			continue
+		}
+		if _, ok := merged[p+"/"]; ok {
+			names = append(names, p)
+		}
+	}
+	sort.Strings(names)
+
+	for _, p := range names {
+		dir := p + "/"
+		localFile, localDir := localMap[p] != nil, localMap[dir] != nil
+		remoteFile, remoteDir := remoteMap[p] != nil, remoteMap[dir] != nil
+		// The conflict names the inputs' entries, as addConflict does.
+		var local, remote *Entry
+		switch {
+		case localFile && !localDir && remoteDir && !remoteFile:
+			local, remote = localMap[p], remoteMap[dir]
+		case localDir && !localFile && remoteFile && !remoteDir:
+			local, remote = localMap[dir], remoteMap[p]
+		default:
+			continue
+		}
+
+		recorded := false
+		for i := range *conflicts {
+			c := &(*conflicts)[i]
+			if c.Path != p && c.Path != dir {
+				continue
+			}
+			c.Path = p
+			if c.LocalEntry == nil {
+				c.LocalEntry = local
+			}
+			if c.RemoteEntry == nil {
+				c.RemoteEntry = remote
+			}
+			recorded = true
+			break
+		}
+		if !recorded {
+			*conflicts = append(*conflicts, Conflict{Path: p, LocalEntry: local, RemoteEntry: remote})
+		}
+	}
 }
 
 // conflictName appends ".conflict" to a path, preserving directory trailing slash.

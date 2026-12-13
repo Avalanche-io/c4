@@ -54,6 +54,23 @@ found in store"; a description over a base (`c4 patch`, `c4 split`) said
 Each now says "the configured content store couldn't be opened", with the
 store and the cause.
 
+### ⚠ `c4 merge` of a file and a folder of one name is a conflict
+
+Through 1.0.26, merging a tree that holds the file `name` with one that
+holds the folder `name/` exited 0 with no conflict and wrote a c4m naming
+both, which no folder can hold: `c4 patch` on this line refuses it, and
+1.0.26's wrote the folder and not the file, exit 2. Measured on 1.0.26:
+`c4 merge A.c4m B.c4m`, A holding a file `name` and B a folder `name/`
+with one file, printed both lines, exit 0. Now it is a conflict, as two
+different files of one name already were: "conflict: name" on stderr,
+exit 1, nothing on stdout. In the library, `c4m.Merge` reports it as a
+conflict on `name` and keeps both entries as they are, neither renamed, so
+the merged manifest still names both until the caller resolves the
+conflict. One side replacing the file with a folder while the other edits
+the file is one conflict, naming both sides. One side replacing the file
+with a folder while the other leaves the file alone is still a plain
+change, not a conflict. Names are compared exactly.
+
 ### ⚠ `c4 paths` wrote names a c4m can't hold, and then wrote nothing at all
 
 Through 1.0.26, a path list holding an absolute path, a `../` or `./`
