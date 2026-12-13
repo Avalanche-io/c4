@@ -1,7 +1,7 @@
 # A skip rests on a name that is durable
 
-2026-11-16. Requirement S13 of the storage project's collection design
-(revision 4, section 7). It matters to every user today, not only to a
+2026-11-16. A store must not let a writer skip its own write on a name
+that isn't yet durable. It matters to every user today, not only to a
 future collector: it is the print barrier.
 
 ## The fault
