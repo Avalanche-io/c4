@@ -683,7 +683,10 @@ func (sd *SequenceDetector) DetectSequences(manifest *Manifest) *Manifest {
 			dir = dir + "/"
 		}
 		isSymlink := entry.Mode&os.ModeSymlink != 0
-		groupKey := fmt.Sprintf("%q|%s|%s|%s|%d|%v", strings.Join(enclosing, ""), dir, prefix, suffix, len(frameStr), isSymlink)
+		// Every string field is quoted, so no two field tuples share a key.
+		// Through 1.0.26 prefix and suffix were joined bare, and "f|" + "x"
+		// and "f" + "|x" made one group.
+		groupKey := fmt.Sprintf("%q|%q|%q|%q|%d|%v", strings.Join(enclosing, ""), dir, prefix, suffix, len(frameStr), isSymlink)
 		group, exists := groups[groupKey]
 		if !exists {
 			group = &fileGroup{
