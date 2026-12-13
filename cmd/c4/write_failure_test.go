@@ -17,8 +17,8 @@ import (
 // says so and exits non-zero. Through 1.0.26, and on the 1.0.27 line until
 // this change, c4 id, c4 diff, c4 intersect, c4 paths, the changeset c4
 // patch prints, and c4 split's second file ignored the encoder's error: a
-// write that failed left an empty or truncated c4m (for diff and patch,
-// only the old state's bare C4 ID), and the command exited 0.
+// write that failed left an empty or truncated c4m (for c4 diff, the old
+// state's C4 ID and the patch cut off mid-line), and the command exited 0.
 //
 // A file-size limit makes each write fail: `ulimit -f` in a shell that then
 // runs c4 with stdout (or split's files) on a regular file.
