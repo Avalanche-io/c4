@@ -195,3 +195,19 @@ func TestMergeKeepsAFolderCarriedByReference(t *testing.T) {
 		t.Errorf("a folder carried by reference changed: %d %s %v", ref.Size, ref.C4ID, ref.Timestamp)
 	}
 }
+
+// The time of the merge is read once per call: every folder one merge
+// changes has the same time, even from a clock that moves on every read.
+func TestMergeReadsTheClockOnce(t *testing.T) {
+	tick := mfClock
+	saved := mergeNow
+	mergeNow = func() time.Time { tick = tick.Add(time.Second); return tick }
+	t.Cleanup(func() { mergeNow = saved })
+	l := mfTree(mfDir("deep/", 0, mfL), mfDir("x/", 1, mfL), mfFile("a.txt", 2, mfL, "a\n"))
+	r := mfTree(mfDir("deep/", 0, mfR), mfDir("x/", 1, mfR), mfFile("b.txt", 2, mfR, "b\n"))
+	m, _ := mfMerge(t, l, r)
+	deep, x := mfEntry(t, m, "deep/"), mfEntry(t, m, "deep/x/")
+	if !deep.Timestamp.Equal(x.Timestamp) {
+		t.Errorf("two folders changed by one merge have two times: %v, %v", deep.Timestamp, x.Timestamp)
+	}
+}
