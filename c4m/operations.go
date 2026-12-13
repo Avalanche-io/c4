@@ -561,6 +561,15 @@ func (m *Manifest) deriveDirs(dirs []*Entry, statedID func(*Entry) c4.ID, now *t
 	for _, dir := range dirs {
 		stated[dir] = statedID(dir)
 	}
+	// Where each directory lies in m.Entries, found in one pass: nothing
+	// here moves an entry. Looking each one up from the start of m.Entries
+	// made the derivation quadratic in the number of folders.
+	at := make(map[*Entry]int, len(dirs))
+	for i, e := range m.Entries {
+		if _, ok := stated[e]; ok {
+			at[e] = i
+		}
+	}
 	// Deepest first, so each listing is read with its children's final
 	// lines; a directory's time doesn't enter its own C4 ID, only its
 	// parent's, so it is set once its C4 ID is known.
@@ -574,26 +583,23 @@ func (m *Manifest) deriveDirs(dirs []*Entry, statedID func(*Entry) c4.ID, now *t
 		}
 		dir.C4ID = listing.ComputeC4ID()
 		dir.Size = -1
-		PropagateMetadata(m.subtree(dir))
+		if i, ok := at[dir]; ok {
+			PropagateMetadata(m.subtreeAt(i))
+		}
 		if now != nil && stated[dir] != dir.C4ID {
 			dir.Timestamp = *now
 		}
 	}
 }
 
-// subtree returns dir and every entry below it, as they lie in m.Entries.
-func (m *Manifest) subtree(dir *Entry) []*Entry {
-	for i, e := range m.Entries {
-		if e != dir {
-			continue
-		}
-		end := i + 1
-		for end < len(m.Entries) && m.Entries[end].Depth > dir.Depth {
-			end++
-		}
-		return m.Entries[i:end]
+// subtreeAt returns the directory at m.Entries[i] and every entry below
+// it, as they lie in m.Entries.
+func (m *Manifest) subtreeAt(i int) []*Entry {
+	end := i + 1
+	for end < len(m.Entries) && m.Entries[end].Depth > m.Entries[i].Depth {
+		end++
 	}
-	return nil
+	return m.Entries[i:end]
 }
 
 // parentDirPath is the full path of p's parent directory ("a/b/" for "a/b/c"

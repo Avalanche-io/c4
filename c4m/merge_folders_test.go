@@ -78,7 +78,7 @@ func mfDerived(t *testing.T, m *Manifest, path string) (int64, string) {
 		listing.AddEntry(&c)
 	}
 	sub := NewManifest()
-	for _, e := range m.subtree(dir) {
+	for _, e := range referenceSubtree(m, dir) {
 		c := *e
 		c.Depth -= dir.Depth
 		sub.AddEntry(&c)
