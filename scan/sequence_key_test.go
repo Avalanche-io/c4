@@ -89,6 +89,82 @@ func TestSequenceGroupsKeepPrefixAndSuffixApart(t *testing.T) {
 		}
 	})
 
+	t.Run("one prefix and suffix at two padding widths, two ranges", func(t *testing.T) {
+		names := []string{"f.01.exr", "f.02.exr", "f.03.exr", "f.0001.exr", "f.0002.exr", "f.0003.exr"}
+		m, err := Dir(build(t, names), WithMode(ModeFull), WithSequenceDetection(true))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range m.Entries {
+			got = append(got, e.Name)
+		}
+		sort.Strings(got)
+		if strings.Join(got, " ") != "f.[0001-0003].exr f.[01-03].exr" {
+			t.Errorf("entries %q, want f.[01-03].exr and f.[0001-0003].exr", got)
+		}
+	})
+
+	t.Run("links and files of one pattern never share a range", func(t *testing.T) {
+		root := build(t, []string{"f.0001.exr", "f.0002.exr", "f.0003.exr"})
+		for i := 4; i <= 6; i++ {
+			l := filepath.Join(root, "f.000"+string(rune('0'+i))+".exr")
+			if err := os.Symlink("f.0001.exr", l); err != nil {
+				t.Fatal(err)
+			}
+		}
+		m, err := Dir(root, WithMode(ModeFull), WithSequenceDetection(true))
+		if err != nil {
+			t.Fatal(err)
+		}
+		kinds := map[string]bool{} // range name -> is a link range
+		for _, e := range m.Entries {
+			if e.IsSequence {
+				kinds[e.Name] = e.Mode&os.ModeSymlink != 0
+			}
+		}
+		if len(kinds) != 2 || kinds["f.[0001-0003].exr"] || !kinds["f.[0004-0006].exr"] {
+			t.Errorf("ranges %v, want the files f.[0001-0003].exr and the links f.[0004-0006].exr apart", kinds)
+		}
+	})
+
+	t.Run("same-named frames in two folders, two ranges", func(t *testing.T) {
+		root := t.TempDir()
+		for _, d := range []string{"a", "b"} {
+			for i := 1; i <= 3; i++ {
+				p := filepath.Join(root, d, "f.000"+string(rune('0'+i))+".exr")
+				os.MkdirAll(filepath.Dir(p), 0o755)
+				os.WriteFile(p, []byte(d+string(rune('0'+i))+"\n"), 0o644)
+				os.Chtimes(p, at, at)
+			}
+			os.Chtimes(filepath.Join(root, d), at, at)
+		}
+		m, err := Dir(root, WithMode(ModeFull), WithSequenceDetection(true))
+		if err != nil {
+			t.Fatal(err)
+		}
+		lists := map[string]string{} // folder -> its range's C4 ID
+		folder := ""
+		for _, e := range m.Entries {
+			if e.IsDir() {
+				folder = e.Name
+				continue
+			}
+			if e.IsSequence {
+				lists[folder] = e.C4ID.String()
+			}
+		}
+		for _, d := range []string{"a", "b"} {
+			var list string
+			for i := 1; i <= 3; i++ {
+				list += idOf(d + string(rune('0'+i)) + "\n")
+			}
+			if lists[d+"/"] != idOf(list) {
+				t.Errorf("%s/'s range does not name the list of its own three frames", d)
+			}
+		}
+	})
+
 	t.Run("frames from two groups never make one range", func(t *testing.T) {
 		names := []string{"f|0001x", "f|0002x", "f0003|x"}
 		m, err := Dir(build(t, names), WithMode(ModeFull), WithSequenceDetection(true))
