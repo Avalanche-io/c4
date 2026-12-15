@@ -169,28 +169,42 @@ func (l ID) Cmp(r ID) int {
 }
 
 // String returns the standard string representation of a C4 id.
+//
+// The 64-byte digest is read as one big-endian number and written as 88
+// base58 digits after "c4", most significant first. A digit of zero is
+// written '1', so a smaller number is padded with '1' on the left. 88
+// digits always suffice, since 58^88 > 2^512.
 func (id ID) String() string {
-
-	var bigID, bigNum big.Int
-	bigID.SetBytes(id[:])
-	bigNum.Set(&bigID)
-	bigBase := big.NewInt(base)
-	bigZero := big.NewInt(0)
-	bigMod := new(big.Int)
-
-	encoded := make([]byte, 90)
-	for i := range encoded {
-		encoded[i] = lowbyte
+	// The number is kept as sixteen big-endian 32-bit limbs. Each pass
+	// divides it by 58^5, which is below 2^32, and the remainder gives the
+	// next five digits, least significant first.
+	const base5 = base * base * base * base * base
+	var n [16]uint32
+	for i := range n {
+		n[i] = uint32(id[4*i])<<24 | uint32(id[4*i+1])<<16 | uint32(id[4*i+2])<<8 | uint32(id[4*i+3])
 	}
+
+	var encoded [90]byte
 	encoded[0] = 'c'
 	encoded[1] = '4'
-
-	for i := 89; i > 1 && bigNum.Cmp(bigZero) > 0; i-- {
-		bigNum.DivMod(&bigNum, bigBase, bigMod)
-		encoded[i] = charset[bigMod.Int64()]
+	top := 0 // n[:top] are zero
+	for pos := 89; pos > 1; {
+		for top < len(n) && n[top] == 0 {
+			top++
+		}
+		var rem uint64
+		for i := top; i < len(n); i++ {
+			cur := rem<<32 | uint64(n[i])
+			n[i] = uint32(cur / base5)
+			rem = cur % base5
+		}
+		for k := 0; k < 5 && pos > 1; k++ {
+			encoded[pos] = charset[rem%base]
+			rem /= base
+			pos--
+		}
 	}
-
-	return string(encoded)
+	return string(encoded[:])
 }
 
 // Returns true if B less than A in: A.Less(B)
