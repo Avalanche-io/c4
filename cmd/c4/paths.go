@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"os"
 	"sort"
@@ -40,10 +41,13 @@ func runPaths(args []string) {
 		input = f
 	}
 
-	// Read all input lines to detect format.
+	// Read all input lines to detect format. A line is everything before
+	// its "\n", less one "\r" immediately before that, and nothing else is
+	// removed: in a path list a line is a name exactly.
 	var lines []string
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
+	scanner.Split(scanListLine)
 	for scanner.Scan() {
 		lines = append(lines, scanner.Text())
 	}
@@ -58,6 +62,23 @@ func runPaths(args []string) {
 	} else {
 		pathsToC4M(lines)
 	}
+}
+
+// scanListLine is a bufio.SplitFunc for one line of input: the bytes before
+// "\n", with one "\r" immediately before the "\n" removed, so a CRLF list
+// reads as its LF form. Nothing else is removed. Unlike bufio.ScanLines, a
+// last line with no "\n" is returned whole: it has no line ending.
+func scanListLine(data []byte, atEOF bool) (int, []byte, error) {
+	if atEOF && len(data) == 0 {
+		return 0, nil, nil
+	}
+	if i := bytes.IndexByte(data, '\n'); i >= 0 {
+		return i + 1, bytes.TrimSuffix(data[:i], []byte{'\r'}), nil
+	}
+	if atEOF {
+		return len(data), data, nil
+	}
+	return 0, nil, nil
 }
 
 // isC4MInput returns true if the lines look like c4m format.
@@ -84,6 +105,11 @@ func isC4MInput(lines []string) bool {
 // entry lines, optionally followed by further bare IDs (checkpoints, the
 // closing validator). The first line that is not a bare ID must be an
 // entry, so a plain list of ID-named files stays a path list.
+//
+// Detection trims, as the c4m decoder does (it skips a line of only
+// whitespace and reads a bare ID with whitespace around it): the question
+// here is whether the decoder would read the input as c4m. The trimmed text
+// is used for nothing else; a path list's names come from the lines as read.
 func isC4MPatchInput(lines []string) bool {
 	sawID := false
 	for _, line := range lines {
@@ -168,7 +194,10 @@ func c4mPatchToPaths(lines []string) {
 	printPaths(paths)
 }
 
-// printPaths prints the keys of paths in sorted order, one per line.
+// printPaths prints the keys of paths in sorted order, one per line. A
+// path no line can carry (one holding "\n", or ending in "\r", which a
+// reader takes for the line ending) is refused before anything is written.
+// Through 1.0.27 a name holding a newline was written as two lines.
 func printPaths(paths map[string]*c4m.Entry) {
 	// Sort paths for stable output.
 	sorted := make([]string, 0, len(paths))
@@ -176,6 +205,16 @@ func printPaths(paths map[string]*c4m.Entry) {
 		sorted = append(sorted, p)
 	}
 	sort.Strings(sorted)
+
+	var uncarriable []string
+	for _, p := range sorted {
+		if strings.Contains(p, "\n") || strings.HasSuffix(p, "\r") {
+			uncarriable = append(uncarriable, p)
+		}
+	}
+	if len(uncarriable) > 0 {
+		refuseUncarriable(uncarriable)
+	}
 
 	for i, p := range sorted {
 		if i > 0 {
@@ -195,9 +234,13 @@ func pathsToC4M(lines []string) {
 	// 1.0.26 such a line became a name the format forbids. Before this
 	// check, the encoder refused the whole c4m and the error went unseen, so
 	// the run wrote nothing, the good lines included, and exited 0.
+	//
+	// A line is a name exactly: only its line ending was removed when it was
+	// read. A blank line is skipped; a line of spaces is a name. Through
+	// 1.0.27 every line was trimmed, so " a.txt" and "a.txt " read as
+	// "a.txt".
 	var unholdable []string
 	for _, line := range lines {
-		line = strings.TrimSpace(line)
 		if line != "" && !holdablePath(line) {
 			unholdable = append(unholdable, line)
 		}
@@ -209,7 +252,6 @@ func pathsToC4M(lines []string) {
 	// Collect unique paths and ensure parent directories exist.
 	pathSet := make(map[string]bool)
 	for _, line := range lines {
-		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}
@@ -286,6 +328,25 @@ func refuseUnholdable(paths []string) {
 		fmt.Fprintf(os.Stderr, "  %s\n", p)
 	}
 	fmt.Fprintf(os.Stderr, "Paths are relative to the tree, with no leading ./ (strip it with: sed 's|^\\./||').\n")
+	os.Exit(1)
+}
+
+// refuseUncarriable names the paths a path list can't carry, quoted, the
+// first five and then how many more, and exits 1 with nothing written.
+func refuseUncarriable(paths []string) {
+	noun := "paths"
+	if len(paths) == 1 {
+		noun = "path"
+	}
+	fmt.Fprintf(os.Stderr, "Error: %d %s a path list can't carry (a newline in the name, or a carriage return at its end):\n", len(paths), noun)
+	for i, p := range paths {
+		if i == 5 {
+			fmt.Fprintf(os.Stderr, "  and %d more\n", len(paths)-5)
+			break
+		}
+		fmt.Fprintf(os.Stderr, "  %q\n", p)
+	}
+	fmt.Fprintf(os.Stderr, "A path list is one name per line; the c4m itself carries these names.\n")
 	os.Exit(1)
 }
 
