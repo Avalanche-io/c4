@@ -101,6 +101,42 @@ c4 id flat.c4m                     # this version; exit 0
 and the patch prints the scan of DIR/ byte for byte. Each version's
 `c4 diff` appends the same bytes. Or scan the tree again,
 `c4 id DIR/ > flat.c4m`, and grow the chain from that.
+### ⚠ With no store to keep it, `c4 patch` removes or overwrites a file only under `--no-store`
+
+`c4 patch TARGET DIR/` and `c4 patch SRC/ DEST/` keep a file's bytes in
+the content store before removing it or writing other bytes over it. In
+1.0.27, with no store configured and no terminal (or `n` typed at the
+offer to create one), the run went on anyway, rc 0. It printed "Warning:
+no content store configured — prior state not stored", and the removed
+and overwritten bytes were kept nowhere. Measured on v1.0.27: D held `a`,
+`b` (`old-b`) and `extra`, and the target was `a` with `b` as `new-b`. D
+ended holding `a b`, `b` holding `new-b`, with `old-b` and `extra` in no
+file and no store.
+
+Now such a run changes nothing and exits 1, nothing on stdout, naming the
+files: "Error: D/: 2 files would be removed or overwritten (b, extra), and
+no content store is configured to keep them; nothing was changed. Set
+C4_STORE to keep them, or pass --no-store to go on without keeping them."
+The same holds for `--dry-run`, so a dry run says whether the real run
+would go through.
+
+- `--no-store` is the stated way to go on without keeping the bytes, as
+  before.
+- With a store, the run is unchanged: the bytes are captured first.
+- A run that removes and overwrites nothing still needs no store: a new
+  folder, or one whose files the target keeps. It goes on with the same
+  warning as before.
+- `c4 patch DIR OUT.c4m` and `c4 split` still write over a file the
+  command line names, as before.
+
+**Your scripts:** a script that relied on a no-store `c4 patch` removing
+or overwriting files now gets rc 1 with nothing changed. Add `--no-store`
+where losing those bytes is meant, or set `C4_STORE` to keep them.
+
+In the library, `reconcile.WithStoreRemovals` now stores a file's bytes
+before writing other bytes or a link over it, as it did before removing
+one. Through 1.0.27 an overwritten file's bytes were kept nowhere, even
+with it set.
 
 ### A chain over the empty base no longer needs the empty object in the store
 
