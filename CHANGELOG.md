@@ -1,5 +1,36 @@
 # Changelog
 
+## v1.0.28 (unreleased)
+
+### A chain over the empty base no longer needs the empty object in the store
+
+`c4 diff E/ T/`, with E an empty folder, writes a patch whose first line
+is the empty content's C4 ID
+(`c459dsjfscH38cYeXXYogktxf4Cd9ibshE3BHUo6a58hBXmRQdZrAkZzsWcbWtDg5oQstpDuni4Hirj75GEmTc1sFT`).
+That ID is also the empty tree's, since the empty tree's listing is no
+text at all, so the base is known without reading it from anywhere.
+
+In 1.0.27, with no store configured, `c4 log`, `id`, `diff`, `patch`
+(flattening, and into a folder), `merge`, `intersect`, `split` and
+`cat -e` each exited 1 on such a file: "unresolved external base
+c459dsjf…: no content source to read it from". Only `paths` and plain
+`cat` read it. With the empty object stored, `log`, `patch` and `split`
+resolved it, and `id`, `diff`, `merge` and `intersect` still refused.
+
+Now every reader resolves it with no store and creates none. `c4 id` and
+`c4 patch` print the scan of T, byte for byte. `c4 patch --source STORE
+d.c4m D/` makes D/ equal to T/. The file's description ID equals the
+flattened output's and the scan's.
+
+Every other base is still resolved in full from the store, or refused
+naming it. A patch over T's state, with T's description in no store,
+still exits 1 with "unresolved external base", the same message as
+before.
+
+In the library, `ResolveBaseID`, `DecodeResolved` and `ResolveBase` all
+resolve the empty base with a nil source. The same holds where a stored
+block is itself a patch over the empty base.
+
 ## v1.0.27
 
 ### Merge, intersect, the filters and the `-S` fold no longer slow quadratically on wide trees
