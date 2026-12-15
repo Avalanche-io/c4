@@ -31,6 +31,25 @@ In the library, `ResolveBaseID`, `DecodeResolved` and `ResolveBase` all
 resolve the empty base with a nil source. The same holds where a stored
 block is itself a patch over the empty base.
 
+### Writing a C4 ID as text is about nine times faster; every C4 ID is unchanged
+
+`ID.String`, which writes the 64-byte digest as the 90-character C4 ID,
+used `math/big`, dividing the whole number by 58 once per digit. It now
+holds the number as sixteen 32-bit words and divides by 58^5 per pass,
+five digits at a time, with no big-number arithmetic: about 310 ns per
+C4 ID against 2,900 ns, and one allocation instead of four.
+
+The output is byte for byte what it was. A new test compares the two
+encoders on a million digests, and pins the strings for the all-zero
+digest, the all-ones digest and every single-bit digest, written with
+the old encoder, so a zero digit before the number is still written `1`. Every
+C4 ID in the shared test vectors reads back through `Parse` and
+`String` unchanged.
+
+Commands that write many C4 IDs gain the most: on 200,000 small files
+`c4 id` went from about 2.9 s to 2.4 s, with the same output. `Parse`
+is unchanged.
+
 ## v1.0.27
 
 ### Merge, intersect, the filters and the `-S` fold no longer slow quadratically on wide trees
