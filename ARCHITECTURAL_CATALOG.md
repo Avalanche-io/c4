@@ -48,7 +48,7 @@ Implements the C4 Manifest Format specification. Depends only on root `c4` and `
 | `Manifest`     | Collection of entries with optional patch chain base ID and range data.                                                              |
 | `Entry`        | Single filesystem entry: Mode, Timestamp, Size, Name, C4ID, Depth, flow/hard links.                                                  |
 | `Encoder`      | Writes manifests to `io.Writer`. Supports canonical and pretty-print modes.                                                          |
-| `Decoder`      | Reads manifests from `io.Reader`. Auto-sorts to canonical order. Handles block links.                                                |
+| `Decoder`      | Reads manifests from `io.Reader`. Auto-sorts to canonical order. Verifies each checkpoint.                                           |
 | `PatchSection` | One section of a patch chain (base or delta), with the inline ID lists written in it (`RangeData`).                                  |
 | `Validator`    | Reads through the `Decoder` (one reader of the format); adds the parent rule, one path per section, and with Strict canonical order. |
 

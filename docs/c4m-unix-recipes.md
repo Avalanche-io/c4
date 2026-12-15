@@ -399,9 +399,13 @@ c4 log history.c4m
 
 ### Verify a patch chain
 
-Each patch boundary line names the state above it. The 1.0 line's
-`c4 patch` does not check that name, and exits 0 on a mismatch, so
-resolving a chain doesn't verify it.
+Each patch boundary line names the state above it. Every command that
+resolves a chain checks that name and exits 1 on a mismatch, naming
+both C4 IDs, so resolving a chain verifies it:
+
+```bash
+c4 log history.c4m      # lists the sections; stops at a mismatch, naming it
+```
 
 ### Extract just the changes from a patch
 

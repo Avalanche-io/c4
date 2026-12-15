@@ -1,5 +1,11 @@
 # Block Link Semantics — Replacing Checkpoint IDs
 
+> **Superseded.** The specification's 2026-07-13 erratum restored the
+> checkpoint reading: a bare C4 ID after entries names the accumulated
+> state above it. Since 1.0.28 every reader verifies it and refuses a
+> mismatch (`ErrPatchIDMismatch`). This note records the block-link
+> proposal, which no shipped tool emitted.
+
 ## Summary
 
 Bare C4 IDs in c4m streams change from checkpoint verification (O(n))
