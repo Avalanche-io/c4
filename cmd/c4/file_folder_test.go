@@ -26,7 +26,7 @@ func TestPatchRefusesAFileAndAFolderOfOneName(t *testing.T) {
 	for rel, body := range map[string]string{
 		"t0/o": "o\n", "t0/x": "xfile\n",
 		"t1/o": "o\n", "t1/x/y": "y\n",
-		"D/o":  "o\n", "D/x": "xfile\n",
+		"D/o": "o\n", "D/x": "xfile\n",
 	} {
 		p := filepath.Join(root, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
