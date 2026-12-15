@@ -73,7 +73,7 @@ func TestNoStoreRefusesToLoseAFile(t *testing.T) {
 			if code != 1 || stdout != "" {
 				t.Errorf("rc %d, stdout %q; want rc 1 and nothing on stdout (stderr %q)", code, stdout, stderr)
 			}
-			for _, want := range []string{"extra", "b", "--no-store"} {
+			for _, want := range []string{"(b, extra)", "--no-store"} {
 				if !strings.Contains(stderr, want) {
 					t.Errorf("stderr doesn't name %q: %q", want, stderr)
 				}
