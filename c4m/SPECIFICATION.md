@@ -329,7 +329,7 @@ A bare C4 ID on the **first non-blank line** of the stream (before any entries) 
 
 This is stored on `Manifest.Base`.
 
-#### Subsequent Bare C4 ID (Block Link)
+#### Subsequent Bare C4 ID (Checkpoint)
 
 ```
 -rw-r--r-- 2025-01-01T00:00:00Z 100 a.txt c4...
@@ -337,7 +337,9 @@ c4<90-char-id>
 -rw-r--r-- 2025-01-01T00:00:00Z 200 b.txt c4...
 ```
 
-A bare C4 ID appearing **after entries** is a **checkpoint**: it names the accumulated manifest state at that point (all preceding entries and applied patches). The decoder records it but does not verify it against accumulated state — verification is O(n) and does not scale to large directories.
+A bare C4 ID appearing **after entries** is a **checkpoint**: it names the accumulated manifest state at that point (all preceding entries and applied patches). The decoder verifies it against the accumulated state and rejects the stream with `ErrPatchIDMismatch` when they differ.
+
+When the stream opens with an external base reference, its checkpoints are verified once the base has been fetched and the sections before each checkpoint applied to it.
 
 > **ERRATUM (2026-07-13).** This paragraph previously defined the bare ID as a *block link* — the ID of the block immediately above, recorded unverified. That semantic was never emitted by any shipped tool (producers always wrote accumulated-state IDs) and contradicted the verification language elsewhere in this document and C4M-STANDARD Section 10.3. Checkpoints name the accumulated state.
 
