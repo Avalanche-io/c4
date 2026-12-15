@@ -254,7 +254,8 @@ func requireCompleteTree(what string, missing []listings.Missing) {
 // parseShown parses data as cat -e and -r show it, or returns nil when it
 // is not a c4m. A description whose first line names a base is shown as the
 // tree it describes: the base from src, then each section, as c4 patch
-// resolves it; with the base unreadable, cat refuses, naming it. Through
+// resolves it; with the base unreadable, or a section made for a state
+// other than the one the sections before it make, cat refuses. Through
 // 1.0.26 its sections were shown without the base, as if they were the
 // whole tree.
 func parseShown(data []byte, src store.Store) *c4m.Manifest {
@@ -263,7 +264,7 @@ func parseShown(data []byte, src store.Store) *c4m.Manifest {
 		source = src
 	}
 	m, err := c4m.DecodeResolved(bytes.NewReader(data), source)
-	if errors.Is(err, c4m.ErrUnresolvedBase) {
+	if errors.Is(err, c4m.ErrUnresolvedBase) || errors.Is(err, c4m.ErrPatchIDMismatch) {
 		fatalf("Error: %v", err)
 	}
 	if err != nil || len(m.Entries) == 0 {

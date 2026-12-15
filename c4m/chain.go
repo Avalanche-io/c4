@@ -71,8 +71,13 @@ func DecodePatchChain(r io.Reader) ([]*PatchSection, error) {
 				current.BaseID = id
 			} else if len(current.Entries) == 0 && len(sections) > 0 {
 				// Consecutive bare IDs with no entries between them (e.g.,
-				// closing ID of one diff + opening ID of the next). The
-				// second ID supersedes — just update the current base.
+				// closing ID of one diff + opening ID of the next) name
+				// one state. Two that differ can't both name the state
+				// the sections above make, and the chain is refused.
+				if !current.BaseID.IsNil() && current.BaseID != id {
+					return nil, fmt.Errorf("line %d: %w: two bare C4 IDs in a row name %s and %s, two different states",
+						d.lineNum, ErrPatchIDMismatch, current.BaseID, id)
+				}
 				current.BaseID = id
 			} else {
 				// Flush current section.
@@ -111,9 +116,16 @@ func DecodePatchChain(r io.Reader) ([]*PatchSection, error) {
 // ResolvePatchChain resolves a series of patch sections into a final manifest.
 // If stopAt > 0, resolution stops after that many sections (1-based).
 //
+// Each section's BaseID, when set, must name the state the sections before
+// it resolve to; a section that names another state is refused. The first
+// section's BaseID is never compared: a caller that resolved an external
+// base prepends it, and the base was checked by being read by that ID.
+//
 // ResolvePatchChain panics with an error wrapping ErrInvalidEntry, naming
 // the entry, if a section it applies holds an entry whose depth skips past
-// its parent directory (a corrupt, truncated, or hand-edited c4m).
+// its parent directory (a corrupt, truncated, or hand-edited c4m), and with
+// one wrapping ErrPatchIDMismatch, naming both C4 IDs, if a section it
+// applies names a state other than the one the sections before it make.
 func ResolvePatchChain(sections []*PatchSection, stopAt int) *Manifest {
 	m, err := resolvePatchChainChecked(sections, stopAt)
 	if err != nil {
@@ -146,6 +158,11 @@ func resolvePatchChainChecked(sections []*PatchSection, stopAt int) (*Manifest, 
 
 	// Apply subsequent patches.
 	for i := 1; i < limit; i++ {
+		if named := sections[i].BaseID; !named.IsNil() {
+			if err := checkpoint(m, named); err != nil {
+				return nil, fmt.Errorf("patch section %d: %w", i+1, err)
+			}
+		}
 		patch := &Manifest{Version: "1.0", Entries: sections[i].Entries}
 		var err error
 		m, err = applyPatchChecked(m, patch)
@@ -162,4 +179,28 @@ func resolvePatchChainChecked(sections []*PatchSection, stopAt int) (*Manifest, 
 	}
 	keepRangeData(m, lists...)
 	return m, nil
+}
+
+// checkpoint refuses a bare C4 ID that names a state other than m, the state
+// the sections before it make (SPECIFICATION.md, "Patch Format"). Through
+// 1.0.27 the ID was recorded and never compared, so a patch made for one
+// state was applied after another.
+func checkpoint(m *Manifest, named c4.ID) error {
+	if made := m.ComputeC4ID(); made != named {
+		return fmt.Errorf("%w: it names %s; the sections before it make %s", ErrPatchIDMismatch, named, made)
+	}
+	return nil
+}
+
+// withoutReference returns the sections with the first one's BaseID cleared,
+// for a chain whose external base has been read and is prepended to it: the
+// reference was checked by reading the base by that C4 ID, which may be the
+// byte ID of a stored description rather than its description ID.
+func withoutReference(sections []*PatchSection) []*PatchSection {
+	if len(sections) == 0 || sections[0].BaseID.IsNil() {
+		return sections
+	}
+	first := *sections[0]
+	first.BaseID = c4.ID{}
+	return append([]*PatchSection{&first}, sections[1:]...)
 }

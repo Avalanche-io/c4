@@ -104,7 +104,7 @@ func resolveText(data []byte, src store.Source, seen map[c4.ID]bool) (*Manifest,
 		if err != nil {
 			return nil, err
 		}
-		chain := append([]*PatchSection{{Entries: prior.Entries, RangeData: prior.RangeData}}, sections...)
+		chain := append([]*PatchSection{{Entries: prior.Entries, RangeData: prior.RangeData}}, withoutReference(sections)...)
 		return resolvePatchChainChecked(chain, 0)
 	}
 	m, err := NewDecoder(bytes.NewReader(data)).Decode()

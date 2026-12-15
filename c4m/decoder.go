@@ -104,9 +104,9 @@ func (d *Decoder) Decode() (*Manifest, error) {
 					return nil, fmt.Errorf("%w (line %d)", ErrEmptyPatch, d.lineNum)
 				}
 
-				// Bare C4 ID = block link to the previous section.
-				// Flush current section. The bare ID is the previous
-				// block's identity (O(1), no accumulated state check).
+				// Flush the current section. The bare ID is a checkpoint:
+				// it names the state every line above it makes, and the
+				// section after it is a patch over that state.
 				if !patchMode {
 					m.Entries = append(m.Entries, section...)
 				} else {
@@ -114,6 +114,14 @@ func (d *Decoder) Decode() (*Manifest, error) {
 					m, err = applyPatchChecked(m, patch)
 					if err != nil {
 						return nil, err
+					}
+				}
+				// Over an external base the state can't be known here;
+				// a second section over one is refused below, and
+				// DecodeResolved checks the chain once the base is read.
+				if m.Base.IsNil() {
+					if err := checkpoint(m, id); err != nil {
+						return nil, fmt.Errorf("line %d: %w", d.lineNum, err)
 					}
 				}
 				section = nil

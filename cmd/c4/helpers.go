@@ -276,15 +276,16 @@ func storeContentBytes(s store.Store, r io.Reader) (c4.ID, error) {
 
 // fatalOnInvalidEntry runs fn, which calls a c4m patch operation, and
 // turns a panic whose value wraps c4m.ErrInvalidEntry (an entry whose
-// depth skips past its parent) into a fatal exit 1 with the error
-// message. Any other panic is re-raised.
+// depth skips past its parent) or c4m.ErrPatchIDMismatch (a section made
+// for a state other than the one the sections before it make) into a
+// fatal exit 1 with the error message. Any other panic is re-raised.
 func fatalOnInvalidEntry(context string, fn func()) {
 	defer func() {
 		r := recover()
 		if r == nil {
 			return
 		}
-		if err, ok := r.(error); ok && errors.Is(err, c4m.ErrInvalidEntry) {
+		if err, ok := r.(error); ok && (errors.Is(err, c4m.ErrInvalidEntry) || errors.Is(err, c4m.ErrPatchIDMismatch)) {
 			fatalf("%s: %v", context, err)
 		}
 		panic(r)

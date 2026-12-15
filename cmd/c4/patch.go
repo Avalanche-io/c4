@@ -145,7 +145,18 @@ func backfillBase(sections []*c4m.PatchSection) []*c4m.PatchSection {
 		fatalf("Error: %v\n"+
 			"The first line names a base block this chain refines; it must be in the store.", err)
 	}
-	return append([]*c4m.PatchSection{{Entries: resolved.Entries, RangeData: resolved.RangeData}}, sections...)
+	return append([]*c4m.PatchSection{{Entries: resolved.Entries, RangeData: resolved.RangeData}}, readReference(sections)...)
+}
+
+// readReference returns sections with the first one's base reference
+// cleared, once that base has been read and is about to be prepended: it
+// was checked by being read by its C4 ID, which may be the byte ID of a
+// stored description rather than its description ID, so it is not compared
+// with the prepended state. Every later section's C4 ID still is.
+func readReference(sections []*c4m.PatchSection) []*c4m.PatchSection {
+	first := *sections[0]
+	first.BaseID = c4.ID{}
+	return append([]*c4m.PatchSection{&first}, sections[1:]...)
 }
 
 // runPatchPair handles two-argument patch with dispatch based on argument types.
@@ -599,7 +610,7 @@ func runPatchReverse(source, dirPath string, storeRemovals, noStore bool, dryRun
 	if sections != nil {
 		chain := sections
 		if !sections[0].BaseID.IsNil() {
-			chain = append([]*c4m.PatchSection{{Entries: targetManifest.Entries, RangeData: targetManifest.RangeData}}, sections...)
+			chain = append([]*c4m.PatchSection{{Entries: targetManifest.Entries, RangeData: targetManifest.RangeData}}, readReference(sections)...)
 		}
 		var changesetManifest *c4m.Manifest
 		fatalOnInvalidEntry("Error resolving "+source, func() { changesetManifest = c4m.ResolvePatchChain(chain, 0) })

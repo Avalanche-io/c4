@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
 )
 
@@ -60,11 +61,18 @@ func runLog(args []string) {
 	// one patch — so a long history costs one apply per section, not a
 	// from-scratch resolution per section.
 	var prev *c4m.Manifest
+	var prevID c4.ID
 	for i, sec := range allSections {
 		var current *c4m.Manifest
 		if i == 0 {
 			current = logResolve(allSections[:1], 1)
 		} else {
+			// A section made for another state: the rows above are the
+			// chain's good part (c4 split at the last of them keeps it).
+			if !sec.BaseID.IsNil() && sec.BaseID != prevID {
+				fatalf("Error: section %d: %v: it names %s; the sections before it make %s",
+					i+first, c4m.ErrPatchIDMismatch, sec.BaseID, prevID)
+			}
 			patch := &c4m.Manifest{Version: "1.0", Entries: sec.Entries}
 			fatalOnInvalidEntry(fmt.Sprintf("Error resolving patch %d", i+1), func() { current = logApply(prev, patch) })
 		}
@@ -85,6 +93,7 @@ func runLog(args []string) {
 		}
 
 		prev = current
+		prevID = id
 	}
 }
 
