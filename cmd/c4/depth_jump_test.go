@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Avalanche-io/c4"
+	"github.com/Avalanche-io/c4/c4m"
 )
 
 // A c4m patch chain whose patch section holds an entry at depth 1
@@ -21,13 +22,23 @@ func TestMalformedDepthChainExitsCleanly(t *testing.T) {
 	good := "-rw-r--r-- 2026-01-01T00:00:00Z 2 a.txt " + idOf("a") + "\n" +
 		"drwxr-xr-x 2026-01-01T00:00:00Z 2 d/ -\n" +
 		"  -rw-r--r-- 2026-01-01T00:00:00Z 2 b.txt " + idOf("b") + "\n"
-	bad := good +
-		idOf(good) + "\n" +
+	// The checkpoint names the state good describes (its description ID),
+	// so the chain is refused for the entry it holds, not for its checkpoint.
+	goodState, err := c4m.Unmarshal([]byte(good))
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch := goodState.ComputeC4ID().String() + "\n" +
 		"-rw-r--r-- 2026-01-01T00:00:00Z 2 z.txt " + idOf("z") + "\n" +
 		"  -rw-r--r-- 2026-01-01T00:00:00Z 2 y.txt " + idOf("y") + "\n"
+	bad := good + patch
 
 	goodPath := filepath.Join(dir, "good.c4m")
 	badPath := filepath.Join(dir, "bad.c4m")
+	patchPath := filepath.Join(dir, "patch.c4m")
+	if err := os.WriteFile(patchPath, []byte(patch), 0644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(goodPath, []byte(good), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +53,11 @@ func TestMalformedDepthChainExitsCleanly(t *testing.T) {
 	cases := [][]string{
 		{"patch", badPath},
 		{"patch", badPath, dest},
-		{"patch", goodPath, badPath, goodPath},
+		// A chain across files: good's state, then the patch made for it.
+		// (Until 1.0.28 this was good, bad, good: bad's first section, a
+		// restatement of good, read as a patch over good, which the check
+		// now refuses as a section made for another state.)
+		{"patch", goodPath, patchPath, patchPath},
 		{"log", badPath},
 		{"diff", badPath, goodPath},
 		{"diff", goodPath, badPath},

@@ -147,14 +147,15 @@ func TestApplyPatchUncheckedPanicsWithDescriptiveError(t *testing.T) {
 // come back as one rather than a panic.
 func TestDecodePatchSectionDepthJump(t *testing.T) {
 	base := djManifest(djFile("a.txt", 0), djDir("d/", 0), djFile("b.txt", 1))
-	baseText := base.Canonical()
 	// Entry lines written with two-space indentation (b.txt fixes the width).
 	var sb strings.Builder
 	for _, e := range base.Entries {
 		sb.WriteString(e.Format(2, false))
 		sb.WriteString("\n")
 	}
-	sb.WriteString(c4.Identify(strings.NewReader(baseText)).String())
+	// The checkpoint names the base's state (its description ID), so the
+	// chain is refused for the entry it holds, not for its checkpoint.
+	sb.WriteString(base.ComputeC4ID().String())
 	sb.WriteString("\n")
 	sb.WriteString(djFile("z.txt", 0).Format(2, false) + "\n")
 	sb.WriteString(djFile("y.txt", 1).Format(2, false) + "\n")
@@ -173,9 +174,10 @@ func TestDecodePatchSectionDepthJump(t *testing.T) {
 	assertDepthErr(t, err, "y.txt", "1")
 
 	// A malformed base followed by a patch is reported too.
+	malformed := djManifest(djFile("z.txt", 0), djFile("y.txt", 1))
 	bad := djFile("z.txt", 0).Format(2, false) + "\n" +
 		djFile("y.txt", 1).Format(2, false) + "\n" +
-		c4.Identify(strings.NewReader("x")).String() + "\n" +
+		malformed.ComputeC4ID().String() + "\n" +
 		djFile("q.txt", 0).Format(2, false) + "\n"
 	_, err = Unmarshal([]byte(bad))
 	assertDepthErr(t, err, "y.txt", "1")

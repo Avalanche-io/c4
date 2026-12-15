@@ -7,14 +7,18 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	c4mpkg "github.com/Avalanche-io/c4/c4m"
 )
 
 // c4 patch refuses a description naming a file x and a folder x/ in one
-// folder, before anything changes. Such a description comes from a patch
-// made for another state: here t0's description followed by a diff made
-// from tb = {o} to t1 = {o, x/ = {y}}, which c4 patch resolves to o, file
-// x and folder x/ side by side. Through 1.0.26 the run failed with
-// "mkdir …/x: not a directory" and set the folder's mode on file x.
+// folder, before anything changes. Such a description is what the library's
+// three-way merge returns for a kind clash it reports (both entries kept,
+// neither renamed): here the merge of t0 = {o, x} and t1 = {o, x/ = {y}}
+// over an empty base. Through 1.0.26 the run failed with "mkdir …/x: not a
+// directory" and set the folder's mode on file x. (Until 1.0.28 this test
+// made the description from a patch made for another state, t0 followed by
+// a diff from {o} to t1, which c4 now refuses as the wrong base.)
 func TestPatchRefusesAFileAndAFolderOfOneName(t *testing.T) {
 	bin := buildC4(t)
 	root := t.TempDir()
@@ -22,7 +26,6 @@ func TestPatchRefusesAFileAndAFolderOfOneName(t *testing.T) {
 	for rel, body := range map[string]string{
 		"t0/o": "o\n", "t0/x": "xfile\n",
 		"t1/o": "o\n", "t1/x/y": "y\n",
-		"tb/o": "o\n",
 		"D/o":  "o\n", "D/x": "xfile\n",
 	} {
 		p := filepath.Join(root, filepath.FromSlash(rel))
@@ -34,7 +37,7 @@ func TestPatchRefusesAFileAndAFolderOfOneName(t *testing.T) {
 		}
 		os.Chtimes(p, stamp, stamp)
 	}
-	for _, d := range []string{"t0", "t1/x", "t1", "tb", "D"} {
+	for _, d := range []string{"t0", "t1/x", "t1", "D"} {
 		os.Chtimes(filepath.Join(root, d), stamp, stamp)
 	}
 	env := map[string]string{"HOME": t.TempDir(), "C4_STORE": filepath.Join(root, "store")}
@@ -49,23 +52,23 @@ func TestPatchRefusesAFileAndAFolderOfOneName(t *testing.T) {
 		}
 		return p
 	}
-	t0, t1, tb := c4m("t0"), c4m("t1"), c4m("tb")
-	diff, stderr, code := runC4WithEnv(t, bin, env, "diff", tb, t1)
-	if code != 0 {
-		t.Fatalf("c4 diff tb t1: rc %d: %s", code, stderr)
+	t0, t1 := c4m("t0"), c4m("t1")
+	load := func(p string) *c4mpkg.Manifest {
+		m, err := c4mpkg.Unmarshal([]byte(readFile(t, p)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
 	}
-	base, err := ioutil.ReadFile(t0)
+	merged, conflicts, err := c4mpkg.Merge(c4mpkg.NewManifest(), load(t0), load(t1))
+	if err != nil || len(conflicts) != 1 || conflicts[0].Path != "x" {
+		t.Fatalf("precondition: the merge reports %v, %v; want one conflict on x", conflicts, err)
+	}
+	text, err := c4mpkg.Marshal(merged)
 	if err != nil {
 		t.Fatal(err)
 	}
-	chain := filepath.Join(root, "chain.c4m")
-	if err := ioutil.WriteFile(chain, append(base, diff...), 0644); err != nil { // as `c4 diff >> FILE` grows it
-		t.Fatal(err)
-	}
-	resolved, stderr, code := runC4WithEnv(t, bin, env, "patch", chain)
-	if code != 0 {
-		t.Fatalf("c4 patch chain.c4m: rc %d: %s", code, stderr)
-	}
+	resolved := string(text)
 	if !strings.Contains(resolved, " x ") || !strings.Contains(resolved, " x/ ") {
 		t.Fatalf("precondition: the resolved description doesn't name both x and x/:\n%s", resolved)
 	}

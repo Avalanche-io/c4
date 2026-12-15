@@ -186,15 +186,22 @@ func TestDecodeInlinePatchModify(t *testing.T) {
 }
 
 func TestDecodeInlineBlockLink(t *testing.T) {
-	// A bare C4 ID is a block link — not verified against accumulated state.
-	// Any C4 ID is accepted as a block boundary.
-	input := "-rw-r--r-- 2026-03-06T12:00:00Z 100 a.txt\n" +
-		c4.Identify(strings.NewReader("wrong")).String() + "\n" +
+	// A bare C4 ID after entries is a checkpoint naming the state above it
+	// (the 2026-07-13 erratum retired the block-link reading, under which
+	// any C4 ID was accepted). One naming that state opens a patch over it;
+	// one naming another state is refused (patch_base_check_test.go).
+	baseLine := "-rw-r--r-- 2026-03-06T12:00:00Z 100 a.txt\n"
+	base, err := Unmarshal([]byte(baseLine))
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := baseLine +
+		base.ComputeC4ID().String() + "\n" +
 		"-rw-r--r-- 2026-03-06T12:00:00Z 200 b.txt\n"
 
 	m, err := Unmarshal([]byte(input))
 	if err != nil {
-		t.Fatalf("block link should be accepted: %v", err)
+		t.Fatalf("a checkpoint naming the state above it should be accepted: %v", err)
 	}
 	// The patch (b.txt) should be applied to the base (a.txt).
 	// Since b.txt is new, the result should have both entries.
