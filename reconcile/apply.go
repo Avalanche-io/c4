@@ -351,6 +351,7 @@ func (r *Reconciler) applyCreate(op Operation, res *Result) error {
 		if err := r.copyFile(src, op.Path, op.ContentID, ""); err == nil {
 			r.setMetadata(op.Path, op.Entry, true)
 			res.Created++
+			afterCreate()
 			return nil
 		}
 	}
@@ -372,8 +373,13 @@ func (r *Reconciler) applyCreate(op Operation, res *Result) error {
 	// Set metadata: the file is new, so a null timestamp becomes the epoch.
 	r.setMetadata(op.Path, op.Entry, true)
 	res.Created++
+	afterCreate()
 	return nil
 }
+
+// afterCreate runs after each file a create writes; a variable so a test
+// can stop the run there, as a kill part way would.
+var afterCreate = func() {}
 
 func (r *Reconciler) applyMove(op Operation, res *Result) error {
 	if err := r.beneath(op.Path); err != nil {
