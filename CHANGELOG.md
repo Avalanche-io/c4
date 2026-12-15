@@ -57,13 +57,50 @@ folder size is null, and its output is unchanged. Measured against
 v1.0.27 on chains built with `c4 diff >>`, the two builds alternating,
 mean of 3 to 5 runs, two sessions:
 
-| chain | `c4 id chain.c4m` | `c4 patch chain.c4m` |
-| --- | --- | --- |
-| 20,000 files, 40 patches | +3% to +4% | +7% |
-| 50,000 files, 100 patches | +6% to +7% | +6% to +7% |
+| chain                     | `c4 id chain.c4m` | `c4 patch chain.c4m` |
+| ------------------------- | ----------------- | -------------------- |
+| 20,000 files, 40 patches  | +3% to +4%        | +7%                  |
+| 50,000 files, 100 patches | +6% to +7%        | +6% to +7%           |
 
 Both builds resolve both chains to the same bytes. The cost grows with
 the number of checkpoints times the size of the tree, as resolving does.
+
+### ⚠ Some chains written by c4 1.0.26 or earlier are refused, though 1.0.27 read them
+
+A chain whose patches were written by `c4 diff` 1.0.26 or earlier can
+hold a checkpoint that this check refuses, though 1.0.27 read the chain
+without complaint. The shape measured is a folder at the top of the tree
+whose time is null, with no null time anywhere beneath it: for example
+one dated file, directly in the folder or in null-time subfolders under
+it. Chains over states whose times are all null, and every chain
+written by 1.0.27, resolve.
+
+The cause: through 1.0.26, computing a state's C4 ID gave a top-level
+folder with a null time the time of its newest entry, when nothing
+beneath it stayed null, and 1.0.27 stopped filling folder times from
+their contents, so a checkpoint those versions wrote over such a state
+names a C4 ID that 1.0.27 and later don't compute for it.
+
+Such a chain is refused like any other mismatch, with no override:
+`c4 id chain.c4m` exits 1, nothing on stdout, "line N: c4m: patch ID
+does not match prior content: it names …; the sections before it make
+…".
+
+**The repair.** Flatten the chain with a 1.0.27 `c4` (the v1.0.27
+release binaries), which still reads it, then grow the chain again from
+the flat file:
+
+```bash
+c4 patch chain.c4m > flat.c4m      # c4 1.0.27; exit 0
+c4 id flat.c4m                     # this version; exit 0
+c4 diff flat.c4m DIR/ >> flat.c4m  # the next change; exit 0
+c4 id flat.c4m                     # this version; exit 0
+```
+
+`c4 log flat.c4m` and `c4 patch flat.c4m` read the grown file, exit 0,
+and the patch prints the scan of DIR/ byte for byte. Each version's
+`c4 diff` appends the same bytes. Or scan the tree again,
+`c4 id DIR/ > flat.c4m`, and grow the chain from that.
 
 ### A chain over the empty base no longer needs the empty object in the store
 
