@@ -13,6 +13,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/keep"
 	"github.com/Avalanche-io/c4/internal/listings"
 	"github.com/Avalanche-io/c4/reconcile"
 	"github.com/Avalanche-io/c4/scan"
@@ -695,17 +696,20 @@ func reconcileStore(noStore bool) store.Store {
 // maybeCapturePreState captures dest's prior state unless there is
 // nothing to capture (empty dest), nothing will be destroyed (dry run),
 // or the user opted out (--no-store). With no store to hold it, a run
-// that would remove or overwrite a file's bytes, which nothing would then
-// keep, is refused before anything changes, the dry run too, unless the
-// caller said --no-store for this run; one that loses nothing goes on,
-// with a warning that it can't be reverted. Through 1.0.27 every such run
-// went on with that warning, and the bytes were kept nowhere.
+// that would leave some file's bytes in the result nowhere (keep.Lost) is
+// refused before anything changes, the dry run too, unless the caller
+// said --no-store for this run. A run that only renames, swaps, copies or
+// renumbers loses nothing and goes on, with a warning that it can't be
+// reverted: the bytes it moves are kept meanwhile in a hidden
+// .c4-stage-* folder beside each file. Through 1.0.27 every such run went
+// on with that warning, and removed and overwritten bytes were kept
+// nowhere.
 func maybeCapturePreState(s store.Store, current, target *c4m.Manifest, dirPath string, noStore, dryRun bool) c4.ID {
 	if noStore || len(current.Entries) == 0 {
 		return c4.ID{}
 	}
 	if s == nil {
-		refuseUnkept(vanishingFiles(current, target), dirPath)
+		refuseUnkept(lostFiles(current, target), dirPath)
 		if !dryRun {
 			fmt.Fprintf(os.Stderr, "Warning: no content store configured — prior state not stored (use --no-store to silence)\n")
 		}
@@ -821,10 +825,42 @@ func vanishingFiles(current, target *c4m.Manifest) []vanishingFile {
 	return out
 }
 
+// lostFiles lists, by path, the destination's files whose bytes a
+// reconcile of current to target would leave in the result nowhere
+// (keep.Lost): removed or written over, with their C4 ID among none of the
+// target's files, or unreadable. A file the target lists at the same path
+// with no C4 ID is left alone, so it is not lost. This is narrower than
+// vanishingFiles, which the capture stores for the revert: bytes a swap or
+// renumber moves to another path are not lost, only moved.
+func lostFiles(current, target *c4m.Manifest) []string {
+	targetIDs := keep.TargetIDs(target.Entries)
+	targetPaths := c4m.EntryPaths(target.Entries)
+	var lost []string
+	for path, e := range c4m.EntryPaths(current.Entries) {
+		if e.IsDir() || e.Target != "" {
+			continue
+		}
+		if e.C4ID.IsNil() {
+			if t := targetPaths[path]; t != nil && !t.IsDir() && t.C4ID.IsNil() {
+				continue
+			}
+			if !e.Mode.IsRegular() {
+				continue
+			}
+		}
+		if keep.Lost(e.C4ID, targetIDs) {
+			lost = append(lost, path)
+		}
+	}
+	sort.Strings(lost)
+	return lost
+}
+
 // refuseUnkept ends the run, rc 1, before anything changes, when a
-// reconcile would remove or overwrite files whose bytes no store would
-// keep, naming them (the first five, then how many more) and --no-store.
-func refuseUnkept(files []vanishingFile, dirPath string) {
+// reconcile would leave files' bytes in the result nowhere and no store
+// would keep them, naming them (the first five, then how many more) and
+// --no-store.
+func refuseUnkept(files []string, dirPath string) {
 	if len(files) == 0 {
 		return
 	}
@@ -834,13 +870,13 @@ func refuseUnkept(files []vanishingFile, dirPath string) {
 			names = append(names, fmt.Sprintf("and %d more", len(files)-5))
 			break
 		}
-		names = append(names, f.path)
+		names = append(names, f)
 	}
 	what := "1 file"
 	if len(files) > 1 {
 		what = fmt.Sprintf("%d files", len(files))
 	}
-	fatalf("Error: %s: %s would be removed or overwritten (%s), and no content store is configured to keep them; "+
+	fatalf("Error: %s: the bytes of %s would be lost (%s): removed or written over, with no copy left in the result, and no content store is configured to keep them; "+
 		"nothing was changed. Set C4_STORE to keep them, or pass --no-store to go on without keeping them.",
 		dirWithSlash(dirPath), what, strings.Join(names, ", "))
 }
