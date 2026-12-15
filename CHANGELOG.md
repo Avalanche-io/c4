@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (1.0.27)
+## v1.0.27
 
 ### Merge, intersect, the filters and the `-S` fold no longer slow quadratically on wide trees
 
