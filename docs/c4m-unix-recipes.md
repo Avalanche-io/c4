@@ -463,8 +463,8 @@ awk '{
   for(i in stk) if(i+0>=d) delete stk[i]
   if(name~/\/$/) {stk[d]=name; next}
   path=""; for(i=0;i<d;i++) path=path stk[i]
-  if(id~/^c4/) print id, path name
-}' project.c4m | while read expected fpath; do
+  if(id~/^c4/) print id "\t" path name
+}' project.c4m | while IFS=$'\t' read -r expected fpath; do
   actual=$(c4 id "$fpath" | awk '{s=$0;gsub(/^ +/,"",s);n=split(s,f," ");print f[n]}')
   [ "$expected" != "$actual" ] && echo "MISMATCH: $fpath"
 done
@@ -472,9 +472,13 @@ done
 
 ### Feed paths to xargs
 
+A path list is one name per line, and a name may hold spaces; `xargs`
+without `-0` splits on any whitespace (and reads quotes and backslashes),
+so turn the line endings into NULs first.
+
 ```bash
 # Delete all .log files listed in a c4m
-c4 paths project.c4m | grep '\.log$' | xargs rm -f
+c4 paths project.c4m | grep '\.log$' | tr '\n' '\0' | xargs -0 rm -f
 ```
 
 ### Pipe to sort for different orderings

@@ -166,6 +166,27 @@ refusal or `--no-store`, and passes `WithoutKeeping()`. Its behaviour
 doesn't change with this. A program that calls `Apply` directly and means
 to lose such bytes adds `WithoutKeeping()`.
 
+### `c4 paths` keeps every name
+
+A path list is one name per line, and a line is now a name exactly.
+
+In 1.0.27, reading a list trimmed every line, so ` front.txt` read as
+`front.txt` and `trail.txt ` as `trail.txt`; and writing a list wrote a
+name holding a newline as two lines. A c4m turned into a list and back,
+or a list fed to `c4 intersect path`, lost those files, rc 0 at every
+step.
+
+Now reading a list removes only the line ending (`\n`, and one `\r`
+immediately before it, so a CRLF list still reads), and skips a blank
+line; a line of spaces is a name. Writing a list refuses, before writing
+anything, every name a line can't carry (one holding a newline, or ending
+in `\r`): rc 1, nothing on stdout, each named on stderr, quoted. Every
+other name is written as before.
+
+⚠ A hand-made list with stray spaces around its names now names those
+spaces: ` a.txt ` is the file with a space on each side. And a c4m holding
+a name with a newline is refused rather than written as two lines.
+
 ### A chain over the empty base no longer needs the empty object in the store
 
 `c4 diff E/ T/`, with E an empty folder, writes a patch whose first line

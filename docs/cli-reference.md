@@ -467,6 +467,11 @@ the input format automatically:
 
 Reads from a file argument or stdin.
 
+A line of a path list is a name exactly: reading removes only the line
+ending (`\n`, or `\r\n`), and skips a blank line; `c4 paths` refuses to
+write a name holding a newline (or ending in `\r`), naming each, rc 1,
+with nothing on stdout.
+
 ```bash
 # c4m → paths
 c4 paths project.c4m
