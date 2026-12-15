@@ -39,15 +39,30 @@ func ResolveBase(m *Manifest, src store.Source) (*Manifest, error) {
 // entry point for a consumer holding only the newest block's ID, and for
 // resolving a chain whose base reference sits outside the sections it parsed.
 func ResolveBaseID(id c4.ID, src store.Source) (*Manifest, error) {
+	return resolveBlock(id, src, map[c4.ID]bool{})
+}
+
+// emptyContent is the C4 ID of no bytes, which is also the C4 ID of the
+// empty tree: its canonical listing is no text at all.
+var emptyContent = c4.Identify(bytes.NewReader(nil))
+
+// resolveBlock fetches one block and resolves it against its own base. Every
+// base reference is resolved here: ResolveBaseID, and DecodeResolved and
+// ResolveBase through resolveText and foldOntoBase.
+//
+// A base named by the empty content's C4 ID is the empty tree, known without
+// reading it from anywhere, so it resolves with any source or none (`c4 diff
+// E/ T/`, E an empty folder, writes a patch over it). Through 1.0.27 it was
+// refused as unresolved unless the source held the empty object. Any other
+// base is read from src and resolved in full, or refused.
+func resolveBlock(id c4.ID, src store.Source, seen map[c4.ID]bool) (*Manifest, error) {
+	if id == emptyContent {
+		return NewManifest(), nil
+	}
 	if src == nil {
 		return nil, fmt.Errorf("%w %s: no content source to read it from",
 			ErrUnresolvedBase, id)
 	}
-	return resolveBlock(id, src, map[c4.ID]bool{})
-}
-
-// resolveBlock fetches one block and resolves it against its own base.
-func resolveBlock(id c4.ID, src store.Source, seen map[c4.ID]bool) (*Manifest, error) {
 	if seen[id] {
 		return nil, fmt.Errorf("%w: %s revisited", ErrBaseCycle, id)
 	}
@@ -85,12 +100,7 @@ func (u undecodable) Unwrap() error { return u.err }
 // Anything else decodes as before and folds onto its base, if it has one.
 func resolveText(data []byte, src store.Source, seen map[c4.ID]bool) (*Manifest, error) {
 	if sections, err := DecodePatchChain(bytes.NewReader(data)); err == nil && len(sections) > 1 && !sections[0].BaseID.IsNil() {
-		base := sections[0].BaseID
-		if src == nil {
-			return nil, fmt.Errorf("%w %s: no content source to read it from",
-				ErrUnresolvedBase, base)
-		}
-		prior, err := resolveBlock(base, src, seen)
+		prior, err := resolveBlock(sections[0].BaseID, src, seen)
 		if err != nil {
 			return nil, err
 		}
@@ -109,10 +119,6 @@ func resolveText(data []byte, src store.Source, seen map[c4.ID]bool) (*Manifest,
 
 // foldOntoBase resolves m.Base and folds m on top of it.
 func foldOntoBase(m *Manifest, src store.Source, seen map[c4.ID]bool) (*Manifest, error) {
-	if src == nil {
-		return nil, fmt.Errorf("%w %s: no content source to read it from",
-			ErrUnresolvedBase, m.Base)
-	}
 	prior, err := resolveBlock(m.Base, src, seen)
 	if err != nil {
 		return nil, err
@@ -132,7 +138,8 @@ func foldOntoBase(m *Manifest, src store.Source, seen map[c4.ID]bool) (*Manifest
 // DecodeResolved reads a description from r and resolves any external base
 // reference against src in one step — the form consumers that already read
 // the store should use. With a nil src it is Decode plus a loud failure on
-// an unresolved base, never a silently truncated manifest.
+// an unresolved base, never a silently truncated manifest; a base named by
+// the empty content's C4 ID is the empty tree and needs no src.
 func DecodeResolved(r io.Reader, src store.Source) (*Manifest, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
