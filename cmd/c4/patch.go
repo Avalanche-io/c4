@@ -82,8 +82,8 @@ func patchUsage() {
 	fmt.Fprintf(os.Stderr, "  c4 patch <dir> <dir>               Reconcile dest dir to match source\n")
 	fmt.Fprintf(os.Stderr, "  c4 patch <file.c4m>...             Multi-file chain resolution\n")
 	fmt.Fprintf(os.Stderr, "\nReconcile forms store dest's prior state before applying\n")
-	fmt.Fprintf(os.Stderr, "(revert: c4 patch -r <id> <dir>). --no-store opts out. With no store, a run\n")
-	fmt.Fprintf(os.Stderr, "that would remove or overwrite a file changes nothing unless --no-store is given.\n")
+	fmt.Fprintf(os.Stderr, "(revert: c4 patch -r <id> <dir>). --no-store opts out. With no store, a run that\n")
+	fmt.Fprintf(os.Stderr, "would leave a file's bytes nowhere in the result changes nothing unless --no-store is given.\n")
 	fmt.Fprintf(os.Stderr, "Every file in dest is hashed; a byte change under the same size and mtime is a change.\n")
 	fmt.Fprintf(os.Stderr, "-c GUIDE.c4m trusts unchanged size+mtime from GUIDE instead (only changed files are hashed).\n")
 }

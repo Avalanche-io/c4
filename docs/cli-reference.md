@@ -280,11 +280,14 @@ prior state stored: <id> (revert: c4 patch -r <id> <dir>)
 
 That revert command works verbatim, even if stdout was discarded.
 `--no-store` opts out. `--dry-run` changes and captures nothing. If no
-store is configured, `c4 patch` offers to create the default store; a
-run that can't keep what it would remove or overwrite (no terminal, or
-the offer declined) changes nothing and exits 1, naming the files,
-unless `--no-store` is given. A run that removes and overwrites nothing
-needs no store. The capture rides the
+store is configured, `c4 patch` offers to create the default store. A
+run that would remove or write over a file whose bytes the target holds
+nowhere, or a file it can't read, and can't keep them (no terminal, or
+the offer declined), changes nothing and exits 1, naming the files,
+unless `--no-store` is given. A run that only renames, copies, swaps or
+renumbers loses no bytes and needs no store: the bytes it moves are
+kept meanwhile in a hidden `.c4-stage-*` folder beside each file, which
+is where they are if the run is stopped part way. The capture rides the
 same durability barrier as every other write: the prior state is on
 stable storage before the first destructive operation.
 

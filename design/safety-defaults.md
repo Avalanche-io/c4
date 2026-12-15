@@ -110,9 +110,13 @@ Opt-outs and edges:
   dest scan and its removal. Kept, documented.
 - An empty or missing dest has no prior state: no capture, no report.
 - No store configured: `c4 patch` reconcile forms offer to create the
-  default store (same prompt as `c4 id -s`); a run with anything to
-  remove or overwrite and no store to keep it refuses before the first
-  change, unless `--no-store` is given. Through 1.0.27 non-interactive
+  default store (same prompt as `c4 id -s`); a run that would leave a
+  file's bytes in the result nowhere (removed or written over, its C4 ID
+  among none of the target's files, or unreadable) and has no store to
+  keep them refuses before the first change, unless `--no-store` is
+  given. Moving bytes between names (a swap, a renumber) loses none: the
+  stage folder (`.c4-stage-*`, beside the file) holds them meanwhile, and
+  holds them still if the run is stopped part way. Through 1.0.27 non-interactive
   runs proceeded with a warning that the prior state was not stored,
   and the removed and overwritten bytes were kept nowhere.
 
