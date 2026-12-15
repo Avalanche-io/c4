@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -114,5 +116,107 @@ func TestNoStoreRefusesToLoseAFile(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(dir, "home", ".c4", "store")); err == nil {
 		t.Error("a store was created")
+	}
+}
+
+// With no store, a run that only moves bytes between names loses nothing,
+// and goes on: a rename, a copy, a swap, a renumber and a rotation each
+// leave every byte in the result (the bytes being moved are kept meanwhile
+// in a hidden .c4-stage-* folder beside the file). A run that would leave
+// some file's bytes in the result nowhere is refused, naming only those
+// files: a renumber that also drops a frame names that frame; a swap where
+// one side can't be read names it, since nothing says where else its bytes
+// are.
+func TestNoStoreMovesLoseNothing(t *testing.T) {
+	bin := buildC4(t)
+	dir := t.TempDir()
+	env := map[string]string{"HOME": filepath.Join(dir, "home")}
+	stamp := time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)
+	tree := func(d string, files map[string]string) {
+		t.Helper()
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range files {
+			p := filepath.Join(d, name)
+			if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			os.Chtimes(p, stamp, stamp)
+		}
+	}
+	read := func(d string) map[string]string {
+		got := map[string]string{}
+		entries, _ := os.ReadDir(d)
+		for _, e := range entries {
+			b, _ := os.ReadFile(filepath.Join(d, e.Name()))
+			got[e.Name()] = string(b)
+		}
+		return got
+	}
+	frames := func(first, n int, skip int) map[string]string {
+		m := map[string]string{}
+		for k := 1; k <= n; k++ {
+			if k == skip {
+				continue
+			}
+			m[fmt.Sprintf("f.%04d.exr", first+k-1)] = fmt.Sprintf("frame %d\n", k)
+		}
+		return m
+	}
+	for _, c := range []struct {
+		name          string
+		prior, target map[string]string
+		lost          string // "" when the run goes on
+		unreadable    string
+	}{
+		{name: "rename", prior: map[string]string{"x": "X\n"}, target: map[string]string{"y": "X\n"}},
+		{name: "copy", prior: map[string]string{"x": "X\n"}, target: map[string]string{"x": "X\n", "y": "X\n"}},
+		{name: "swap", prior: map[string]string{"x": "X\n", "y": "Y\n"}, target: map[string]string{"x": "Y\n", "y": "X\n"}},
+		{name: "renumber", prior: frames(1, 3, 0), target: frames(2, 3, 0)},
+		{name: "rotation", prior: map[string]string{"a": "A\n", "b": "B\n", "c": "C\n"}, target: map[string]string{"a": "C\n", "b": "A\n", "c": "B\n"}},
+		{name: "renumber dropping a frame", prior: frames(1, 3, 0), target: frames(2, 3, 2), lost: "f.0002.exr"},
+		{name: "swap, one side unreadable", prior: map[string]string{"x": "X\n", "y": "Y\n"}, target: map[string]string{"x": "Y\n", "y": "X\n"}, lost: "y", unreadable: "y"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if c.unreadable != "" && runtime.GOOS == "windows" {
+				t.Skip("no unreadable file on Windows")
+			}
+			base := filepath.Join(dir, strings.ReplaceAll(c.name, " ", "_"))
+			tgt, d := base+"-T", base+"-D"
+			tree(tgt, c.target)
+			tree(d, c.prior)
+			out, stderr, code := runC4WithEnv(t, bin, env, "id", tgt+"/")
+			if code != 0 {
+				t.Fatalf("c4 id T: rc %d: %s", code, stderr)
+			}
+			target := base + ".c4m"
+			os.WriteFile(target, []byte(out), 0o644)
+			if c.unreadable != "" {
+				os.Chmod(filepath.Join(d, c.unreadable), 0o000)
+				defer os.Chmod(filepath.Join(d, c.unreadable), 0o644)
+			}
+			before := read(d)
+			_, stderr, code = runC4WithEnv(t, bin, env, "patch", target, d+"/")
+			if c.lost == "" {
+				if code != 0 {
+					t.Fatalf("rc %d, want 0: %s", code, stderr)
+				}
+				if got := read(d); fmt.Sprint(got) != fmt.Sprint(c.target) {
+					t.Errorf("D is %v, want %v", got, c.target)
+				}
+				return
+			}
+			if code != 1 || !strings.Contains(stderr, "("+c.lost+")") || !strings.Contains(stderr, "--no-store") {
+				t.Errorf("rc %d, want 1 naming only %s and --no-store: %s", code, c.lost, stderr)
+			}
+			if c.unreadable != "" {
+				os.Chmod(filepath.Join(d, c.unreadable), 0o644)
+				before[c.unreadable] = "Y\n"
+			}
+			if got := read(d); fmt.Sprint(got) != fmt.Sprint(before) {
+				t.Errorf("D changed: %v, was %v", got, before)
+			}
+		})
 	}
 }
