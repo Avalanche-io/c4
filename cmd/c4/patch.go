@@ -744,10 +744,6 @@ func capturePreState(s store.Store, current, target *c4m.Manifest, dirPath strin
 			notStored = append(notStored, path+": unreadable")
 			continue
 		}
-		if e.IsSequence {
-			fmt.Fprintf(os.Stderr, "Warning: prior state: sequence %s not captured\n", path)
-			continue
-		}
 		if !s.Has(e.C4ID) {
 			if why := storeFileEntry(s, e, path, filepath.Join(dirPath, filepath.FromSlash(path))); why != "" {
 				notStored = append(notStored, path+": "+why)
