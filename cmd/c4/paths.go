@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"fmt"
 	"os"
 	"sort"
@@ -41,13 +40,14 @@ func runPaths(args []string) {
 		input = f
 	}
 
-	// Read all input lines to detect format. A line is everything before
-	// its "\n", less one "\r" immediately before that, and nothing else is
-	// removed: in a path list a line is a name exactly.
+	// Read all input lines to detect format. bufio.ScanLines removes the
+	// line ending and nothing else: "\n", and one "\r" immediately before
+	// it, so a CRLF list reads as its LF form (a last line with no "\n"
+	// loses one "\r" that ends the input, the same ending without its "\n").
+	// In a path list a line is then a name exactly.
 	var lines []string
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
-	scanner.Split(scanListLine)
 	for scanner.Scan() {
 		lines = append(lines, scanner.Text())
 	}
@@ -62,23 +62,6 @@ func runPaths(args []string) {
 	} else {
 		pathsToC4M(lines)
 	}
-}
-
-// scanListLine is a bufio.SplitFunc for one line of input: the bytes before
-// "\n", with one "\r" immediately before the "\n" removed, so a CRLF list
-// reads as its LF form. Nothing else is removed. Unlike bufio.ScanLines, a
-// last line with no "\n" is returned whole: it has no line ending.
-func scanListLine(data []byte, atEOF bool) (int, []byte, error) {
-	if atEOF && len(data) == 0 {
-		return 0, nil, nil
-	}
-	if i := bytes.IndexByte(data, '\n'); i >= 0 {
-		return i + 1, bytes.TrimSuffix(data[:i], []byte{'\r'}), nil
-	}
-	if atEOF {
-		return len(data), data, nil
-	}
-	return 0, nil, nil
 }
 
 // isC4MInput returns true if the lines look like c4m format.

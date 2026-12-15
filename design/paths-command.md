@@ -72,7 +72,7 @@ The first line that is not blank or all whitespace decides (a line of only white
 - **c4m**: with its indentation (spaces and tabs) removed, it starts with a mode field followed by a space: the null mode `-`, or ten characters, a type (`-`, `d`, `l`, `p`, `s`, `b`, `c`) and nine permission characters (`r`, `w`, `x`, `-`, `s`, `S`, `t`, `T`).
 - **Path list**: anything else. So ` front.txt`, `docs/a.txt` and `-dash.txt` begin path lists.
 
-Detection only classifies the input. A path list's names are its lines exactly: reading removes only the line ending (`\n`, and one `\r` immediately before it), and skips a blank line; a line of spaces is a name.
+Detection only classifies the input. A path list's names are its lines exactly: reading removes only the line ending (`\n`, and one `\r` immediately before it; a `\r` that ends the input is that ending without its `\n`), and skips a blank line; a line of spaces is a name.
 
 (Corrected for 1.0.28: this section said input is c4m if any line starts with a mode character or whitespace, which 1.0.27 does not do: it reads lists starting with ` front.txt`, `docs/a.txt` or `-dash.txt` as lists.)
 

@@ -147,6 +147,7 @@ func TestPathsListLineEndings(t *testing.T) {
 		{"a line of spaces is a name", "  \na.txt\n", []string{"  ", "a.txt"}},
 		{"spaces around a name are the name's", " a.txt\nb.txt \n\tc.txt\n", []string{"\tc.txt", " a.txt", "b.txt "}},
 		{"a last line with no ending", "a.txt\nb.txt", []string{"a.txt", "b.txt"}},
+		{"a CRLF list whose last line lost its newline", "a.txt\r\nb.txt\r", []string{"a.txt", "b.txt"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -200,6 +201,22 @@ func TestPathsRefusesANameALineCannotCarry(t *testing.T) {
 		}
 		out, stderr, code := runC4WithStdin(t, bin, string(text), "paths")
 		check(t, out, stderr, code)
+	})
+
+	t.Run("many: the first five, then how many more", func(t *testing.T) {
+		many := filepath.Join(t.TempDir(), "many")
+		var names []string
+		for _, c := range "abcdefg" {
+			names = append(names, string(c)+"\nx")
+		}
+		makeNamedTree(t, many, names)
+		out, stderr, code := runC4(t, bin, "paths", scanToFile(t, bin, many))
+		if code != 1 || out != "" {
+			t.Fatalf("rc %d, stdout %q", code, out)
+		}
+		if !strings.Contains(stderr, "\n  \"e\\nx\"\n") || strings.Contains(stderr, `"f\nx"`) || !strings.Contains(stderr, "and 2 more") {
+			t.Errorf("want the first five and \"and 2 more\":\n%s", stderr)
+		}
 	})
 
 	// The same names in a patch stream are refused too.
