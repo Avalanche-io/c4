@@ -187,9 +187,16 @@ func (m *Manifest) ComputeC4ID() c4.ID {
 	if refusePathNames(m) != nil {
 		return c4.ID{}
 	}
-	// Make a copy to avoid modifying the original.
-	canonical := m.Copy()
-	canonical.Canonicalize()
+	// Canonicalize only resolves null directory sizes; with none it changes
+	// nothing, and the listing is written from m itself (WriteCanonical
+	// reads the entries and modifies nothing). Otherwise it works on a copy,
+	// so m is never modified. The copy was every call's cost through 1.0.27,
+	// which a chain pays at each of its checkpoints.
+	canonical := m
+	if hasNullDirSize(m.Entries) {
+		canonical = m.Copy()
+		canonical.Canonicalize()
+	}
 
 	// The canonical text goes straight into the hash: the same bytes
 	// c4.Identify would read, and the same ID (SHA-512 of them). Through
@@ -205,6 +212,17 @@ func (m *Manifest) ComputeC4ID() c4.ID {
 	var id c4.ID
 	copy(id[:], h.Sum(nil))
 	return id
+}
+
+// hasNullDirSize reports whether any directory entry has a null size, the
+// only thing Canonicalize changes.
+func hasNullDirSize(entries []*Entry) bool {
+	for _, e := range entries {
+		if e.IsDir() && e.Size < 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // Canonicalize resolves each null directory size its listed children
@@ -555,14 +573,7 @@ func PropagateMetadata(entries []*Entry) {
 	// ComputeC4ID after a scan has already propagated, so re-hashing the
 	// same manifest stays sub-millisecond instead of re-doing the full
 	// accumulation pass.
-	needWork := false
-	for _, e := range entries {
-		if e.IsDir() && e.Size < 0 {
-			needWork = true
-			break
-		}
-	}
-	if !needWork {
+	if !hasNullDirSize(entries) {
 		return
 	}
 
