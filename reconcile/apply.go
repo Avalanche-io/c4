@@ -341,6 +341,9 @@ func (r *Reconciler) applyCreate(op Operation, res *Result) error {
 		res.Created++
 		return nil
 	}
+	if err := r.keepBeforeOverwrite(op.Path); err != nil {
+		return err
+	}
 
 	// Local fast path: copy file-to-file from a LocalSource, falling back
 	// to streaming on any failure.
@@ -444,6 +447,9 @@ func (r *Reconciler) applySymlink(op Operation, res *Result) error {
 	if r.dryRun {
 		res.Created++
 		return nil
+	}
+	if err := r.keepBeforeOverwrite(op.Path); err != nil {
+		return err
 	}
 
 	if err := os.Remove(op.Path); err != nil && !os.IsNotExist(err) {
@@ -558,6 +564,26 @@ func (r *Reconciler) applyRemove(op Operation, res *Result) error {
 		return err
 	}
 	res.Removed++
+	return nil
+}
+
+// keepBeforeOverwrite, with store-before-removing on, stores the bytes of
+// a regular file at path before a create or a link replaces it: other
+// bytes written over a file lose its own as surely as removing it does.
+// Anything that prevents or fails that store keeps the file, and the error
+// names it. Through 1.0.27 only removals were stored, and an overwritten
+// file's bytes were kept nowhere.
+func (r *Reconciler) keepBeforeOverwrite(path string) error {
+	if r.storeRemovals == nil {
+		return nil
+	}
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil // nothing there to lose, or not a file's bytes
+	}
+	if err := r.storeBeforeRemove(path); err != nil {
+		return fmt.Errorf("kept %s: its bytes could not be stored before it was overwritten: %w", path, err)
+	}
 	return nil
 }
 

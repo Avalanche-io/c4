@@ -81,7 +81,8 @@ func patchUsage() {
 	fmt.Fprintf(os.Stderr, "  c4 patch <dir> <dir>               Reconcile dest dir to match source\n")
 	fmt.Fprintf(os.Stderr, "  c4 patch <file.c4m>...             Multi-file chain resolution\n")
 	fmt.Fprintf(os.Stderr, "\nReconcile forms store dest's prior state before applying\n")
-	fmt.Fprintf(os.Stderr, "(revert: c4 patch -r <id> <dir>). --no-store opts out.\n")
+	fmt.Fprintf(os.Stderr, "(revert: c4 patch -r <id> <dir>). --no-store opts out. With no store, a run\n")
+	fmt.Fprintf(os.Stderr, "that would remove or overwrite a file changes nothing unless --no-store is given.\n")
 	fmt.Fprintf(os.Stderr, "Every file in dest is hashed; a byte change under the same size and mtime is a change.\n")
 	fmt.Fprintf(os.Stderr, "-c GUIDE.c4m trusts unchanged size+mtime from GUIDE instead (only changed files are hashed).\n")
 }
@@ -693,13 +694,24 @@ func reconcileStore(noStore bool) store.Store {
 
 // maybeCapturePreState captures dest's prior state unless there is
 // nothing to capture (empty dest), nothing will be destroyed (dry run),
-// or the user opted out. Warns when no store is available to hold it.
+// or the user opted out (--no-store). With no store to hold it, a run
+// that would remove or overwrite a file's bytes, which nothing would then
+// keep, is refused before anything changes, the dry run too, unless the
+// caller said --no-store for this run; one that loses nothing goes on,
+// with a warning that it can't be reverted. Through 1.0.27 every such run
+// went on with that warning, and the bytes were kept nowhere.
 func maybeCapturePreState(s store.Store, current, target *c4m.Manifest, dirPath string, noStore, dryRun bool) c4.ID {
-	if noStore || dryRun || len(current.Entries) == 0 {
+	if noStore || len(current.Entries) == 0 {
 		return c4.ID{}
 	}
 	if s == nil {
-		fmt.Fprintf(os.Stderr, "Warning: no content store configured — prior state not stored (use --no-store to silence)\n")
+		refuseUnkept(vanishingFiles(current, target), dirPath)
+		if !dryRun {
+			fmt.Fprintf(os.Stderr, "Warning: no content store configured — prior state not stored (use --no-store to silence)\n")
+		}
+		return c4.ID{}
+	}
+	if dryRun {
 		return c4.ID{}
 	}
 	id, err := capturePreState(s, current, target, dirPath)
@@ -719,51 +731,13 @@ func maybeCapturePreState(s store.Store, current, target *c4m.Manifest, dirPath 
 // Capture writes ride the batch barrier like every other ingest:
 // durability is one default behavior (D2). See design/safety-defaults.md.
 func capturePreState(s store.Store, current, target *c4m.Manifest, dirPath string) (c4.ID, error) {
-	// Content is vanishing if its ID appears nowhere among the target's
-	// files: the post-patch tree cannot supply it at revert time. So is
-	// content whose path the target overwrites with other bytes, unless a
-	// path keeps it unchanged: elsewhere in the target it is reached only
-	// by a copy, after its file is overwritten, and a run that stops
-	// between the two must still be revertible. (A path the target drops
-	// is moved, never copied, so a rename stores nothing.) Through 1.0.26
-	// only the first kind was stored, and a run that lost such bytes
-	// printed a revert that could not restore them.
-	targetIDs := make(map[c4.ID]bool, len(target.Entries))
-	for _, e := range target.Entries {
-		if !e.IsDir() && !e.C4ID.IsNil() {
-			targetIDs[e.C4ID] = true
-		}
-	}
-	targetPaths := c4m.EntryPaths(target.Entries)
-	currentPaths := c4m.EntryPaths(current.Entries)
-	inPlace := make(map[c4.ID]bool)
-	for path, e := range currentPaths {
-		if t := targetPaths[path]; t != nil && !e.IsDir() && !e.C4ID.IsNil() && t.C4ID == e.C4ID {
-			inPlace[e.C4ID] = true
-		}
-	}
-
-	// A file the scan couldn't read has no C4 ID, so nothing says its
-	// bytes are anywhere else. The reconcile leaves it alone only where
-	// the target lists the same path with no C4 ID; anywhere else it is
-	// removed or overwritten, so the capture stops. Through 1.0.26 it was
-	// skipped as if there were nothing to store, and then removed.
 	var notStored []string          // "PATH: why"
 	var queued []string             // paths whose bytes this capture stored
 	vanishing := map[c4.ID]string{} // C4 ID -> a path holding it, read back below
-	for path, e := range currentPaths {
-		if e.IsDir() || e.Target != "" {
-			continue
-		}
-		if e.C4ID.IsNil() {
-			if t := targetPaths[path]; e.Mode.IsRegular() && (t == nil || !t.C4ID.IsNil()) {
-				notStored = append(notStored, path+": unreadable")
-			}
-			continue
-		}
-		t := targetPaths[path]
-		overwritten := t != nil && t.C4ID != e.C4ID && !inPlace[e.C4ID]
-		if targetIDs[e.C4ID] && !overwritten {
+	for _, v := range vanishingFiles(current, target) {
+		e, path := v.entry, v.path
+		if v.unreadable {
+			notStored = append(notStored, path+": unreadable")
 			continue
 		}
 		if e.IsSequence {
@@ -782,7 +756,99 @@ func capturePreState(s store.Store, current, target *c4m.Manifest, dirPath strin
 	if len(notStored) > 0 {
 		return c4.ID{}, priorStateNotStored(notStored, nil)
 	}
+	return captureRecords(s, current, notStored, queued, vanishing)
+}
 
+// vanishingFile is a file in the destination whose bytes a reconcile to
+// the target would remove or overwrite, keeping them nowhere in the tree.
+type vanishingFile struct {
+	path       string
+	entry      *c4m.Entry
+	unreadable bool // the scan couldn't read it, so nothing says where else its bytes are
+}
+
+// vanishingFiles lists, by path, the destination's files whose bytes would
+// vanish in a reconcile of current to target. Content is vanishing if its
+// ID appears nowhere among the target's files: the post-patch tree cannot
+// supply it at revert time. So is content whose path the target overwrites
+// with other bytes, unless a path keeps it unchanged: elsewhere in the
+// target it is reached only by a copy, after its file is overwritten, and
+// a run that stops between the two must still be revertible. (A path the
+// target drops is moved, never copied, so a rename keeps its bytes.)
+// Through 1.0.26 only the first kind was stored, and a run that lost such
+// bytes printed a revert that could not restore them.
+//
+// A file the scan couldn't read has no C4 ID, so nothing says its bytes
+// are anywhere else. The reconcile leaves it alone only where the target
+// lists the same path with no C4 ID; anywhere else it is removed or
+// overwritten. Through 1.0.26 it was skipped as if there were nothing to
+// store, and then removed.
+func vanishingFiles(current, target *c4m.Manifest) []vanishingFile {
+	targetIDs := make(map[c4.ID]bool, len(target.Entries))
+	for _, e := range target.Entries {
+		if !e.IsDir() && !e.C4ID.IsNil() {
+			targetIDs[e.C4ID] = true
+		}
+	}
+	targetPaths := c4m.EntryPaths(target.Entries)
+	currentPaths := c4m.EntryPaths(current.Entries)
+	inPlace := make(map[c4.ID]bool)
+	for path, e := range currentPaths {
+		if t := targetPaths[path]; t != nil && !e.IsDir() && !e.C4ID.IsNil() && t.C4ID == e.C4ID {
+			inPlace[e.C4ID] = true
+		}
+	}
+
+	var out []vanishingFile
+	for path, e := range currentPaths {
+		if e.IsDir() || e.Target != "" {
+			continue
+		}
+		if e.C4ID.IsNil() {
+			if t := targetPaths[path]; e.Mode.IsRegular() && (t == nil || !t.C4ID.IsNil()) {
+				out = append(out, vanishingFile{path: path, entry: e, unreadable: true})
+			}
+			continue
+		}
+		t := targetPaths[path]
+		overwritten := t != nil && t.C4ID != e.C4ID && !inPlace[e.C4ID]
+		if targetIDs[e.C4ID] && !overwritten {
+			continue
+		}
+		out = append(out, vanishingFile{path: path, entry: e})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
+	return out
+}
+
+// refuseUnkept ends the run, rc 1, before anything changes, when a
+// reconcile would remove or overwrite files whose bytes no store would
+// keep, naming them (the first five, then how many more) and --no-store.
+func refuseUnkept(files []vanishingFile, dirPath string) {
+	if len(files) == 0 {
+		return
+	}
+	names := make([]string, 0, 5)
+	for i, f := range files {
+		if i == 5 {
+			names = append(names, fmt.Sprintf("and %d more", len(files)-5))
+			break
+		}
+		names = append(names, f.path)
+	}
+	what := "1 file"
+	if len(files) > 1 {
+		what = fmt.Sprintf("%d files", len(files))
+	}
+	fatalf("Error: %s: %s would be removed or overwritten (%s), and no content store is configured to keep them; "+
+		"nothing was changed. Set C4_STORE to keep them, or pass --no-store to go on without keeping them.",
+		dirWithSlash(dirPath), what, strings.Join(names, ", "))
+}
+
+// captureRecords stores the directory records and the pre-state manifest
+// after capturePreState has stored the vanishing files, then publishes
+// and reads them back. Returns the pre-state manifest's C4 ID.
+func captureRecords(s store.Store, current *c4m.Manifest, notStored, queued []string, vanishing map[c4.ID]string) (c4.ID, error) {
 	// Directory records make changeset-based -r work on nested trees.
 	// Guided scans leave directory IDs nil — compute them deepest-first
 	// so parent records embed child directory IDs.

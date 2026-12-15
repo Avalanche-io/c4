@@ -308,7 +308,10 @@ func TestABrokenStoreDoesNotStopWhatNeverUsesIt(t *testing.T) {
 	}
 }
 
-// No store configured is unchanged: the forms that proceeded still do.
+// No store configured: the forms that lose nothing proceed as before; a
+// reconcile that would remove or overwrite a file refuses unless
+// --no-store is given (since 1.0.28; through 1.0.27 it proceeded with a
+// warning and kept nothing).
 func TestNoStoreConfiguredIsUnchanged(t *testing.T) {
 	f := newStoreFixture(t)
 	t.Run("patch DIR OUT.c4m writes the description", func(t *testing.T) {
@@ -322,16 +325,39 @@ func TestNoStoreConfiguredIsUnchanged(t *testing.T) {
 			t.Errorf("out.c4m wasn't written: %v", err)
 		}
 	})
-	t.Run("patch SRC/ DEST/ proceeds, warning that the prior state wasn't stored", func(t *testing.T) {
+	t.Run("patch SRC/ DEST/ that loses nothing proceeds, warning that the prior state wasn't stored", func(t *testing.T) {
 		w, _ := os.MkdirTemp(f.dir, "w")
 		dest := filepath.Join(w, "dest")
-		copyFixtureTree(t, f.tree, dest)
+		if err := os.MkdirAll(dest, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dest, "a.txt"), []byte("a\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 		_, stderr, code := runC4Env(t, f.bin, f.env(t, "none"), "", "patch", f.tree2+"/", dest+"/")
 		if code != 0 || !strings.Contains(stderr, "no content store configured") {
 			t.Fatalf("exit %d:\n%s", code, stderr)
 		}
 		if b, err := os.ReadFile(filepath.Join(dest, "c.txt")); err != nil || string(b) != "c\n" {
 			t.Errorf("DEST wasn't patched: %v", err)
+		}
+	})
+	t.Run("patch SRC/ DEST/ that would overwrite refuses unless --no-store", func(t *testing.T) {
+		w, _ := os.MkdirTemp(f.dir, "w")
+		dest := filepath.Join(w, "dest")
+		copyFixtureTree(t, f.tree, dest) // sub/b.txt holds "b", which t2 overwrites
+		_, stderr, code := runC4Env(t, f.bin, f.env(t, "none"), "", "patch", f.tree2+"/", dest+"/")
+		if code != 1 || !strings.Contains(stderr, "sub/b.txt") || !strings.Contains(stderr, "--no-store") {
+			t.Fatalf("exit %d, want 1 naming sub/b.txt and --no-store:\n%s", code, stderr)
+		}
+		if b, _ := os.ReadFile(filepath.Join(dest, "sub", "b.txt")); string(b) != "b\n" {
+			t.Errorf("sub/b.txt is %q after a refused run", b)
+		}
+		if _, stderr, code := runC4Env(t, f.bin, f.env(t, "none"), "", "patch", "--no-store", f.tree2+"/", dest+"/"); code != 0 {
+			t.Fatalf("--no-store: exit %d:\n%s", code, stderr)
+		}
+		if b, _ := os.ReadFile(filepath.Join(dest, "sub", "b.txt")); string(b) != "B\n" {
+			t.Errorf("--no-store: sub/b.txt is %q", b)
 		}
 	})
 	t.Run("c4 id -s refuses as before", func(t *testing.T) {

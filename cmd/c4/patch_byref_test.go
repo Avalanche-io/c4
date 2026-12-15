@@ -340,13 +340,15 @@ func TestPatchFindsAFolderListingInTheDestination(t *testing.T) {
 
 	// Under -c with a change elsewhere, the guided scan lists the files and
 	// states no folder C4 ID; the folder's ID is derived from its children,
-	// and it is found.
+	// and it is found. The change elsewhere removes a file, which with no
+	// store is done only under --no-store (since 1.0.28; through 1.0.27 it
+	// was removed without it, kept nowhere).
 	t.Run("under -c, a change elsewhere", func(t *testing.T) {
 		dest := filepath.Join(root, "guided")
 		writeTree(t, dest, files)
 		os.WriteFile(filepath.Join(dest, "other", "extra.txt"), []byte("extra\n"), 0o644)
 		settle(dest)
-		if _, stderr, code := runC4WithEnv(t, bin, noStore, "patch", "-c", fullPath, byref, dest+"/"); code != 0 {
+		if _, stderr, code := runC4WithEnv(t, bin, noStore, "patch", "--no-store", "-c", fullPath, byref, dest+"/"); code != 0 {
 			t.Fatalf("c4 patch -c: exit %d\n%s", code, stderr)
 		}
 		if _, err := os.Stat(filepath.Join(dest, "other", "extra.txt")); err == nil {

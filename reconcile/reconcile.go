@@ -233,9 +233,9 @@ func WithDryRun(v bool) Option {
 	}
 }
 
-// WithStoreRemovals causes Apply to store file content before removing files.
-// This preserves content that would otherwise be lost, making the operation
-// reversible.
+// WithStoreRemovals causes Apply to store a file's content before removing
+// it, or before writing other bytes or a link over it. This preserves
+// content that would otherwise be lost, making the operation reversible.
 func WithStoreRemovals(s Saver) Option {
 	return func(r *Reconciler) {
 		r.storeRemovals = s
