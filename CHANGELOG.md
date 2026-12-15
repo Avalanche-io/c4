@@ -1,6 +1,69 @@
 # Changelog
 
-## v1.0.28 (unreleased)
+## Unreleased (1.0.28)
+
+### ⚠ A patch made for one state and put after another is refused
+
+A patch section opens with a bare C4 ID naming the state it was made for.
+`c4 diff a.c4m b.c4m` writes a's C4 ID first. That ID is a checkpoint: it
+must name the state the lines above it resolve to. Since 1.0.10 the tools
+recorded it and never compared it, so `cat y.c4m d.c4m`, a patch made
+for `a` put after `y`, was applied to `y`. Measured on v1.0.27, with y
+holding `f` and `j` and the patch removing `f` and adding `k`:
+- every reader took the file as `{j, k}`, rc 0, nothing on stderr. That
+  covers `c4 id`, `patch`, `patch -n`, `log`, `diff`, `merge`, `paths`,
+  `intersect`, `explain`, `cat -e`, `cat -r` and `split`;
+- `c4 patch bad.c4m D/`, D holding y's files, left D holding `j k`, rc 0;
+- under `--no-store`, `f` was removed with its bytes kept nowhere.
+
+Now a checkpoint naming any other state is refused wherever a chain is
+resolved, with no override:
+- every reader exits 1, nothing on stdout: "c4m: patch ID does not match
+  prior content: it names <the C4 ID on that line>; the sections before
+  it make <the state they make>", with the line (`id`, `diff`, `merge`,
+  `paths`, `intersect`, `explain`, `cat -e`, `cat -r`) or the section
+  (`patch`, `patch -n`);
+- `c4 patch` into a folder refuses before anything changes, with or
+  without `--no-store`;
+- `c4 log` lists the sections before the bad one, then exits 1 naming it:
+  "Error: section 2: c4m: patch ID does not match prior content: …";
+- `c4 split F N BEFORE AFTER` still cuts at any row before the bad
+  section; at the bad section or after it, it refuses as the others do.
+
+The repair uses verbs that exist: `c4 log` to find the section, `c4
+split` at the row before it to keep the good part, and `c4 diff` again
+from the state the patch was meant for.
+
+**Your scripts:** a script that applied such a patch, knowingly or not,
+now gets rc 1 and nothing on stdout. Chains grown with
+`c4 diff old new >> chain.c4m` resolve exactly as before, byte for byte.
+
+The other ways a checkpoint can be written are covered too:
+- the first line of a chain over an external base is a reference. It is
+  checked by reading the base by that C4 ID, which may be the byte ID of
+  a stored description, and every checkpoint after it is compared;
+- two bare C4 IDs in a row, a closing line as 1.0.26's `c4 diff` wrote
+  it followed by the next diff's opening line, must name one state.
+
+In the library, `Decode`, `Unmarshal`, `DecodeResolved`,
+`DecodePatchChain` and the unexported chain resolver return the declared
+`ErrPatchIDMismatch`. `ResolvePatchChain` panics with it, as it panics
+with `ErrInvalidEntry`.
+
+**The cost.** Each checkpoint hashes the state's top-level listing,
+after passes over its entries for null sizes and the top level. It no
+longer pays for a copy: `ComputeC4ID` now copies the manifest only when a
+folder size is null, and its output is unchanged. Measured against
+v1.0.27 on chains built with `c4 diff >>`, the two builds alternating,
+mean of 3 to 5 runs, two sessions:
+
+| chain | `c4 id chain.c4m` | `c4 patch chain.c4m` |
+| --- | --- | --- |
+| 20,000 files, 40 patches | +3% to +4% | +7% |
+| 50,000 files, 100 patches | +6% to +7% | +6% to +7% |
+
+Both builds resolve both chains to the same bytes. The cost grows with
+the number of checkpoints times the size of the tree, as resolving does.
 
 ### A chain over the empty base no longer needs the empty object in the store
 
