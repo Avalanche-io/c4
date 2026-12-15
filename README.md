@@ -149,7 +149,9 @@ c4 patch target.c4m ./dir/
 
 Creates, moves, and removes files as needed. Nothing starts until all
 required content is confirmed available. Safe to re-run after
-interruption.
+interruption. A file it removes or overwrites is kept in the content
+store first; with no store configured, such a run changes nothing and
+says so, unless you pass `--no-store`.
 
 **Store and retrieve content by ID:**
 

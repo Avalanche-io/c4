@@ -109,9 +109,12 @@ Opt-outs and edges:
   after this change only catches content that appeared between the
   dest scan and its removal. Kept, documented.
 - An empty or missing dest has no prior state: no capture, no report.
-- No store configured: `c4 patch` reconcile forms now offer to create
-  the default store (same prompt as `c4 id -s`); non-interactive runs
-  proceed with a warning that the prior state was not stored.
+- No store configured: `c4 patch` reconcile forms offer to create the
+  default store (same prompt as `c4 id -s`); a run with anything to
+  remove or overwrite and no store to keep it refuses before the first
+  change, unless `--no-store` is given. Through 1.0.27 non-interactive
+  runs proceeded with a warning that the prior state was not stored,
+  and the removed and overwritten bytes were kept nowhere.
 
 ## Durability of the capture
 

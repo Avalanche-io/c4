@@ -280,8 +280,11 @@ prior state stored: <id> (revert: c4 patch -r <id> <dir>)
 
 That revert command works verbatim, even if stdout was discarded.
 `--no-store` opts out. `--dry-run` changes and captures nothing. If no
-store is configured, `c4 patch` offers to create the default store
-(non-interactive runs proceed with a warning). The capture rides the
+store is configured, `c4 patch` offers to create the default store; a
+run that can't keep what it would remove or overwrite (no terminal, or
+the offer declined) changes nothing and exits 1, naming the files,
+unless `--no-store` is given. A run that removes and overwrites nothing
+needs no store. The capture rides the
 same durability barrier as every other write: the prior state is on
 stable storage before the first destructive operation.
 
