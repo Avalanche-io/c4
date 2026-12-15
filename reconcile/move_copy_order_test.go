@@ -111,7 +111,7 @@ func mcApply(t *testing.T, dest string, prior, want map[string]string, target *c
 	}
 	saved := store.NewRAM()
 	opts = append([]Option{WithSource(NewDirSource(mcScan(t, dest), dest))}, opts...)
-	r := New(opts...)
+	r := New(append(opts, WithoutKeeping())...) // with a saver set, Apply keeps; without one, the test says losing is meant
 	if r.storeRemovals != nil {
 		r.storeRemovals = saved
 	}
@@ -196,7 +196,7 @@ func TestApplyKeepsStagedBytesItCouldNotPlace(t *testing.T) {
 	target := mcScan(t, tgtDir)
 	dest := filepath.Join(root, "dest")
 	mcTree(t, dest, map[string]string{"x.txt": "X\n", "y.txt": "Y\n", "k.txt": "K\n"})
-	r := New(WithSource(NewDirSource(mcScan(t, dest), dest)))
+	r := New(WithoutKeeping(), WithSource(NewDirSource(mcScan(t, dest), dest)))
 	plan, err := r.Plan(target, dest)
 	if err != nil {
 		t.Fatal(err)
@@ -405,7 +405,7 @@ func TestApplyChangesNothingWhenStagingFails(t *testing.T) {
 	mcTree(t, dest, map[string]string{"sub/x.txt": "X\n", "sub/y.txt": "Y\n", "sub/w.txt": "W\n"})
 	os.Chtimes(filepath.Join(dest, "sub"), mcTime, mcTime)
 	before := mcScan(t, dest)
-	r := New(WithSource(NewDirSource(before, dest)))
+	r := New(WithoutKeeping(), WithSource(NewDirSource(before, dest)))
 	plan, err := r.Plan(mcScan(t, tgtDir), dest)
 	if err != nil {
 		t.Fatal(err)

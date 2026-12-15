@@ -131,7 +131,7 @@ func existingFolderModeLast(t *testing.T, ts time.Time) {
 	target.AddEntry(&c4m.Entry{Name: "ro/", Mode: os.ModeDir | 0o555, Timestamp: ts, Size: -1, Depth: 0})
 	target.AddEntry(&c4m.Entry{Name: "new.txt", Mode: 0o644, Timestamp: ts, Size: 4, C4ID: id, Depth: 1})
 
-	r := New(WithSource(src))
+	r := New(WithSource(src), WithoutKeeping()) // removes ro/old.txt, which the test doesn't need
 	plan, err := r.Plan(target, dest)
 	if err != nil {
 		t.Fatal(err)
@@ -188,7 +188,7 @@ func TestApplyWritesIntoAnExistingReadOnlyFolder(t *testing.T) {
 			target.AddEntry(&c4m.Entry{Name: "ro/", Mode: os.ModeDir | recorded, Timestamp: ts, Size: -1, Depth: 0})
 			target.AddEntry(&c4m.Entry{Name: "new.txt", Mode: 0o644, Timestamp: ts, Size: 4, C4ID: id, Depth: 1})
 
-			r := New(WithSource(src))
+			r := New(WithSource(src), WithoutKeeping()) // removes ro/old.txt, which the test doesn't need
 			plan, err := r.Plan(target, dest)
 			if err != nil {
 				t.Fatal(err)
@@ -414,7 +414,7 @@ func TestApplyRefusesAReadOnlyDestinationRoot(t *testing.T) {
 	target.AddEntry(&c4m.Entry{Name: "ro/", Mode: os.ModeDir | 0o555, Timestamp: ts, Size: -1, Depth: 0})
 	target.AddEntry(&c4m.Entry{Name: "inner.txt", Mode: 0o644, Timestamp: ts, Size: 6, C4ID: inner, Depth: 1})
 
-	r := New(WithSource(src))
+	r := New(WithSource(src), WithoutKeeping()) // the test replaces or removes files whose bytes it doesn't need
 	plan, err := r.Plan(target, dest)
 	if err != nil {
 		t.Fatal(err)

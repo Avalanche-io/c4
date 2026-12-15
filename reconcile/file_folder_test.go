@@ -134,7 +134,7 @@ func TestReplacingAFileWithAFolderIsWrittenExactly(t *testing.T) {
 	dst := filepath.Join(root, "D")
 	x := filepath.Join(dst, "x")
 	before := statOf(t, x)
-	r := New(WithSource(NewDirSource(t1, filepath.Join(root, "t1"))))
+	r := New(WithoutKeeping(), WithSource(NewDirSource(t1, filepath.Join(root, "t1"))))
 	p, err := r.Plan(t1, dst)
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
@@ -170,7 +170,7 @@ func TestReplacingAFolderWithAFileIsWrittenExactly(t *testing.T) {
 	if err := os.Chtimes(x, old, old); err != nil {
 		t.Fatal(err)
 	}
-	r := New(WithSource(NewDirSource(t0, filepath.Join(root, "t0"))))
+	r := New(WithoutKeeping(), WithSource(NewDirSource(t0, filepath.Join(root, "t0"))))
 	p, err := r.Plan(t0, dst)
 	if err != nil {
 		t.Fatalf("Plan: %v", err)

@@ -59,7 +59,7 @@ func kindApply(t *testing.T, want, dst string, onlyInDest ...string) (*c4m.Manif
 			t.Fatal(err)
 		}
 	}
-	r := New(
+	r := New(WithoutKeeping(), // the test replaces or removes files whose bytes it doesn't need
 		WithSource(NewDirSource(fileFolderScan(t, dst), dst)),
 		WithSource(NewDirSource(fileFolderScan(t, want), want)),
 	)
@@ -154,7 +154,7 @@ func TestKindChangeUnderAFoldedSpelling(t *testing.T) {
 			dst := kindTree(t, root, "D", tc.dest)
 			before := scanned(t, dst)
 			target := fileFolderScan(t, want)
-			r := New(WithSource(NewDirSource(target, want)), WithSource(NewDirSource(fileFolderScan(t, dst), dst)))
+			r := New(WithoutKeeping(), WithSource(NewDirSource(target, want)), WithSource(NewDirSource(fileFolderScan(t, dst), dst)))
 			p, err := r.Plan(target, dst)
 			if err != nil {
 				if after := scanned(t, dst); after != before {
@@ -268,7 +268,7 @@ func TestKindChangeNeverClearsAnEntryTheTargetNamesFolded(t *testing.T) {
 				target.AddEntry(&c)
 			}
 			before := scanned(t, dst)
-			r := New(WithSource(NewDirSource(fileFolderScan(t, a), a)), WithSource(NewDirSource(fileFolderScan(t, b), b)))
+			r := New(WithoutKeeping(), WithSource(NewDirSource(fileFolderScan(t, a), a)), WithSource(NewDirSource(fileFolderScan(t, b), b)))
 			p, err := r.Plan(target, dst)
 			if err != nil {
 				t.Logf("refused: %v", err)

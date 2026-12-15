@@ -73,7 +73,7 @@ func TestApplyDoesNotSetBackAFolderItRemoved(t *testing.T) {
 	dest, target, src := removedOpenedScene(t)
 	os.Chmod(filepath.Join(dest, "sub"), 0o555)
 	os.Chmod(filepath.Join(dest, "keep"), 0o555)
-	r := New(WithSource(src))
+	r := New(WithSource(src), WithoutKeeping())
 	plan, err := r.Plan(target, dest)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestApplyDoesNotSetBackAFolderMadeUnreadableAndRemoved(t *testing.T) {
 	}
 	dest, target, src := removedOpenedScene(t)
 	os.Chmod(filepath.Join(dest, "keep"), 0o555)
-	r := New(WithSource(src))
+	r := New(WithSource(src), WithoutKeeping())
 	plan, err := r.Plan(target, dest)
 	if err != nil {
 		t.Fatal(err)

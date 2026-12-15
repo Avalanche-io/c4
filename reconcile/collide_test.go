@@ -190,7 +190,7 @@ func TestApplyRespellsTheWinnerOverALeftoverSpelling(t *testing.T) {
 		target.AddEntry(&c4m.Entry{Name: n, Mode: 0o644, Timestamp: ts, Size: int64(len(c)), C4ID: id})
 	}
 	target.SortEntries()
-	r := New(WithSource(src))
+	r := New(WithSource(src), WithoutKeeping()) // overwrites README.md, whose old bytes the test doesn't need
 	plan, err := r.Plan(target, dest)
 	if err != nil {
 		t.Fatal(err)
@@ -214,7 +214,7 @@ func TestApplyRespellsTheWinnerOverALeftoverSpelling(t *testing.T) {
 // planApply plans and applies target onto dest with every content in src.
 func planApply(t *testing.T, src *store.RAM, target *c4m.Manifest, dest string) *Plan {
 	t.Helper()
-	r := New(WithSource(src))
+	r := New(WithSource(src), WithoutKeeping()) // the collision tests overwrite or remove files they don't need
 	plan, err := r.Plan(target, dest)
 	if err != nil {
 		t.Fatal(err)

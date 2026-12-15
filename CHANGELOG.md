@@ -148,6 +148,24 @@ before writing other bytes or a link over it, as it did before removing
 one. Through 1.0.27 an overwritten file's bytes were kept nowhere, even
 with it set.
 
+### ⚠ `reconcile.Apply` loses a file's bytes only when the caller says so
+
+`Reconciler.Apply` now refuses, before changing anything, a plan that
+would remove a file, or write other bytes or a link over it, when its
+bytes would be in the result nowhere: the same test `c4 patch` makes with
+no store (its C4 ID among none of the target's files, or a file that
+can't be read). There are two ways to go on: keep the bytes with
+`WithStoreRemovals`, or pass the new option `WithoutKeeping()`. Bytes the
+target still holds at another path are not lost and need neither (Apply
+keeps them meanwhile in a hidden `.c4-stage-*` folder beside the file).
+Through 1.0.27 Apply removed and overwrote without keeping whenever
+`WithStoreRemovals` was not given.
+
+`c4 patch` settles what is kept itself, by its capture, its no-store
+refusal or `--no-store`, and passes `WithoutKeeping()`. Its behaviour
+doesn't change with this. A program that calls `Apply` directly and means
+to lose such bytes adds `WithoutKeeping()`.
+
 ### A chain over the empty base no longer needs the empty object in the store
 
 `c4 diff E/ T/`, with E an empty folder, writes a patch whose first line

@@ -36,7 +36,7 @@ func TestPlanAndApplyRestoreDirectoryMtimeAfterChildWrite(t *testing.T) {
 	srcManifest := c4m.NewManifest()
 	srcManifest.AddEntry(&c4m.Entry{Name: "n.txt", Depth: 0, Mode: 0o644, Timestamp: recorded, Size: 7, C4ID: id})
 
-	rec := New(WithSource(NewDirSource(srcManifest, srcDir)))
+	rec := New(WithSource(NewDirSource(srcManifest, srcDir)), WithoutKeeping()) // the test removes a file it doesn't need
 	plan, err := rec.Plan(target, dir)
 	if err != nil {
 		t.Fatal(err)

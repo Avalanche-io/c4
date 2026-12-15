@@ -269,6 +269,10 @@ func runPatchC4mToDir(target, dirPath string, mode scan.ScanMode, dryRun, noStor
 	// asked for it, consistent with the scan above.
 	var opts []reconcile.Option
 	opts = append(opts, reconcile.WithDryRun(dryRun))
+	// The prior state was captured above, or the run was refused there,
+	// or --no-store said to go on without keeping: c4 patch has settled
+	// what is kept before Apply, so Apply is told not to ask again.
+	opts = append(opts, reconcile.WithoutKeeping())
 	opts = append(opts, reconcile.WithTrustedMetadata(guidePath != ""))
 	opts = append(opts, reconcile.WithSyncMode(store.SyncBatch))
 	opts = append(opts, reconcile.WithSource(reconcile.NewDirSource(currentManifest, dirPath)))
@@ -380,6 +384,10 @@ func runPatchDirToDir(srcDir, destDir string, mode scan.ScanMode, dryRun, noStor
 
 	var opts []reconcile.Option
 	opts = append(opts, reconcile.WithDryRun(dryRun))
+	// The prior state was captured above, or the run was refused there,
+	// or --no-store said to go on without keeping: c4 patch has settled
+	// what is kept before Apply, so Apply is told not to ask again.
+	opts = append(opts, reconcile.WithoutKeeping())
 	opts = append(opts, reconcile.WithTrustedMetadata(trust))
 	opts = append(opts, reconcile.WithSyncMode(store.SyncBatch))
 	opts = append(opts, reconcile.WithSource(reconcile.NewDirSource(targetManifest, srcDir)))
@@ -629,6 +637,10 @@ func runPatchReverse(source, dirPath string, storeRemovals, noStore bool, dryRun
 	// Build content sources and reconcile.
 	var opts []reconcile.Option
 	opts = append(opts, reconcile.WithDryRun(dryRun))
+	// The prior state was captured above, or the run was refused there,
+	// or --no-store said to go on without keeping: c4 patch has settled
+	// what is kept before Apply, so Apply is told not to ask again.
+	opts = append(opts, reconcile.WithoutKeeping())
 	opts = append(opts, reconcile.WithTrustedMetadata(trust))
 	opts = append(opts, reconcile.WithSyncMode(store.SyncBatch))
 	opts = append(opts, reconcile.WithSource(reconcile.NewDirSource(currentManifest, dirPath)))

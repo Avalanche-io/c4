@@ -138,7 +138,7 @@ func nestedDirTimes(t *testing.T, withSymlink bool) {
 	}
 	want := encode(t, target)
 
-	rec := New(WithSource(NewDirSource(target, src)))
+	rec := New(WithSource(NewDirSource(target, src)), WithoutKeeping()) // the test replaces or removes files whose bytes it doesn't need
 	plan, err := rec.Plan(target, dst)
 	if err != nil {
 		t.Fatal(err)

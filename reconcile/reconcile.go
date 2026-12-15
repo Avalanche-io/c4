@@ -166,6 +166,10 @@ type Plan struct {
 	// Staging keeps bytes outside these, so a folder being cleared can be
 	// emptied and removed.
 	clearing map[string]bool
+	// targetIDs is the C4 ID of every file the target holds: bytes the
+	// plan removes or overwrites are kept in the tree when one of these
+	// names them (Apply, without WithStoreRemovals or WithoutKeeping).
+	targetIDs map[c4.ID]bool
 }
 
 // Collision is two sibling target names that may name one entry in the
@@ -208,6 +212,7 @@ type Reconciler struct {
 	sources        []ContentSource
 	dryRun         bool
 	storeRemovals  Saver            // if set, store content before removing files
+	withoutKeeping bool             // the caller said to remove and overwrite without keeping
 	syncMode       store.SyncMode   // created-file durability (default SyncEach)
 	wroteFiles     bool             // any create executed; gates the batch barrier
 	maxConcurrency int              // Apply worker cap: 0 = auto, 1 = sequential
@@ -239,6 +244,20 @@ func WithDryRun(v bool) Option {
 func WithStoreRemovals(s Saver) Option {
 	return func(r *Reconciler) {
 		r.storeRemovals = s
+	}
+}
+
+// WithoutKeeping lets Apply remove a file, or write other bytes or a link
+// over it, without keeping its bytes anywhere. Without it, and without
+// WithStoreRemovals, Apply refuses before changing anything a plan that
+// would lose a file's bytes: a file it removes or overwrites whose bytes
+// no create in the plan writes again. A caller that has kept them some
+// other way, or means to lose them, says so with this option for that
+// call. Through 1.0.27 Apply removed and overwrote without keeping
+// whenever WithStoreRemovals was not given.
+func WithoutKeeping() Option {
+	return func(r *Reconciler) {
+		r.withoutKeeping = true
 	}
 }
 

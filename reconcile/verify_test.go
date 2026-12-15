@@ -106,7 +106,7 @@ func TestApplyRefusesTamperedLocalStoreObject(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		res := applyOne(t, New(WithSource(src)), dst, "a.txt", "good content\n", id)
+		res := applyOne(t, New(WithSource(src), WithoutKeeping()), dst, "a.txt", "good content\n", id)
 		assertRefused(t, res, id, dst, "a.txt", prior)
 	}
 }
@@ -118,7 +118,7 @@ func TestApplyRefusesTamperedStreamedObject(t *testing.T) {
 		id := c4.Identify(strings.NewReader("good content\n"))
 		src := streamSource{id: []byte("evil content\n")}
 		dst := t.TempDir()
-		r := New(WithSource(src), WithMaxConcurrency(workers))
+		r := New(WithSource(src), WithMaxConcurrency(workers), WithoutKeeping())
 		res := applyOne(t, r, dst, "a.txt", "good content\n", id)
 		assertRefused(t, res, id, dst, "a.txt", nil)
 	}
@@ -137,7 +137,7 @@ func TestApplyRefusesChangedDirSourceFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	dst := t.TempDir()
-	res := applyOne(t, New(WithSource(ds)), dst, "a.txt", "good content\n", id)
+	res := applyOne(t, New(WithSource(ds), WithoutKeeping()), dst, "a.txt", "good content\n", id)
 	assertRefused(t, res, id, dst, "a.txt", nil)
 }
 

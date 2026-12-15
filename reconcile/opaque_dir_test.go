@@ -59,7 +59,7 @@ func TestPlanLeavesCollapsedAndUnreadDirectories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New().Apply(plan, root); err != nil {
+	if _, err := New(WithoutKeeping()).Apply(plan, root); err != nil {
 		t.Fatal(err)
 	}
 	for _, rel := range []string{"root.txt", "collapsed/child.txt", "collapsed/deep/leaf.txt", "unread/kept.txt"} {

@@ -7,12 +7,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/keep"
 	"github.com/Avalanche-io/c4/store"
 )
 
@@ -29,6 +31,14 @@ func (r *Reconciler) Apply(plan *Plan, dirPath string) (*Result, error) {
 	r.root = dirPath
 
 	res := &Result{}
+
+	// A plan that would lose a file's bytes, with nothing to keep them
+	// and no word from the caller, changes nothing.
+	if !r.dryRun && r.storeRemovals == nil && !r.withoutKeeping {
+		if lost := r.unkept(plan); len(lost) > 0 {
+			return nil, unkeptError(lost)
+		}
+	}
 
 	// Folders that exist and lack owner write or search, where the plan
 	// must work inside them, are opened for the duration; the post-pass
@@ -774,4 +784,61 @@ func kindMismatch(path string, e *c4m.Entry) error {
 		return fmt.Errorf("%s is a folder, so the file %s's mode and time were not set on it", path, e.Name)
 	}
 	return nil
+}
+
+// unkept lists the paths of regular files the plan would remove, or write
+// other bytes or a link over, whose bytes would be in the result nowhere
+// (keep.Lost, the same test c4 patch makes with no store): their C4 ID is
+// among none of the target's files, as Plan recorded them (for a plan
+// built by hand, none of the content its creates write), or they can't be
+// read. It reads each such file to learn its C4 ID. Bytes the target holds
+// at another path are not lost: Apply keeps them meanwhile in a hidden
+// .c4-stage-* folder beside the file.
+func (r *Reconciler) unkept(plan *Plan) []string {
+	written := plan.targetIDs
+	if written == nil {
+		written = make(map[c4.ID]bool)
+		for _, op := range plan.Operations {
+			if op.Type == OpCreate && !op.ContentID.IsNil() {
+				written[op.ContentID] = true
+			}
+		}
+	}
+	var lost []string
+	for _, op := range plan.Operations {
+		if op.Type != OpRemove && op.Type != OpCreate && op.Type != OpSymlink {
+			continue
+		}
+		info, err := os.Lstat(op.Path)
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		f, err := os.Open(op.Path)
+		if err != nil {
+			lost = append(lost, op.Path)
+			continue
+		}
+		id := c4.Identify(f)
+		f.Close()
+		if op.Type == OpCreate && id == op.ContentID {
+			continue // already holds the target's bytes: nothing is overwritten
+		}
+		if keep.Lost(id, written) {
+			lost = append(lost, op.Path)
+		}
+	}
+	sort.Strings(lost)
+	return lost
+}
+
+// unkeptError names the files a plan would lose (the first five, then how
+// many more) and the two options that settle it.
+func unkeptError(lost []string) error {
+	names := lost
+	more := ""
+	if len(names) > 5 {
+		names, more = names[:5], fmt.Sprintf(" and %d more", len(lost)-5)
+	}
+	return fmt.Errorf("reconcile: the bytes of %d files would be lost, removed or written over with no copy left in the result, so nothing was changed "+
+		"(WithStoreRemovals keeps them; WithoutKeeping goes on without): %s%s", len(lost), strings.Join(names, ", "), more)
 }

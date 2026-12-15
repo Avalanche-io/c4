@@ -12,6 +12,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/keep"
 	"github.com/Avalanche-io/c4/internal/listings"
 	"github.com/Avalanche-io/c4/scan"
 )
@@ -700,7 +701,8 @@ func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
 	for rel, id := range currentIDs {
 		held[filepath.Join(dirPath, filepath.FromSlash(rel))] = id
 	}
-	return &Plan{Operations: ops, Refused: refused, MayCollide: mayCollide, Unmeasured: unmeasured, Respell: respell, held: held, clearing: clearing}, nil
+	targetIDs := keep.TargetIDs(target.Entries)
+	return &Plan{Operations: ops, Refused: refused, MayCollide: mayCollide, Unmeasured: unmeasured, Respell: respell, held: held, clearing: clearing, targetIDs: targetIDs}, nil
 }
 
 // trustedID returns the target entry's C4 ID without hashing when

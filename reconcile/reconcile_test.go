@@ -332,7 +332,7 @@ func TestApplyRemovesFiles(t *testing.T) {
 		{name: "keep.txt", content: "keeper", id: keepID, mode: 0644},
 	})
 
-	rec := New()
+	rec := New(WithoutKeeping()) // the test removes files: losing their bytes is what it asks for
 	plan, err := rec.Plan(target, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -371,7 +371,7 @@ func TestApplyMetadataUpdate(t *testing.T) {
 		{name: "mod.txt", content: "modifiable", id: id, mode: 0755},
 	})
 
-	rec := New()
+	rec := New(WithoutKeeping())
 	plan, err := rec.Plan(target, dir)
 	if err != nil {
 		t.Fatal(err)

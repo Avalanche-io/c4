@@ -167,7 +167,7 @@ func put(t *testing.T, s *store.RAM, text string) {
 // planApply plans target into dest from s and applies it when complete.
 func planApplyByRef(t *testing.T, target *c4m.Manifest, s *store.RAM, dest string) *Plan {
 	t.Helper()
-	r := New(WithSource(s))
+	r := New(WithSource(s), WithoutKeeping()) // the tests overwrite files they don't need
 	plan, err := r.Plan(target, dest)
 	if err != nil {
 		t.Fatal(err)
