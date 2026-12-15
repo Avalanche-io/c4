@@ -221,7 +221,7 @@ Changes to different files are applied independently. Additions from both sides 
 
 ### Version History
 
-c4m files support *patch chains*: a base state followed by a sequence of incremental patches, all in a single file. Each patch section is separated by a bare C4 ID line -- a 90-character checkpoint naming the accumulated state above it. (The 1.0 line does not check that name against the state above it; master does.)
+c4m files support *patch chains*: a base state followed by a sequence of incremental patches, all in a single file. Each patch section is separated by a bare C4 ID line -- a 90-character checkpoint naming the accumulated state above it. (Every reader checks that name against the state above it, and refuses the file when they differ.)
 
 ```
 -rw-r--r-- 2026-03-18T10:00:00Z 5069 README.md  c4abc...
