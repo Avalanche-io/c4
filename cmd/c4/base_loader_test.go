@@ -101,6 +101,8 @@ func TestEveryReaderReadsAFragmentWhole(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			want, wantErr, wantCode := runC4Env(t, f.bin, f.env, "", with(args, f.b)...)
 			got, gotErr, gotCode := runC4Env(t, f.bin, f.env, "", with(args, f.d1)...)
+			// c4 explain echoes the path it was given.
+			want, got = strings.ReplaceAll(want, f.b, "T"), strings.ReplaceAll(got, f.d1, "T")
 			if gotCode != wantCode || got != want {
 				t.Errorf("c4 %s of d1: exit %d, %s\n%swant, as for B.c4m (exit %d, %s):\n%s", name, gotCode, gotErr, got, wantCode, wantErr, want)
 			}
