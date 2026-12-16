@@ -18,6 +18,9 @@ $ echo "hello" | c4
 c45dkQrAqUiR8WzPGgn6fAGji3VAVeAE7cKVG4G53ou9dTk4Nzb9vFYEwzy9jq5ZKQKM64DMpPpVbYe2bMsZP2yYKi
 ```
 
+With no content store configured, it also prints one line on stderr,
+`c4: not stored: …`, saying the content wasn't stored; the ID is the same.
+
 That 90-character string is a [SMPTE ST 2114:2017](https://ieeexplore.ieee.org/document/7971777)
 identifier — an international standard built on SHA-512. Run it on
 any machine, in any language, ten years from now. Same input, same ID.
