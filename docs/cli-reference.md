@@ -338,7 +338,7 @@ c4 patch --source /mnt/backup/ target.c4m ./project/
 # Sync one directory to match another
 c4 patch ./source/ ./dest/
 
-# Scan a directory, store content, write c4m
+# Scan a directory, store content (with a store configured), write c4m
 c4 patch ./project/ output.c4m
 ```
 
