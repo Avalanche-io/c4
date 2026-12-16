@@ -40,28 +40,19 @@ func chainState(t *testing.T, files ...string) *Manifest {
 }
 
 // withDirIDs gives every directory its size and its listing's C4 ID, as a
-// scan does, by round-tripping each listing through the library.
+// scan does, through the library's derivation, deepest first: a folder's
+// size counts its subfolders' listing lines, C4 IDs included. Every
+// folder keeps its time.
 func withDirIDs(t *testing.T, m *Manifest) *Manifest {
 	t.Helper()
-	PropagateMetadata(m.Entries)
-	for i := len(m.Entries) - 1; i >= 0; i-- {
-		d := m.Entries[i]
-		if !d.IsDir() {
-			continue
+	var dirs []*Entry
+	for _, e := range m.Entries {
+		if e.IsDir() {
+			dirs = append(dirs, e)
 		}
-		listing := NewManifest()
-		for _, c := range m.Children(d) {
-			cp := *c
-			cp.Depth = 0
-			listing.AddEntry(&cp)
-		}
-		var buf bytes.Buffer
-		if err := listing.WriteCanonical(&buf); err != nil {
-			t.Fatal(err)
-		}
-		d.C4ID = c4.Identify(&buf)
-		m.InvalidateIndex()
 	}
+	m.deriveDirs(dirs, func(d *Entry) c4.ID { return d.C4ID }, nil)
+	m.InvalidateIndex()
 	return m
 }
 

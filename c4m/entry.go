@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Avalanche-io/c4"
+	"github.com/Avalanche-io/c4/store"
 )
 
 // FlowDirection indicates the direction of a flow link.
@@ -41,6 +42,14 @@ type Entry struct {
 	// For sequences
 	IsSequence bool
 	Pattern    string // Original sequence pattern
+
+	// listings is the source a folder line was read from, set on every
+	// folder of a description read from a content source by C4 ID (an
+	// external base). A folder such a line carries by reference has its
+	// listing read from there when a patch section changes something under
+	// it (applyPatchTree). It is never written: two entries that differ
+	// only here encode alike.
+	listings store.Source
 }
 
 // IsDir returns true if the entry represents a directory.

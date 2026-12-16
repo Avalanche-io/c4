@@ -72,6 +72,25 @@ itself, so its patches restate the parent line unchanged; without the
 narrowing, the most natural progressive-scan emission silently deleted
 the subtree it was declaring.
 
+A directory the patch lists children under is applied to the base
+directory's whole listing. Where the base carries it by reference (its line
+and C4 ID, no children listed), `applyPatchTree` reads its listing first
+(`readListing`): by its C4 ID, from the source its line was read from
+(`Entry.listings`, unexported, set by `resolveBlock` on every folder of a
+description read from a source by C4 ID), checked against the ID, one
+level, its folders keeping the source so a deeper patch reads theirs in
+turn. A folder no patch reaches stays one line. No source, a listing the
+source lacks (the error also wraps `fs.ErrNotExist`), one it can't read or
+one that doesn't hash to its ID refuses with `ErrUnresolvedBase`, naming the
+folder and its C4 ID. Through 1.0.27 the patch's children were taken for
+the folder's whole content. A directory line the patch changes, with
+children under it, is derived from what it holds after the patch
+(`deriveDirs`, its time as stated); a line restated byte for byte with
+children keeps its stated values (the deepen vector). A directory restated
+by another C4 ID with nothing under it, over a directory the base lists
+children of, is refused (`ErrInvalidEntry`); over one carried by reference
+the line replaces the reference.
+
 Inline ID lists (`RangeData`) are handled as subdirectory listings are
 (ruled 2026-11-13): one helper, `rangeDataFor` / `keepRangeData`
 (`c4m/rangedata.go`), sets every operation's output lists to those of the
@@ -103,7 +122,8 @@ resolves it.
 | `DecodeResolved(r, src)` | Decodes and resolves in one step: a chain of any number of sections over a base resolves to the base plus each section in turn.                                                     |
 
 An unreadable base is `ErrUnresolvedBase`, never a manifest silently
-missing its base; a repeated ID is `ErrBaseCycle`. Nulls express partial
+missing its base, and so is the listing of a base's folder a section
+changes something under (see `ApplyPatch` above); a repeated ID is `ErrBaseCycle`. Nulls express partial
 knowledge *within* a description — an unresolvable base is ignorance
 *about* the description, so it is an error.
 
@@ -137,9 +157,12 @@ patch cost what a full restatement cost. Measured at 40k entries /
 - `EntryPaths(entries)` — reconstruct full paths from depth-based entries
 - `Merge(base, local, remote)` — three-way merge (nil base: local is the base), report conflicts; every folder it changes is derived from what the result holds (`deriveDirs`, the filters' derivation) and takes the merge's time, and an unchanged or by-reference folder keeps its line
 - `ApplyPatch(base, patch)`, `ResolvePatchChain(sections, n)` — apply
-  patches; an entry whose depth skips past its parent panics with an error
-  wrapping `ErrInvalidEntry` (the `Decoder` returns it as an error; the CLI
-  recovers it in `fatalOnInvalidEntry` and exits 1).
+  patches; an entry whose depth skips past its parent, or a directory
+  restated by another C4 ID alone over listed children, panics with an
+  error wrapping `ErrInvalidEntry`, and a by-reference directory whose
+  listing can't be read with one wrapping `ErrUnresolvedBase` (the
+  `Decoder` returns them as errors; the CLI recovers them in
+  `fatalOnInvalidEntry` and exits 1).
 - `ComputeC4ID(manifest)` — canonical identification (streams canonical
   bytes through `io.Pipe` into `c4.Identify`, no full-string allocation)
 - `Canonicalize(manifest)` — normalize to canonical form before identification
@@ -340,7 +363,7 @@ Inside the module only; nothing outside it can call it.
 
 | Name                          | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Expand`                      | A c4m with every folder it carries by reference (its line and C4 ID, no children listed; not the empty listing's ID) built from its listing, at any depth. Sources, in order: the destination (`Dest` observes what is under the folder; `Expand` derives its C4 ID and uses it only when it is the line's), then the source (a store; the bytes must hash to the C4 ID, else an error naming it, before anything is parsed), else `Missing{Path, ID, Why}`. Range ID lists the input holds inline stay; one held by reference is read from the source; with neither the range stays folded. Callers: `reconcile.Plan`, `c4 cat -r`, `c4 patch -r`, `c4 patch FILE DIR`. |
+| `Expand`                      | A c4m with every folder it carries by reference (its line and C4 ID, no children listed; not the empty listing's ID) built from its listing, at any depth. Sources, in order: the destination (`Dest` observes what is under the folder; `Expand` derives its C4 ID and uses it only when it is the line's), then the source (a store; the bytes must hash to the C4 ID, else an error naming it, before anything is parsed), else `Missing{Path, ID, Why}`. Range ID lists the input holds inline stay; one carried by reference is read from the source; with neither the range stays folded. Callers: `reconcile.Plan`, `c4 cat -r`, `c4 patch -r`, `c4 patch FILE DIR`, and `c4 log`'s counts (`layerStats`: both sides of a folder a layer reached under a by-reference line, built out alike). |
 | `Rederive`, `Spans`, `Record` | Core's one derivation of a folder's size and C4 ID from its listed children (PropagateMetadata over its subtree, `Record` for the ID; its time is never touched), deepest first by `Spans`. `Expand`'s destination match, c4's store pass (`rederiveAbove`), its normaliser and `intersection` (`intersect.go`, both intersect verbs) call it; `intersection` states each folder's C4 ID from its listing first (in its result no folder is carried by reference), so a folder it leaves with nothing is size 0.                                                                                                                                                         |
 
 ## cmd/c4 (CLI)

@@ -126,6 +126,11 @@ func DecodePatchChain(r io.Reader) ([]*PatchSection, error) {
 // its parent directory (a corrupt, truncated, or hand-edited c4m), and with
 // one wrapping ErrPatchIDMismatch, naming both C4 IDs, if a section it
 // applies names a state other than the one the sections before it make.
+// A section is applied as ApplyPatch applies it: a directory the state
+// carries by reference that the section changes something under has its
+// listing read first, from the source its line was read from (a base read
+// by ResolveBaseID), or the chain is refused with an error wrapping
+// ErrUnresolvedBase, naming the directory.
 func ResolvePatchChain(sections []*PatchSection, stopAt int) *Manifest {
 	m, err := resolvePatchChainChecked(sections, stopAt)
 	if err != nil {

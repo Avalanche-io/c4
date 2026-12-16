@@ -83,7 +83,25 @@ func resolveBlock(id c4.ID, src store.Source, seen map[c4.ID]bool) (*Manifest, e
 	if errors.As(err, &bad) {
 		return nil, fmt.Errorf("%w %s: %v", ErrUnresolvedBase, id, bad.err)
 	}
-	return m, err
+	if err != nil {
+		return nil, err
+	}
+	readFrom(m.Entries, src)
+	return m, nil
+}
+
+// readFrom records src on every folder in entries as the source its
+// listing is read from. A stored description is the root's one-level
+// listing, every folder in it carried by reference; a section applied over
+// it reads the listing of each such folder it changes something under from
+// there (applyPatchTree). Through 1.0.27 nothing read it, and the section's
+// children were taken for the folder's whole content.
+func readFrom(entries []*Entry, src store.Source) {
+	for _, e := range entries {
+		if e.IsDir() {
+			e.listings = src
+		}
+	}
 }
 
 // undecodable marks an error from decoding a description's own text, as
@@ -124,10 +142,13 @@ func foldOntoBase(m *Manifest, src store.Source, seen map[c4.ID]bool) (*Manifest
 		return nil, err
 	}
 
-	resolved := ResolvePatchChain([]*PatchSection{
+	resolved, err := resolvePatchChainChecked([]*PatchSection{
 		{Entries: prior.Entries},
 		{Entries: m.Entries},
 	}, 0)
+	if err != nil {
+		return nil, err
+	}
 
 	// The lists of the ranges the resolved state holds, from the prior
 	// block or this one; a range this block removed takes its list with it.

@@ -2,8 +2,10 @@ package c4m
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"path"
 	"sort"
 	"strings"
@@ -197,10 +199,23 @@ func diffUnionNames(a, b map[string]*Entry) []string {
 //   - Same path, different content → clobber (replace entry, recurse for dirs)
 //   - New path → addition
 //
+// A directory the patch lists children under is applied to the base
+// directory's whole listing. Where the base carries that directory by
+// reference (its line with a C4 ID and no children listed), its listing is
+// read by that C4 ID from the source the line was read from (an external
+// base read by ResolveBaseID or DecodeResolved), checked against the ID,
+// and its children attached, as deep as the patch reaches. Its size and C4
+// ID in the result are derived from what it holds once the patch is
+// applied (its time is the patch's line's, as stated).
+//
 // ApplyPatch panics with an error wrapping ErrInvalidEntry, naming the
 // entry, if either manifest holds an entry whose depth skips past its
-// parent directory (a corrupt, truncated, or hand-edited c4m). Decoder
-// reports the same condition as an error.
+// parent directory (a corrupt, truncated, or hand-edited c4m), or if the
+// patch restates a directory the base lists children under by another C4
+// ID with nothing under it. It panics with one wrapping ErrUnresolvedBase,
+// naming the directory and its C4 ID, if a listing it needs can't be read:
+// no source, absent from it (then the error also wraps fs.ErrNotExist), or
+// unreadable. Decoder reports the same conditions as errors.
 func ApplyPatch(base, patch *Manifest) *Manifest {
 	result, err := applyPatchChecked(base, patch)
 	if err != nil {
@@ -210,10 +225,7 @@ func ApplyPatch(base, patch *Manifest) *Manifest {
 }
 
 // applyPatchChecked is ApplyPatch, returning an error instead of
-// panicking when base or patch holds an entry whose depth skips past its
-// parent directory (a corrupt, truncated, or hand-edited c4m). The error
-// wraps ErrInvalidEntry. On valid input the result is identical to
-// ApplyPatch.
+// panicking. On valid input the result is identical to ApplyPatch.
 func applyPatchChecked(base, patch *Manifest) (*Manifest, error) {
 	baseTree, err := buildPatchTree(base)
 	if err != nil {
@@ -223,14 +235,23 @@ func applyPatchChecked(base, patch *Manifest) (*Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	applyPatchTree(baseTree, patchTree)
+	if err := applyPatchTree(baseTree, patchTree, ""); err != nil {
+		return nil, err
+	}
 
-	var entries []*Entry
-	flattenPatchTree(baseTree, 0, &entries)
+	var entries, restated []*Entry
+	flattenPatchTree(baseTree, 0, &entries, &restated)
 
 	result := NewManifest()
 	result.Entries = entries
 	result.SortEntries()
+
+	// A directory the patch listed children under is derived from what it
+	// holds now: a size or C4 ID the patch stated that its children don't
+	// support does not stand. Its time is its own, as stated.
+	if len(restated) > 0 {
+		result.deriveDirs(restated, func(dir *Entry) c4.ID { return dir.C4ID }, nil)
+	}
 
 	// The lists of the ranges the result holds, from base or patch; a
 	// range the patch removed takes its list with it.
@@ -239,10 +260,13 @@ func applyPatchChecked(base, patch *Manifest) (*Manifest, error) {
 	return result, nil
 }
 
-// patchNode is a tree node for patch application.
+// patchNode is a tree node for patch application. restated marks a
+// directory a patch listed children under, with a C4 ID on its line: its
+// size and C4 ID are derived once the patch is applied.
 type patchNode struct {
 	entry    *Entry
 	children map[string]*patchNode
+	restated bool
 }
 
 // buildPatchTree builds a tree from a manifest's flat entry list. It
@@ -278,14 +302,23 @@ func buildPatchTree(m *Manifest) (*patchNode, error) {
 	return root, nil
 }
 
-// applyPatchTree recursively applies patch changes to a base tree.
-func applyPatchTree(base, patch *patchNode) {
-	for name, pNode := range patch.children {
+// applyPatchTree recursively applies patch changes to a base tree. dir is
+// the base node's path, "" at the root. Names are taken in order, so the
+// first refusal is the same on every run.
+func applyPatchTree(base, patch *patchNode, dir string) error {
+	names := make([]string, 0, len(patch.children))
+	for name := range patch.children {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		pNode := patch.children[name]
 		bNode, exists := base.children[name]
 
 		if !exists {
 			// Addition — graft entire subtree
 			base.children[name] = pNode
+			markRestated(pNode)
 			continue
 		}
 
@@ -300,14 +333,136 @@ func applyPatchTree(base, patch *patchNode) {
 			continue
 		}
 
+		path := dir + name
+		old := bNode.entry
+		wasDir := old.IsDir()
+		if wasDir && pNode.entry.IsDir() && len(pNode.children) == 0 && len(bNode.children) > 0 &&
+			!bNode.entry.C4ID.IsNil() && !pNode.entry.C4ID.IsNil() && pNode.entry.C4ID != bNode.entry.C4ID {
+			return fmt.Errorf("%w: %s is restated by the C4 ID %s with nothing listed under it, where the state lists the children of %s: "+
+				"kept, they would sit under a line naming others; whether the line replaces the folder or only itself is not settled, "+
+				"so the patch is refused; list the children that change",
+				ErrInvalidEntry, path, pNode.entry.C4ID, bNode.entry.C4ID)
+		}
+
+		// A directory the patch changes something under, which the base
+		// carries by reference: its whole listing first, so the patch's
+		// children are applied to it and are never taken for all of it.
+		if wasDir && pNode.entry.IsDir() && len(pNode.children) > 0 && byReference(bNode) {
+			if err := readListing(bNode, path); err != nil {
+				return err
+			}
+		}
+
 		// Clobber — replace entry
 		bNode.entry = pNode.entry
 
 		// For directories, recurse to apply child-level changes
-		if bNode.entry.IsDir() && pNode.entry.IsDir() {
-			applyPatchTree(bNode, pNode)
+		if pNode.entry.IsDir() {
+			// A line restated byte for byte is context: breadth-first
+			// discovery learns a directory's children before anything
+			// about the directory, and its line stands as stated (the
+			// shared deepen vector). A changed line states new values,
+			// which are derived from what the directory holds.
+			if len(pNode.children) > 0 && !pNode.entry.C4ID.IsNil() && !entriesIdentical(old, pNode.entry) {
+				bNode.restated = true
+			}
+			if err := applyPatchTree(bNode, pNode, path); err != nil {
+				return err
+			}
 		}
 	}
+	return nil
+}
+
+// markRestated marks every directory in a grafted subtree that lists
+// children under a C4 ID.
+func markRestated(n *patchNode) {
+	if !n.entry.IsDir() || len(n.children) == 0 {
+		return
+	}
+	n.restated = !n.entry.C4ID.IsNil()
+	for _, c := range n.children {
+		markRestated(c)
+	}
+}
+
+// byReference reports whether a base node is a directory carried by
+// reference: a C4 ID other than the empty listing's, and nothing under it.
+func byReference(n *patchNode) bool {
+	e := n.entry
+	return e.IsDir() && len(n.children) == 0 && !e.C4ID.IsNil() && e.C4ID != emptyContent
+}
+
+// unreadListing is the refusal of a patch that changes something under a
+// directory carried by reference whose listing couldn't be read. It is an
+// ErrUnresolvedBase, and wraps the source's error: errors.Is(err,
+// fs.ErrNotExist) holds only when the listing is absent.
+type unreadListing struct {
+	path string
+	id   c4.ID
+	why  string
+	err  error
+}
+
+func (u *unreadListing) Error() string {
+	msg := fmt.Sprintf("%v: the folder %s (C4 ID %s) is carried by reference and a patch section changes something under it, but %s",
+		ErrUnresolvedBase, u.path, u.id, u.why)
+	if u.err != nil {
+		msg += ": " + u.err.Error()
+	}
+	return msg
+}
+
+func (u *unreadListing) Unwrap() error { return u.err }
+
+func (u *unreadListing) Is(target error) bool { return target == ErrUnresolvedBase }
+
+// readListing attaches to n, a directory carried by reference, the
+// children its listing names: read by its C4 ID from the source its line
+// was read from, checked against that ID, one level deep. Its folders keep
+// that source, so a patch reaching deeper reads theirs in turn.
+func readListing(n *patchNode, path string) error {
+	e := n.entry
+	fail := func(why string, err error) error {
+		return &unreadListing{path: path, id: e.C4ID, why: why, err: err}
+	}
+	if e.listings == nil {
+		return fail("there is no source to read its listing from", nil)
+	}
+	rc, err := e.listings.Open(e.C4ID)
+	if errors.Is(err, fs.ErrNotExist) {
+		return fail("its listing is not in the source", err)
+	}
+	if err != nil {
+		return fail("its listing couldn't be read", err)
+	}
+	data, err := io.ReadAll(rc)
+	rc.Close()
+	if err != nil {
+		return fail("its listing couldn't be read", err)
+	}
+	if c4.Identify(bytes.NewReader(data)) != e.C4ID {
+		return fail("the source's object for it does not hash to that C4 ID", nil)
+	}
+	listing, err := NewDecoder(bytes.NewReader(data)).Decode()
+	if err == nil && !listing.Base.IsNil() {
+		err = errors.New("it names a base")
+	}
+	for _, c := range listing.Entries {
+		if err == nil && c.Depth != 0 {
+			err = fmt.Errorf("%q is not at its top level", c.Name)
+		}
+	}
+	if err != nil {
+		return fail("the source's object for it is not a one-level listing", err)
+	}
+	readFrom(listing.Entries, e.listings)
+	tree, err := buildPatchTree(listing)
+	if err != nil {
+		return fail("the source's object for it is not a one-level listing", err)
+	}
+	n.children = tree.children
+	return nil
 }
 
 // entriesIdentical checks if two entries are exactly the same across all
@@ -328,14 +483,18 @@ func entriesIdentical(a, b *Entry) bool {
 		a.FlowTarget == b.FlowTarget
 }
 
-// flattenPatchTree converts a tree back to a flat entry list.
-func flattenPatchTree(node *patchNode, depth int, result *[]*Entry) {
+// flattenPatchTree converts a tree back to a flat entry list, collecting
+// the entries of restated directories.
+func flattenPatchTree(node *patchNode, depth int, result, restated *[]*Entry) {
 	for _, child := range node.children {
 		e := *child.entry
 		e.Depth = depth
 		*result = append(*result, &e)
+		if child.restated {
+			*restated = append(*restated, &e)
+		}
 		if child.entry.IsDir() {
-			flattenPatchTree(child, depth+1, result)
+			flattenPatchTree(child, depth+1, result, restated)
 		}
 	}
 }

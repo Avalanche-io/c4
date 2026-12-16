@@ -26,7 +26,10 @@ var (
 	// ErrUnresolvedBase indicates a first-line external base reference
 	// could not be fetched: no source was supplied, or the source does
 	// not hold that ID. A description whose base is unreadable is an
-	// error, never a manifest presented as complete.
+	// error, never a manifest presented as complete. It is also the error
+	// for a directory carried by reference that a patch section changes
+	// something under, whose listing could not be read: never a directory
+	// with some of its children.
 	ErrUnresolvedBase = errors.New("c4m: unresolved external base")
 
 	// ErrBaseCycle indicates a chain of external base references revisits
