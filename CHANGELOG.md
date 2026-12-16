@@ -49,13 +49,12 @@ before, and opens no store.
 
 ### ⚠ A C4 ID is parsed strictly: anything else is refused
 
-The maintainer's rule: "the id itself should be parsed with a strict parser
-that will reject anything that isn't a 64-bit encoded number with the
-required c4 prefix and padding. Anything else is not a C4 ID." (The number
-is the 64-byte, 512-bit digest; "the SMPTE standard does not allow for this
-latitude of use, so we cannot consider that unused range even as an
-ignorable value.") A C4 ID is exactly 90 characters: `c4`, then 88 base-58
-digits, left-padded with `1`, naming a number below 2^512. `c4.Parse` now
+Parsing is strict, by the maintainer's ruling of 2026-12-16: a C4 ID is
+exactly 90 characters, `c4`, then 88 base-58 digits, left-padded with
+`1`, naming a number below 2^512 (the 64-byte digest); anything else is
+not a C4 ID. SMPTE ST 2114 gives the range from 2^512 up no meaning, so
+a text in it is refused, never read as some other ID and never ignored.
+`c4.Parse` now
 checks the text in that order (its length, its prefix, the first byte
 outside the alphabet, by its 0-based position, then its range, by comparing
 its digits with the largest C4 ID's) before decoding it, refuses anything
@@ -106,11 +105,12 @@ return).
 ### ⚠ A c4m with a base is a fragment: made whole, or refused
 
 A c4m that opens with a bare C4 ID is a fragment: the section after the
-base that ID names, as `c4 diff A.c4m B/` writes it. The maintainer's
-ruling: "throughout the ecosystem a c4m that has a base must be made whole
-to be applicable at all. It is simply an incomplete c4m if the base chain
-cannot be fully constructed", and "one should never think of a c4m with a
-base complete. It is a message fragment." Every `c4` command and every
+base that ID names, as `c4 diff A.c4m B/` writes it. By the maintainer's
+ruling of 2026-12-16, now in the specification ("First-Line Bare C4 ID
+(External Base Reference)"), a fragment describes no tree by itself: it
+is made whole, its base chain constructed in full, before anything applies
+it or reads it as a tree, and one whose base chain can't be constructed is
+refused, naming what is missing. Every `c4` command and every
 library function that reads a c4m as a tree now constructs a fragment's
 base (from the store, as `c4 patch`, `log`, `split` and `cat -e`/`-r`
 already did) or refuses it, naming the base. Measured on v1.0.27, with A
