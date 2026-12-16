@@ -297,13 +297,16 @@ func TestReadersOfAPatchOverAStoredOneLevelBase(t *testing.T) {
 }
 
 // A patch writer given a one-level description (`c4 cat` of a stored C4
-// ID: every folder carried by reference) reads such a folder as empty, so
-// the patch it writes states a folder line its contents, applied to the
-// folder's real listing, don't give. Each such patch, made with `c4 diff`,
-// either resolves to B, whose scan the result equals, or is refused with
-// the destination left as it was; none is applied to a wrong tree with
-// exit 0. Two of them resolved to B on 1.0.27 only because its resolver
-// read the base's folder as empty too.
+// ID: every folder carried by reference) must read such a folder before it
+// compares it. `c4 diff` reads its listing from the store, so each patch
+// below is the patch of the full descriptions, byte for byte, and resolves
+// to B, whose scan the result equals, applied over the stored base or after
+// A's own description. Through 1.0.27 `c4 diff` read such a folder as
+// empty and wrote a patch whose folder line its contents don't give: the
+// fix to patches over a stored base refused those (tested with the library,
+// TestSectionFolderLineItsContentsDontGiveIsRefused), and two of them had
+// resolved to B on 1.0.27 only because its resolver read the base's folder
+// as empty too.
 func TestPatchesWrittenFromOneLevelDescriptions(t *testing.T) {
 	bin := buildC4(t)
 	f := newOverBase(t, bin, overBaseShapes[0].states)
@@ -339,11 +342,17 @@ func TestPatchesWrittenFromOneLevelDescriptions(t *testing.T) {
 		toB        bool
 	}{
 		{"diff A1 B1 over the stored base", diff(a1, b1), true},
-		{"A, then diff A1 B1", full + diff(a1, b1), false},
-		{"diff A B1 over the stored base", diff(a, b1), false},
-		{"A, then diff A B1", full + diff(a, b1), false},
-		{"diff A1 B/ over the stored base", diff(a1, f.trees[1]+"/"), false},
-		{"A, then diff A1 B/", full + diff(a1, f.trees[1]+"/"), false},
+		{"A, then diff A1 B1", full + diff(a1, b1), true},
+		{"diff A B1 over the stored base", diff(a, b1), true},
+		{"A, then diff A B1", full + diff(a, b1), true},
+		{"diff A1 B/ over the stored base", diff(a1, f.trees[1]+"/"), true},
+		{"A, then diff A1 B/", full + diff(a1, f.trees[1]+"/"), true},
+	}
+	whole := diff(a, f.trees[1]+"/")
+	for _, d := range []string{diff(a1, b1), diff(a, b1), diff(a1, f.trees[1]+"/")} {
+		if d != whole {
+			t.Errorf("a diff from a one-level description:\n%swant the diff of the full descriptions:\n%s", d, whole)
+		}
 	}
 	for i, row := range rows {
 		p := write("row"+strconv.Itoa(i)+".c4m", row.text)
