@@ -87,7 +87,7 @@ func TestConfigDisplacedBySplitIsReadWhereItLies(t *testing.T) {
 	if err := os.WriteFile(config, []byte("store = "+other+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if p := configuredPath(); p != other {
+	if p, err := configuredPath(); err != nil || p != other {
 		t.Fatalf("with both configs present the store is %q, want the root config's %q", p, other)
 	}
 	if b, err := os.ReadFile(displaced); err != nil || !bytes.Equal(b, text) {

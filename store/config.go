@@ -15,8 +15,14 @@ import (
 //  1. C4_STORE environment variable (local paths only)
 //  2. ~/.c4/config file (store setting, local paths only)
 //  3. Returns nil, nil if no store configured.
+//
+// A leading "~/" is the home folder in both; a relative store line in the
+// config file is refused (see configuredEndpoints).
 func OpenConfigured() (*TreeStore, error) {
-	path := configuredPath()
+	path, err := configuredPath()
+	if err != nil {
+		return nil, err
+	}
 	if path == "" {
 		return nil, nil
 	}
@@ -38,7 +44,10 @@ func OpenConfigured() (*TreeStore, error) {
 //
 // Returns nil, nil if no store configured.
 func OpenStore() (Store, error) {
-	endpoints := configuredEndpoints()
+	endpoints, err := configuredEndpoints()
+	if err != nil {
+		return nil, err
+	}
 	if len(endpoints) == 0 {
 		return nil, nil
 	}
@@ -97,9 +106,12 @@ func openS3Configured(raw string) (*S3Store, error) {
 	return NewS3Store(bucket, prefix, region, endpoint, accessKey, secretKey), nil
 }
 
-// IsConfigured reports whether a content store is configured.
+// IsConfigured reports whether a content store is configured. A config
+// file whose store line is refused (see configuredEndpoints) counts as
+// configured: opening it returns the refusal.
 func IsConfigured() bool {
-	return configuredRaw() != ""
+	eps, err := configuredEndpoints()
+	return err != nil || len(eps) > 0
 }
 
 // AutoStoreEnabled reports whether auto-store is enabled.
@@ -162,38 +174,71 @@ func SetupDefaultStore() (*TreeStore, error) {
 
 // configuredEndpoints returns all configured store endpoints.
 // C4_STORE can be comma-separated. Config file can have multiple store lines.
-func configuredEndpoints() []string {
+//
+// In either place a leading "~/", or "~" alone, is the home folder. In
+// C4_STORE any other relative path stays relative to where the command
+// runs, as for any path in an environment variable. A config file has no
+// current folder, so a store line there is an absolute path, a path under
+// ~/, or an s3:// address, and any other value is refused, naming the file
+// and the value. Through 1.0.27 every value went to NewTreeStore as
+// written: "store = ~/x" made a folder literally named "~" under wherever
+// the command ran, and a relative value landed under that folder.
+func configuredEndpoints() ([]string, error) {
 	if v := os.Getenv("C4_STORE"); v != "" {
 		var endpoints []string
 		for _, ep := range strings.Split(v, ",") {
 			ep = strings.TrimSpace(ep)
-			if ep != "" {
-				endpoints = append(endpoints, ep)
+			if ep == "" {
+				continue
 			}
+			ep, err := underHome(ep)
+			if err != nil {
+				return nil, fmt.Errorf("C4_STORE: %w", err)
+			}
+			endpoints = append(endpoints, ep)
 		}
-		return endpoints
+		return endpoints, nil
 	}
-	return configValues("store")
+	values := configValues("store")
+	for i, v := range values {
+		ep, err := underHome(v)
+		if err != nil {
+			return nil, fmt.Errorf("%s: store = %s: %w", configReadPath(), v, err)
+		}
+		if !strings.HasPrefix(ep, "s3://") && !filepath.IsAbs(ep) {
+			return nil, fmt.Errorf("%s: store = %s: a store in the config file is an absolute path, a path under ~/, or an s3:// address", configReadPath(), v)
+		}
+		values[i] = ep
+	}
+	return values, nil
 }
 
-// configuredRaw returns the first configured store value.
-// Returns "" if no store is configured.
-func configuredRaw() string {
-	eps := configuredEndpoints()
-	if len(eps) == 0 {
-		return ""
+// underHome returns a store value with a leading "~/" (or "~\" on
+// Windows), or a "~" alone, read as the home folder; any other value is
+// returned as it is.
+func underHome(v string) (string, error) {
+	rest, ok := "", v == "~"
+	if !ok && len(v) > 1 && v[0] == '~' && (v[1] == '/' || v[1] == os.PathSeparator) {
+		rest, ok = v[2:], true
 	}
-	return eps[0]
+	if !ok {
+		return v, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("%s names the home folder, which couldn't be found: %w", v, err)
+	}
+	return filepath.Join(home, rest), nil
 }
 
 // configuredPath returns the local filesystem path for the store, or ""
 // if no local store is configured (e.g., S3 URIs return "").
-func configuredPath() string {
-	raw := configuredRaw()
-	if strings.HasPrefix(raw, "s3://") {
-		return ""
+func configuredPath() (string, error) {
+	eps, err := configuredEndpoints()
+	if err != nil || len(eps) == 0 || strings.HasPrefix(eps[0], "s3://") {
+		return "", err
 	}
-	return raw
+	return eps[0], nil
 }
 
 func configFilePath() string {
