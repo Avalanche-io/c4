@@ -1,6 +1,7 @@
 package c4m
 
 import (
+	"bufio"
 	"bytes"
 	"fmt"
 	"io"
@@ -41,7 +42,11 @@ func (e *Encoder) SetIndent(width int) *Encoder {
 // Encode writes the manifest to the encoder's output stream.
 // Output is entry-only: no header, no directives.
 // The manifest is not modified; a sorted copy is used for output.
-func (e *Encoder) Encode(m *Manifest) error {
+//
+// The c4m is written through a buffer of 64 KB that is flushed before
+// Encode returns, on every path, so the stream holds everything written
+// when it returns, and the first error the stream gave is returned.
+func (e *Encoder) Encode(m *Manifest) (err error) {
 	if err := refusePathNames(m); err != nil {
 		return err
 	}
@@ -61,6 +66,13 @@ func (e *Encoder) Encode(m *Manifest) error {
 		c4IDColumn = e.calculateC4IDColumn(m)
 	}
 
+	bw := bufio.NewWriterSize(e.w, 64<<10)
+	defer func() {
+		if ferr := bw.Flush(); err == nil {
+			err = ferr
+		}
+	}()
+
 	// Write entries
 	for _, entry := range m.Entries {
 		var line string
@@ -69,14 +81,17 @@ func (e *Encoder) Encode(m *Manifest) error {
 		} else {
 			line = entry.Format(e.indentWidth, false)
 		}
-		if _, err := fmt.Fprintf(e.w, "%s\n", line); err != nil {
+		if _, err := bw.WriteString(line); err != nil {
+			return err
+		}
+		if err := bw.WriteByte('\n'); err != nil {
 			return err
 		}
 	}
 
 	// Write inline range data lines (bare-concatenated ID lists).
 	// These trail after entries and are not part of the manifest identity.
-	return writeRangeData(e.w, m.RangeData)
+	return writeRangeData(bw, m.RangeData)
 }
 
 // calculateC4IDColumn determines the appropriate column for C4 ID alignment
