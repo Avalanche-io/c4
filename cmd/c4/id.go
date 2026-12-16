@@ -93,9 +93,14 @@ func runID(args []string) {
 	// it means "the ID only" and prints one line. A script moving between
 	// the two gets silence with exit 0 here, so say so once on stderr
 	// (found by absfs, 2026-11-09). With -s the stored: line already
-	// narrates, so the silence is not silent.
+	// narrates, so the silence is not silent. Through 1.0.27 the notice
+	// said the ID was the stored: line of c4 id -s, which is the byte ID of
+	// the nested c4m and, for any tree with a subfolder, not the
+	// description ID that c4 diff and c4 log name.
 	if *quiet && !shouldStore {
-		fmt.Fprintln(os.Stderr, "c4 id -q: output suppressed; on 1.0.x -q prints nothing by design (a later release may print the ID; here the ID is the stored: line of c4 id -s)")
+		fmt.Fprintln(os.Stderr, "c4 id -q: output suppressed; on 1.0.x -q prints nothing by design. "+
+			"The description ID of a folder or c4m file (the C4 ID of its root's one-level listing, the ID c4 diff and c4 log show) "+
+			"is what c4 id PATH | grep -v '^ ' | c4 -x prints; the stored: line of c4 id -s is another ID, the byte ID of the nested c4m.")
 	}
 
 	for _, p := range paths {
