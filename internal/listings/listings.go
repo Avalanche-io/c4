@@ -26,6 +26,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/listingform"
 	"github.com/Avalanche-io/c4/store"
 )
 
@@ -117,7 +118,7 @@ func expand(m *c4m.Manifest, prefix string, src store.Source, dest Dest) (*c4m.M
 		if sub == nil {
 			var miss Missing
 			var err error
-			sub, miss, err = fetch(src, e.C4ID)
+			sub, miss, err = fetch(src, e.C4ID, path)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -174,9 +175,14 @@ func held(observed *c4m.Manifest, id c4.ID) *c4m.Manifest {
 }
 
 // fetch reads a listing from src, checks it against id, and parses it.
-// One that is absent, couldn't be read or does not parse returns nil and
-// why, with the store's error when it couldn't be read.
-func fetch(src store.Source, id c4.ID) (*c4m.Manifest, Missing, error) {
+// One that is absent or couldn't be read returns nil and why, with the
+// store's error when it couldn't be read. An object that is not a listing
+// (listingform.Check: a fragment, a nested c4m, one that does not parse)
+// is an error naming the folder at path and its C4 ID, as the c4m
+// package's chain resolver refuses it: through 1.0.27 any object that
+// parsed was taken for the listing, so a folder whose C4 ID named a stored
+// fragment was built from the fragment's own entries.
+func fetch(src store.Source, id c4.ID, path string) (*c4m.Manifest, Missing, error) {
 	if src == nil {
 		return nil, Missing{Why: "no store configured"}, nil
 	}
@@ -194,9 +200,12 @@ func fetch(src store.Source, id c4.ID) (*c4m.Manifest, Missing, error) {
 		}
 		return nil, Missing{Why: "can't read it from the store: " + err.Error(), Err: err}, nil
 	}
+	if err := listingform.Check(data, id); err != nil {
+		return nil, Missing{}, fmt.Errorf("the folder %s (C4 ID %s) %w", path, id, err)
+	}
 	sub, err := c4m.Unmarshal(data)
-	if err != nil || len(sub.Entries) == 0 {
-		return nil, Missing{Why: "does not parse as a listing"}, nil
+	if err != nil {
+		return nil, Missing{}, fmt.Errorf("the folder %s (C4 ID %s) %w", path, id, listingform.NotParsed(err))
 	}
 	return sub, Missing{}, nil
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/store"
 )
 
 func runPaths(args []string) {
@@ -159,22 +160,24 @@ func c4mToPaths(lines []string) {
 	printPaths(c4m.EntryPaths(m.Entries))
 }
 
-// c4mPatchToPaths parses a c4m patch stream and prints the path of every
-// entry the patch names (added, modified, or removed), one per line.
+// c4mPatchToPaths prints the paths of the tree a fragment makes: a c4m
+// that opens with a bare C4 ID is the section after that base, so its base
+// is constructed from the configured store, as c4 patch and c4 log read it,
+// and every path of the resolved tree is printed; with the base in no
+// store, it is refused, naming the base, with nothing on stdout. Through
+// 1.0.27 the section's names alone were printed, rc 0, as if they were the
+// tree.
 func c4mPatchToPaths(lines []string) {
 	text := strings.Join(lines, "\n")
-	sections, err := c4m.DecodePatchChain(strings.NewReader(text))
+	var src store.Source
+	if s := storeOrUnopened(); s != nil {
+		src = s
+	}
+	m, err := c4m.DecodeResolved(strings.NewReader(text), src)
 	if err != nil {
-		fatalf("Error parsing c4m: %v", err)
+		fatalf("Error: %v", err)
 	}
-
-	paths := make(map[string]*c4m.Entry)
-	for _, sec := range sections {
-		for p, e := range c4m.EntryPaths(sec.Entries) {
-			paths[p] = e
-		}
-	}
-	printPaths(paths)
+	printPaths(c4m.EntryPaths(m.Entries))
 }
 
 // printPaths prints the keys of paths in sorted order, one per line. A

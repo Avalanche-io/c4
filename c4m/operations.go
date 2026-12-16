@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Avalanche-io/c4"
+	"github.com/Avalanche-io/c4/internal/listingform"
 	"github.com/Avalanche-io/c4/store"
 )
 
@@ -466,9 +467,13 @@ type unreadListing struct {
 	id   c4.ID
 	why  string
 	err  error
+	form error // the object read is not a listing (listingform.Check)
 }
 
 func (u *unreadListing) Error() string {
+	if u.form != nil {
+		return fmt.Sprintf("%v: the folder %s (C4 ID %s) %v", ErrUnresolvedBase, u.path, u.id, u.form)
+	}
 	msg := fmt.Sprintf("%v: the folder %s (C4 ID %s) is carried by reference and a patch section changes something under it, but %s",
 		ErrUnresolvedBase, u.path, u.id, u.why)
 	if u.err != nil {
@@ -505,25 +510,20 @@ func readListing(n *patchNode, path string) error {
 	if err != nil {
 		return fail("its listing couldn't be read", err)
 	}
-	if c4.Identify(bytes.NewReader(data)) != e.C4ID {
-		return fail("the source's object for it does not hash to that C4 ID", nil)
+	// What a listing is, said once for this resolver and core's listing
+	// expander alike (listingform.Check): a fragment, a nested c4m or an
+	// object that doesn't hash to the C4 ID is refused.
+	if err := listingform.Check(data, e.C4ID); err != nil {
+		return &unreadListing{path: path, id: e.C4ID, form: err}
 	}
 	listing, err := NewDecoder(bytes.NewReader(data)).Decode()
-	if err == nil && !listing.Base.IsNil() {
-		err = errors.New("it names a base")
-	}
-	for _, c := range listing.Entries {
-		if err == nil && c.Depth != 0 {
-			err = fmt.Errorf("%q is not at its top level", c.Name)
-		}
-	}
 	if err != nil {
-		return fail("the source's object for it is not a one-level listing", err)
+		return &unreadListing{path: path, id: e.C4ID, form: listingform.NotParsed(err)}
 	}
 	readFrom(listing.Entries, e.listings)
 	tree, err := buildPatchTree(listing)
 	if err != nil {
-		return fail("the source's object for it is not a one-level listing", err)
+		return &unreadListing{path: path, id: e.C4ID, form: listingform.NotParsed(err)}
 	}
 	n.children = tree.children
 	return nil
