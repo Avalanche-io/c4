@@ -37,6 +37,9 @@ testdata/
 !cmd/c4/testdata/**
 !store/testdata/
 !store/testdata/**
+# The root package's vectors (the shared C4 ID parse vector).
+!/testdata/
+!/testdata/**
 
 # Build artifacts
 _obj
