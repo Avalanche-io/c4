@@ -28,8 +28,8 @@ func identifyCanonical(m *Manifest) c4.ID {
 }
 
 // ComputeC4ID is c4.Identify of the canonical text, on every c4m file in
-// testdata that decodes (flat and nested trees, folded ranges, nulls,
-// links, chains resolved), on the empty manifest, and on a manifest that
+// testdata that decodes whole (flat and nested trees, folded ranges, nulls,
+// links, chains resolved; not a fragment), on the empty manifest, and on a manifest that
 // names a path, which gets the nil ID.
 func TestComputeC4IDIsTheIDOfItsCanonicalText(t *testing.T) {
 	n := 0
@@ -44,6 +44,9 @@ func TestComputeC4IDIsTheIDOfItsCanonicalText(t *testing.T) {
 		m, err := Unmarshal(b)
 		if err != nil {
 			return nil // a vector of malformed input
+		}
+		if !m.Base.IsNil() {
+			return nil // a fragment has no C4 ID (TestEveryTreeReaderRefusesAFragment)
 		}
 		n++
 		if got, want := m.ComputeC4ID(), identifyCanonical(m); got != want {

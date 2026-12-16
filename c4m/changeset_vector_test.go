@@ -106,16 +106,15 @@ func TestChangesetVector(t *testing.T) {
 			t.Errorf("ApplyPatch(%s, %s) writes\n%s\nwant %s", st.old, st.changeset, got, st.new)
 		}
 	}
-	// The README's Round trip table on this line: a decode keeps a
-	// changeset's base line and an encode drops it (keeping it, c4 #145,
-	// is not on this line), so each changeset re-encodes to its text without its first line.
-	withoutBase := func(name string) []byte { return []byte(strings.SplitN(string(files[name]), "\n", 2)[1]) }
+	// The README's Round trip table: a changeset is a fragment, and a
+	// decode keeps its base line and an encode writes it first (since
+	// 1.0.28), so each changeset re-encodes to itself.
 	roundTrip := map[string][]byte{
 		"base.c4m":         files["base.c4m"],
 		"v2.c4m":           files["v2.c4m"],
 		"v3.c4m":           files["v3.c4m"],
-		"changeset.c4m":    withoutBase("changeset.c4m"),
-		"changeset-v3.c4m": withoutBase("changeset-v3.c4m"),
+		"changeset.c4m":    files["changeset.c4m"],
+		"changeset-v3.c4m": files["changeset-v3.c4m"],
 		"chain.c4m":        files["v2.c4m"],
 		"chain-v3.c4m":     files["v3.c4m"],
 	}

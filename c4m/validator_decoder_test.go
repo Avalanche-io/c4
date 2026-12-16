@@ -74,9 +74,17 @@ func TestValidatorAgreesWithTheDecoderOnEveryVector(t *testing.T) {
 		}
 		d := NewDecoder(bytes.NewReader(b))
 		d.quiet = true
-		_, derr := d.Decode()
+		m, derr := d.Decode()
 		for _, strict := range []bool{false, true} {
 			verr := NewValidator(strict).ValidateManifest(bytes.NewReader(b))
+			// A fragment decodes, as the section after its base, and the
+			// Validator says it is one: not a description of a tree.
+			if derr == nil && !m.Base.IsNil() {
+				if verr == nil || !strings.Contains(verr.Error(), "fragment") || !strings.Contains(verr.Error(), m.Base.String()) {
+					t.Errorf("%s (strict=%v): a fragment over %s, Validator %v", p, strict, m.Base, verr)
+				}
+				continue
+			}
 			if (derr == nil) != (verr == nil) {
 				t.Errorf("%s (strict=%v): decoder %v, Validator %v", p, strict, derr, verr)
 			}
@@ -227,7 +235,9 @@ func TestDecoderHookLeavesDecodeUnchanged(t *testing.T) {
 		}
 		pt, _ := Marshal(plain)
 		ht, _ := Marshal(hooked)
-		if !bytes.Equal(pt, ht) || plain.ComputeC4ID() != hooked.ComputeC4ID() {
+		// Marshal writes a fragment's base line too, so equal text is
+		// equal base and lines; a fragment has no C4 ID to compare.
+		if !bytes.Equal(pt, ht) || plain.Base != hooked.Base || (plain.Base.IsNil() && plain.ComputeC4ID() != hooked.ComputeC4ID()) {
 			t.Errorf("%s: the hook changed the decoded manifest", p)
 		}
 		if seen == 0 && len(plain.Entries) > 0 {
