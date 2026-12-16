@@ -41,18 +41,30 @@ source". A folder carried by reference in a chain's own text, with no
 store to read from, is refused the same way where a section changes
 something under it.
 
-Two rules come with it, each a refusal or a derivation where a silent
-false claim stood:
-- a folder a section restates with a changed line and children under it
-  takes the size and C4 ID derived from what it holds once the section is
-  applied; its time is the line's, as stated. A line restated byte for
-  byte with children under it (breadth-first deepening) still stands as
-  stated, as the shared deepen vector requires;
+Two refusals come with it, each where a silent false claim stood:
+- a folder line a section adds or changes, with children under it, whose
+  stated size or C4 ID its contents don't give once the section is
+  applied, is refused, naming the folder, the stated values and the ones
+  its contents give: a stated C4 ID is checked, never trusted, and never
+  filled in. Through 1.0.27 the line stood as stated. `c4 diff` writes
+  such a line when either side is a one-level description (`c4 cat` of a
+  stored C4 ID, every folder carried by reference), because it reads such
+  a folder as empty. Measured on v1.0.27 with A and B above, A1 and B1
+  their one-level descriptions, each applied with `c4 patch` onto an
+  empty folder: `c4 diff A.c4m B1.c4m` left `sub/` holding only `s.txt`;
+  the same after A's full description, and `c4 diff A1.c4m B/` over the
+  stored base, gave B, only because the resolver read the base's folder
+  as empty too; `c4 diff A1.c4m B/` after A's full description left `sub/`
+  holding only `new.txt`; all rc 0. Each of these is now refused, the
+  folder left as it was. A line restated byte for byte with children under it
+  (breadth-first deepening) still stands as stated, as the shared deepen
+  vector requires;
 - a section that restates a folder by another C4 ID with nothing under
   it, where the state lists that folder's children, is refused, naming
   the folder: kept, the children would sit under a line naming others.
   Over a folder carried by reference the line replaces the reference, as
-  before.
+  before. `c4 diff` of two one-level descriptions writes this line; after
+  a full description it is refused, and over the stored base it resolves.
 
 ### ⚠ A patch made for one state and put after another is refused
 
