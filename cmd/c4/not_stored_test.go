@@ -112,3 +112,54 @@ func TestPatchTypedStoreFlagRefusesWithoutAStore(t *testing.T) {
 		t.Error("c4 patch -s SRC/ DEST/ changed DEST")
 	}
 }
+
+// c4 patch SRC/ DEST/ with no store has two outcomes. A run that would
+// leave some file's bytes nowhere is refused before anything changes,
+// naming the files, and says nothing about storing. A run that loses
+// nothing goes on and writes the not-stored line once, in place of the
+// "prior state not stored" warning a run onto a folder that holds files
+// gave through 1.0.27. No refused run writes the line.
+func TestPatchSrcDestWithoutAStoreRefusesOrSaysOnce(t *testing.T) {
+	bin := buildC4(t)
+	work := t.TempDir()
+	home := filepath.Join(work, "home")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	none := map[string]string{"HOME": home, "USERPROFILE": home, "XDG_CONFIG_HOME": filepath.Join(home, ".config")}
+	src := filepath.Join(work, "S")
+	writeTree(t, src, map[string]string{"a.txt": "a", "b.txt": "b"})
+
+	// Loses e.txt: refused, no note.
+	lossy := filepath.Join(work, "L")
+	writeTree(t, lossy, map[string]string{"a.txt": "a", "e.txt": "e"})
+	out, stderr, code := runC4Env(t, bin, none, "", "patch", src+"/", lossy+"/")
+	if code != 1 || out != "" || !strings.Contains(stderr, "e.txt") || strings.Contains(stderr, notStoredNote) || strings.Contains(stderr, "prior state not stored") {
+		t.Errorf("c4 patch SRC/ DEST/ losing e.txt: exit %d, stdout %q, stderr %q", code, out, stderr)
+	}
+	if ents, _ := os.ReadDir(lossy); len(ents) != 2 {
+		t.Errorf("the refused run changed DEST: %d entries", len(ents))
+	}
+
+	// Loses nothing (DEST holds a.txt, which SRC holds too): goes on, one
+	// note, no prior-state warning.
+	keep := filepath.Join(work, "K")
+	writeTree(t, keep, map[string]string{"a.txt": "a"})
+	_, stderr, code = runC4Env(t, bin, none, "", "patch", src+"/", keep+"/")
+	if code != 0 || strings.Count(stderr, notStoredNote+"\n") != 1 || strings.Contains(stderr, "prior state not stored") {
+		t.Errorf("c4 patch SRC/ DEST/ losing nothing: exit %d, stderr %q", code, stderr)
+	}
+
+	// No refused run writes the line.
+	for _, args := range [][]string{
+		{"patch", "-s", src + "/"},
+		{"patch", "-s", src + "/", filepath.Join(work, "o.c4m")},
+		{"diff", "-s", src + "/", keep + "/"},
+		{"id", "-s", src + "/"},
+	} {
+		_, stderr, code := runC4Env(t, bin, none, "", args...)
+		if code == 0 || strings.Contains(stderr, notStoredNote) {
+			t.Errorf("c4 %v: exit %d, stderr %q", args, code, stderr)
+		}
+	}
+}

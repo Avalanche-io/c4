@@ -38,12 +38,17 @@ func TestStorePromptNotPrintedWithStdinAtDevNull(t *testing.T) {
 	}{
 		{"c4 id -s DIR", []string{"id", "-s", "src"}, 1, noStore},
 		{"c4 DIR/", []string{"src/"}, 1, noStore},
+		// A typed -s refuses with the same line, in every command.
+		{"c4 diff -s DIR DIR", []string{"diff", "-s", "src", "dest"}, 1, noStore},
+		{"c4 patch -s DIR OUT.c4m", []string{"patch", "-s", "src", "out.c4m"}, 1, noStore},
 		// c4 patch stores by default: with no store it says once that
 		// nothing was stored (notStoredNote), as bare `echo data | c4`
 		// does.
 		{"c4 patch DIR OUT.c4m", []string{"patch", "src", "out.c4m"}, 0, notStoredNote + "\nWrote out.c4m\n"},
+		// Refused before anything changes: the not-stored line is not
+		// written on a refused run.
 		{"c4 patch SRC/ DEST/", []string{"patch", "src/", "dest/"}, 1,
-			notStoredNote + "\nError: dest/: the bytes of 1 file would be lost (x.txt): removed or written over, with no copy left in the result, and no content store is configured to keep them; nothing was changed. Set C4_STORE to keep them, or pass --no-store to go on without keeping them.\n"},
+			"Error: dest/: the bytes of 1 file would be lost (x.txt): removed or written over, with no copy left in the result, and no content store is configured to keep them; nothing was changed. Set C4_STORE to keep them, or pass --no-store to go on without keeping them.\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
