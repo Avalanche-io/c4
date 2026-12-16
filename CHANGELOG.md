@@ -554,9 +554,9 @@ than 1.0.26, whose `-S` wrote no frame lists. The output is the same as
 1.0.27's on those trees: `c4 id -S`, `c4 id FILE.c4m` and
 `c4 intersect path` byte for byte; `c4 merge` and `c4 intersect id` too,
 but for the time of the operation they give each folder they change, and
-the C4 IDs of those folders' lines. macOS's own indexing ran during the rounds; the
-single-threaded commands' two rounds agree within 7 percent, and
-`c4 id -S`, which uses more cores, varied by half between rounds.
+the C4 IDs of those folders' lines. macOS's own indexing ran during the
+rounds; the single-threaded commands' two rounds agree within 7 percent,
+and `c4 id -S`, which uses more cores, varied by half between rounds.
 
 ### Writing a C4 ID as text is about nine times faster; every C4 ID is unchanged
 
