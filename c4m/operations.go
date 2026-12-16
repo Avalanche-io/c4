@@ -204,15 +204,18 @@ func diffUnionNames(a, b map[string]*Entry) []string {
 // reference (its line with a C4 ID and no children listed), its listing is
 // read by that C4 ID from the source the line was read from (an external
 // base read by ResolveBaseID or DecodeResolved), checked against the ID,
-// and its children attached, as deep as the patch reaches. Its size and C4
-// ID in the result are derived from what it holds once the patch is
-// applied (its time is the patch's line's, as stated).
+// and its children attached, as deep as the patch reaches. A directory line
+// the patch changes, with children under it, must state the size and C4 ID
+// of what the directory holds once the patch is applied: they are checked,
+// never trusted, and never filled in.
 //
 // ApplyPatch panics with an error wrapping ErrInvalidEntry, naming the
 // entry, if either manifest holds an entry whose depth skips past its
-// parent directory (a corrupt, truncated, or hand-edited c4m), or if the
+// parent directory (a corrupt, truncated, or hand-edited c4m), if the
 // patch restates a directory the base lists children under by another C4
-// ID with nothing under it. It panics with one wrapping ErrUnresolvedBase,
+// ID with nothing under it, or if a directory line it changes, with
+// children under it, states a size or C4 ID that what the directory holds
+// does not give. It panics with one wrapping ErrUnresolvedBase,
 // naming the directory and its C4 ID, if a listing it needs can't be read:
 // no source, absent from it (then the error also wraps fs.ErrNotExist), or
 // unreadable. Decoder reports the same conditions as errors.
@@ -246,11 +249,12 @@ func applyPatchChecked(base, patch *Manifest) (*Manifest, error) {
 	result.Entries = entries
 	result.SortEntries()
 
-	// A directory the patch listed children under is derived from what it
-	// holds now: a size or C4 ID the patch stated that its children don't
-	// support does not stand. Its time is its own, as stated.
-	if len(restated) > 0 {
-		result.deriveDirs(restated, func(dir *Entry) c4.ID { return dir.C4ID }, nil)
+	// A directory line the patch changed, with children under it, states a
+	// size and C4 ID; both are checked against what the directory holds once
+	// the patch is applied, never trusted, and a line its contents don't
+	// give is refused.
+	if err := result.checkRestated(restated); err != nil {
+		return nil, err
 	}
 
 	// The lists of the ranges the result holds, from base or patch; a
@@ -260,9 +264,69 @@ func applyPatchChecked(base, patch *Manifest) (*Manifest, error) {
 	return result, nil
 }
 
+// checkRestated refuses a directory in dirs, an entry of m, whose stated
+// C4 ID is not that of its one-level listing in m, or whose stated size
+// (when not null) is not the one its contents in m give: the sum of its
+// children's sizes and its listing's byte length, as PropagateMetadata
+// computes it; a child with a null size gives no size. Nothing in m is
+// changed. A patch writer that read a folder carried by reference as
+// empty writes such a line (c4 diff with a one-level description on
+// either side): its patch, applied to the folder's real listing, leaves
+// contents the line does not name, and is refused rather than resolved to
+// a tree nobody described.
+func (m *Manifest) checkRestated(dirs []*Entry) error {
+	if len(dirs) == 0 {
+		return nil
+	}
+	at := make(map[*Entry]int, len(dirs))
+	for _, d := range dirs {
+		at[d] = -1
+	}
+	for i, e := range m.Entries {
+		if _, ok := at[e]; ok {
+			at[e] = i
+		}
+	}
+	for _, dir := range dirs {
+		listing := NewManifest()
+		for _, child := range m.Children(dir) {
+			c := *child
+			c.Depth = 0
+			listing.AddEntry(&c)
+		}
+		id := listing.ComputeC4ID()
+		size := dir.Size
+		if size >= 0 && at[dir] >= 0 {
+			sub := m.subtreeAt(at[dir])
+			cp := make([]*Entry, len(sub))
+			for i, e := range sub {
+				c := *e
+				cp[i] = &c
+			}
+			cp[0].Size = -1
+			PropagateMetadata(cp)
+			size = cp[0].Size
+		}
+		if id != dir.C4ID || size != dir.Size {
+			return fmt.Errorf("%w: the folder %s states size %s and C4 ID %s; what it holds after the patch gives size %s and C4 ID %s: "+
+				"its line is not the folder it lists, so the patch is refused",
+				ErrInvalidEntry, m.EntryPath(dir), sizeText(dir.Size), dir.C4ID, sizeText(size), id)
+		}
+	}
+	return nil
+}
+
+// sizeText writes a size as a c4m line does, "-" for null.
+func sizeText(n int64) string {
+	if n < 0 {
+		return "-"
+	}
+	return fmt.Sprint(n)
+}
+
 // patchNode is a tree node for patch application. restated marks a
 // directory a patch listed children under, with a C4 ID on its line: its
-// size and C4 ID are derived once the patch is applied.
+// size and C4 ID are checked once the patch is applied.
 type patchNode struct {
 	entry    *Entry
 	children map[string]*patchNode
@@ -362,7 +426,7 @@ func applyPatchTree(base, patch *patchNode, dir string) error {
 			// discovery learns a directory's children before anything
 			// about the directory, and its line stands as stated (the
 			// shared deepen vector). A changed line states new values,
-			// which are derived from what the directory holds.
+			// which are checked against what the directory holds.
 			if len(pNode.children) > 0 && !pNode.entry.C4ID.IsNil() && !entriesIdentical(old, pNode.entry) {
 				bNode.restated = true
 			}

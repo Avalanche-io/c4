@@ -83,10 +83,14 @@ turn. A folder no patch reaches stays one line. No source, a listing the
 source lacks (the error also wraps `fs.ErrNotExist`), one it can't read or
 one that doesn't hash to its ID refuses with `ErrUnresolvedBase`, naming the
 folder and its C4 ID. Through 1.0.27 the patch's children were taken for
-the folder's whole content. A directory line the patch changes, with
-children under it, is derived from what it holds after the patch
-(`deriveDirs`, its time as stated); a line restated byte for byte with
-children keeps its stated values (the deepen vector). A directory restated
+the folder's whole content. A directory line the patch adds or changes,
+with children under it, must state the size and C4 ID of what it holds
+after the patch (`checkRestated`: its one-level listing's C4 ID, and
+PropagateMetadata's size); a line they don't match is refused
+(`ErrInvalidEntry`), never derived, so a patch written from a one-level
+description (which reads a by-reference folder as empty) is refused
+rather than resolved to a tree nobody described. A line restated byte for
+byte with children keeps its stated values (the deepen vector). A directory restated
 by another C4 ID with nothing under it, over a directory the base lists
 children of, is refused (`ErrInvalidEntry`); over one carried by reference
 the line replaces the reference.
