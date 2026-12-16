@@ -53,7 +53,13 @@ func runDiff(args []string) {
 	// hashed; matching size and timestamp never stands in for its C4 ID.
 	oldManifest, newManifest := smartResolve(oldArg, newArg, mode)
 
-	// Store content from directory arguments if requested.
+	// Store content from directory arguments if requested. A typed -s with
+	// no store configured is refused before anything is printed, as c4 id
+	// -s refuses it. Through 1.0.27 c4 diff -s stored nothing and said
+	// nothing, exit 0.
+	if *storeFlag && mode == scan.ModeFull && (isDirectory(fs.args[0]) || isDirectory(fs.args[1])) && getOrSetupStore() == nil {
+		refuseWithoutStore()
+	}
 	if *storeFlag && mode == scan.ModeFull {
 		for _, p := range fs.args {
 			if !isDirectory(p) {

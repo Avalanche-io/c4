@@ -186,7 +186,7 @@ func doStdin(storeFlag, required bool) {
 		case required:
 			refuseWithoutStore()
 		default:
-			fmt.Fprintln(os.Stderr, notStoredNote)
+			noteNotStored()
 		}
 	}
 
@@ -206,6 +206,21 @@ func doStdin(storeFlag, required bool) {
 // when no store is configured: the ID is printed as before, and stored
 // nowhere.
 const notStoredNote = "c4: not stored: no content store is configured; set C4_STORE or run c4 id -s in a terminal"
+
+// notedNotStored is set once notStoredNote has been written.
+var notedNotStored bool
+
+// noteNotStored writes notStoredNote on stderr, once per run: a command
+// that stores content by default when a store is configured (c4 patch DIR,
+// c4 patch DIR OUT.c4m, c4 patch SRC/ DEST/) found none, and what it
+// prints or writes is backed by no stored content. Its output and exit
+// code are unchanged. Through 1.0.27 it said nothing.
+func noteNotStored() {
+	if !notedNotStored {
+		notedNotStored = true
+		fmt.Fprintln(os.Stderr, notStoredNote)
+	}
+}
 
 // refuseWithoutStore is the one refusal of a store request with no store
 // configured, for every form where storing was asked for: c4 id -s on a
@@ -348,6 +363,7 @@ func mustPut(s store.Store, r io.Reader, what string) c4.ID {
 func storeManifestContent(manifest *c4m.Manifest, baseDir string) bool {
 	s := getOrSetupStore()
 	if s == nil {
+		noteNotStored()
 		return false
 	}
 	storePassHook(baseDir, s)
