@@ -79,7 +79,7 @@ Append diffs to a c4m file to build a version history:
 c4 id -s ./project/ > project.c4m
 
 # Later: append a patch
-c4 diff project.c4m <(c4 id -s ./project/) >> project.c4m
+c4 id -s ./project/ > now.c4m && c4 diff project.c4m now.c4m >> project.c4m
 
 # View history
 c4 log project.c4m
@@ -91,6 +91,10 @@ c4 patch project.c4m > current.c4m
 # rest.c4m the patch after it)
 c4 split project.c4m 1 common.c4m rest.c4m
 ```
+
+Both `c4 id -s` steps need a content store (see [3. Store Content](#3-store-content)). With
+none configured, `c4 id -s` refuses and exits 1, and the `&&` stops there,
+so nothing is appended to `project.c4m`.
 
 ## 6. Reconcile a Directory
 
@@ -106,6 +110,13 @@ c4 patch -r changeset.c4m ./project/
 # Preview without making changes
 c4 patch --dry-run target.c4m ./project/
 ```
+
+A file the run removes or writes over is kept in the content store
+first. With no store configured, a run that would leave a file's bytes
+nowhere in the result changes nothing, exits 1 and names the files,
+unless you pass `--no-store`; `--dry-run` refuses the same way rather
+than printing a preview. Renames, copies, swaps and renumbers lose no
+bytes and need no store.
 
 ## Next Steps
 
