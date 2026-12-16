@@ -528,6 +528,31 @@ In the library, `ResolveBaseID`, `DecodeResolved` and `ResolveBase` all
 resolve the empty base with a nil source. The same holds where a stored
 block is itself a patch over the empty base.
 
+### Wide trees take less time; the output is unchanged
+
+On a tree of 192,002 folders, `c4 merge`, both forms of `c4 intersect`
+and `c4 id FILE.c4m` take about two thirds less time than in 1.0.27 (65
+to 70 percent less), and 10 to 25 percent less than in 1.0.26. `c4 id -S`
+took less time than both in every round; its rounds varied too much to
+give a figure. The gain comes from the three entries below: writing and
+reading C4 IDs as text without big-number arithmetic, and writing a c4m
+through a buffer.
+
+Two things are new in this release rather than faster: `c4 id` of a
+40-section chain over a stored base answers in about 0.4 s with the whole
+tree's 20,200 lines, where 1.0.27 refuses and 1.0.26 printed 80 lines as
+if they were the tree; and `c4 diff` of two one-level descriptions takes
+about 0.04 s and writes the same 81 lines as the whole descriptions do,
+where both older versions answered in 0.01 s with a wrong patch of 41 or
+42 lines.
+
+Measured on one Mac (16 cores) against v1.0.26 and v1.0.27 built from
+their tags, two rounds with the builds alternating, every run exit 0 with
+the same line counts across versions. macOS's own indexing ran during
+the rounds; the single-threaded commands' two rounds agree within 7
+percent, and `c4 id -S`, which uses more cores, varied by half between
+rounds.
+
 ### Writing a C4 ID as text is about nine times faster; every C4 ID is unchanged
 
 `ID.String`, which writes the 64-byte digest as the 90-character C4 ID,
@@ -543,9 +568,8 @@ the old encoder, so a zero digit before the number is still written `1`. Every
 C4 ID in the shared test vectors reads back through `Parse` and
 `String` unchanged.
 
-Commands that write many C4 IDs gain the most: on 200,000 small files
-`c4 id` went from about 2.9 s to 2.4 s, with the same output. `Parse`
-changed separately; see the next entry.
+`Parse` changed separately; see the next entry. What the commands gain
+is under "Wide trees take less time".
 
 ### Reading a C4 ID from text is about five times faster; every C4 ID reads to the same digest
 
@@ -563,9 +587,7 @@ decoder with the old one on a million C4 IDs, and pins the bytes for the
 all-zero, all-ones and every single-bit C4 ID. What `Parse` refuses
 changed in this release, separately: see "A C4 ID is parsed strictly".
 
-Commands that read many C4 IDs gain the most: on wide trees `c4 merge`,
-`c4 intersect` and the normaliser (`c4 id FILE.c4m`) took 24 to 37
-percent less time, with the same output.
+What the commands gain is under "Wide trees take less time".
 
 ### Writing a c4m goes through a buffer; the output is unchanged
 
@@ -575,8 +597,7 @@ call to the destination, one write to the operating system per line on
 standard output or a file. It now writes through a 64 KB buffer, flushed
 before `Encode` returns on every path, errors included, so the
 destination holds everything written when it returns. The bytes are the
-same; every command that writes a c4m took 5 to 20 percent less time on
-wide trees.
+same. What the commands gain is under "Wide trees take less time".
 
 A write that fails is still an error, the same one: `Encode` returns the
 error the destination gave, whether it fails at the first byte, part way
