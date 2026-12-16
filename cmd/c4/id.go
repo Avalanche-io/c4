@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -527,8 +526,6 @@ func allTaken(whys []string) bool {
 	return true
 }
 
-var c4IDText = regexp.MustCompile(`c4[1-9A-HJ-NP-Za-km-z]{88}`)
-
 // rangeMemberIDs returns the member C4 IDs a folded entry's ID list names,
 // in range order: what the scan hashed. Nil when the description carries
 // no list for the range, or one that does not hold n IDs.
@@ -537,13 +534,14 @@ func rangeMemberIDs(m *c4m.Manifest, e *c4m.Entry, n int) []c4.ID {
 	if !ok {
 		return nil
 	}
-	texts := c4IDText.FindAllString(list, -1)
-	if len(texts) != n {
+	// The list is the members' C4 IDs written end to end, each read with
+	// c4.Parse; one that is not a C4 ID means no list.
+	if len(list) != n*90 {
 		return nil
 	}
 	ids := make([]c4.ID, n)
-	for i, t := range texts {
-		id, err := c4.Parse(t)
+	for i := range ids {
+		id, err := c4.Parse(list[i*90 : (i+1)*90])
 		if err != nil {
 			return nil
 		}

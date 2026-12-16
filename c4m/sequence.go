@@ -989,9 +989,6 @@ func DetectSequences(manifest *Manifest) *Manifest {
 // ID Lists
 // ----------------------------------------------------------------------------
 
-// c4IDPattern matches a valid C4 ID (c4 followed by 88 base58 characters = 90 total)
-var c4IDPattern = regexp.MustCompile(`^c4[1-9A-HJ-NP-Za-km-z]{88}$`)
-
 // idList represents an ordered list of C4 IDs, typically used for range/sequence files.
 // The canonical form is one C4 ID per line with trailing newlines.
 type idList struct {
@@ -1088,12 +1085,7 @@ func parseIDList(r io.Reader) (*idList, error) {
 			continue
 		}
 
-		// Validate C4 ID format
-		if !c4IDPattern.MatchString(line) {
-			return nil, fmt.Errorf("line %d: invalid C4 ID format: %q", lineNum, line)
-		}
-
-		// Parse the ID
+		// Parse the ID: a text that is not a C4 ID is refused, naming why.
 		id, err := c4.Parse(line)
 		if err != nil {
 			return nil, fmt.Errorf("line %d: failed to parse C4 ID: %w", lineNum, err)
@@ -1141,7 +1133,7 @@ func IsIDListContent(content []byte) bool {
 	// Check bare concatenation: multiple of 90 chars, no whitespace
 	if len(s)%90 == 0 && !strings.ContainsAny(s, " \t\n") {
 		for i := 0; i < len(s); i += 90 {
-			if !c4IDPattern.MatchString(s[i : i+90]) {
+			if _, err := c4.Parse(s[i : i+90]); err != nil {
 				return false
 			}
 		}
@@ -1157,7 +1149,7 @@ func IsIDListContent(content []byte) bool {
 			continue
 		}
 		hasContent = true
-		if !c4IDPattern.MatchString(line) {
+		if _, err := c4.Parse(line); err != nil {
 			return false
 		}
 	}

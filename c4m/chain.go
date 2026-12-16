@@ -52,7 +52,10 @@ func DecodePatchChain(r io.Reader) ([]*PatchSection, error) {
 		// structure; they belong to the section they sit in, after its
 		// entries. Through 2026-11-13 this reader skipped them, so patch,
 		// split and log lost every list.
-		if isInlineIDList(trimmed) {
+		if list, err := inlineIDList(trimmed); list {
+			if err != nil {
+				return nil, fmt.Errorf("line %d: %w", d.lineNum, err)
+			}
 			if current.RangeData == nil {
 				current.RangeData = make(map[c4.ID]string)
 			}

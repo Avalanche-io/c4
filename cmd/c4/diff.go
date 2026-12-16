@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
 	"github.com/Avalanche-io/c4/scan"
 )
@@ -142,7 +143,8 @@ func isChangesetFile(path string) bool {
 		if len(trimmed) == 0 {
 			continue
 		}
-		return len(trimmed) == 90 && trimmed[0] == 'c' && trimmed[1] == '4'
+		_, err := c4.Parse(string(trimmed))
+		return err == nil
 	}
 	return false
 }

@@ -41,5 +41,7 @@ Every C4 ID has 88 digits of fixed width, so a value of 2^512 or more is
 exactly a text whose digits compare greater than that one's, digit by digit
 in alphabet order: a range check needs no arithmetic.
 
-Core's test is `TestParseVector` (`id_parse_vector_test.go`). The ports copy
-this folder byte for byte.
+`cases.tsv` is made by `gen.py` beside it, and is the same file, byte for
+byte, in core and every port of the suite (SHA-256
+`fb6785104a60d1e860ca5e9945c662fa945dac3bdf4036dd0f5b0cb84c08517a`). Core's
+test is `TestParseVector` (`id_parse_vector_test.go`).

@@ -12,17 +12,19 @@ import (
 	"testing"
 )
 
-// parseBig is the math/big decoder that Parse used through 1.0.27, kept
-// here only as the reference the faster decoder must equal: the same
-// bytes and the same error for every input.
+// parseBig is the math/big decoder that Parse used through 1.0.27, with
+// the checks the strict rule adds (1.0.28: the prefix, and a value of
+// 2^512 or more refused, found by arithmetic here where Parse compares
+// digits), kept here only as the reference the faster decoder must equal:
+// the same bytes and the same error for every input.
 func parseBig(source string) (ID, error) {
 	var id ID
-	if len(source) == 0 {
-		return voidID, errBadLength(len(source))
-	}
 	src := []byte(source)
 	if len(src) != 90 {
 		return id, errBadLength(len(src))
+	}
+	if src[0] != 'c' || src[1] != '4' {
+		return id, errBadPrefix(source[:2])
 	}
 	bigNum := new(big.Int)
 	bigBase := big.NewInt(base)
@@ -34,10 +36,10 @@ func parseBig(source string) (ID, error) {
 		bigNum.Mul(bigNum, bigBase)
 		bigNum.Add(bigNum, big.NewInt(int64(b)))
 	}
-	data := bigNum.Bytes()
-	if len(data) > 64 {
-		data = data[:64]
+	if bigNum.BitLen() > 512 {
+		return id, errRange{}
 	}
+	data := bigNum.Bytes()
 	shift := 64 - len(data)
 	for i := 0; i < shift; i++ {
 		data = append(data, 0)
@@ -342,19 +344,17 @@ var pinnedParse = []struct{ in, hex string }{
 		"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080"},
 }
 
-// pinnedOverflow is "c4" followed by 88 'z', 58^88 - 1, which is above
-// 2^512: the math/big decoder kept its 64 most significant bytes.
-var pinnedOverflow = []struct{ in, hex string }{
-	{"c4zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
-		"0b54fc645a2e21f104768c055384011689387533d720383c0a7515a85b70f49364144e556b60081e9ea73b30130027f1e8c7d113ece0ffffffffffffffffffff"},
-}
+// overflowKeptThrough1027 is what Parse gave through 1.0.27 for "c4"
+// followed by 88 'z' (58^88 - 1, above 2^512): the number's 64 most
+// significant bytes, another C4 ID. It is refused now.
+const overflowKeptThrough1027 = "0b54fc645a2e21f104768c055384011689387533d720383c0a7515a85b70f49364144e556b60081e9ea73b30130027f1e8c7d113ece0ffffffffffffffffffff"
 
 // TestParsePinned checks Parse, and the reference, against literal bytes.
 func TestParsePinned(t *testing.T) {
 	if len(pinnedParse) != 2+2*64 {
 		t.Fatalf("%d pinned C4 IDs, want %d", len(pinnedParse), 2+2*64)
 	}
-	for _, p := range append(pinnedParse, pinnedOverflow...) {
+	for _, p := range pinnedParse {
 		got, err := Parse(p.in)
 		if err != nil || hex.EncodeToString(got[:]) != p.hex {
 			t.Errorf("Parse(%s) = %x, %v; want %s", p.in, got[:], err, p.hex)
@@ -366,29 +366,31 @@ func TestParsePinned(t *testing.T) {
 	}
 }
 
-// TestParseOverflowKeepsHigh pins how an input above 2^512 is read: it is
-// not refused, and the 64 most significant bytes of the number are kept.
-// "c4" followed by 88 'z' is 58^88 - 1, a 65-byte number.
-func TestParseOverflowKeepsHigh(t *testing.T) {
+// TestParseRefusesOverflow pins how an input of 2^512 or more is read: it
+// is not a C4 ID, and is refused with the zero ID. "c4" followed by 88 'z'
+// is 58^88 - 1, a 65-byte number; through 1.0.27 Parse kept its 64 most
+// significant bytes, another C4 ID.
+func TestParseRefusesOverflow(t *testing.T) {
 	s := "c4" + strings.Repeat("z", 88)
 	n := new(big.Int).Exp(big.NewInt(base), big.NewInt(88), nil)
 	n.Sub(n, big.NewInt(1))
 	full := n.Bytes()
-	if len(full) != 65 {
-		t.Fatalf("58^88 - 1 is %d bytes, want 65", len(full))
+	if len(full) != 65 || hex.EncodeToString(full[:64]) != overflowKeptThrough1027 {
+		t.Fatalf("58^88 - 1 is %d bytes, %x", len(full), full)
 	}
 	got, err := Parse(s)
-	if err != nil {
-		t.Fatalf("Parse(%s): %v", s, err)
+	if err != (errRange{}) || got != (ID{}) {
+		t.Fatalf("Parse(%s) = %x, %v; want the zero ID and the range refused", s, got[:], err)
 	}
-	if hex.EncodeToString(got[:]) != hex.EncodeToString(full[:64]) || hex.EncodeToString(got[:]) != pinnedOverflow[0].hex {
-		t.Fatalf("Parse(%s) = %x, want the 64 most significant bytes %x", s, got[:], full[:64])
+	if d := sameAsBig(s); d != "" {
+		t.Fatal(d)
 	}
 }
 
 // TestParseBadCharEveryPosition puts a character outside the alphabet at
 // each of the 90 positions in turn. Characters 2 to 89 are checked and the
-// error names the position; the first two characters are not read.
+// error names the position; at the first two the prefix is refused.
+// Through 1.0.27 the first two characters were not read.
 func TestParseBadCharEveryPosition(t *testing.T) {
 	valid := pinnedParse[1].in
 	for pos := 0; pos < 90; pos++ {
@@ -398,8 +400,11 @@ func TestParseBadCharEveryPosition(t *testing.T) {
 			s := string(b)
 			got, err := Parse(s)
 			if pos < 2 {
-				if err != nil || got != maxID {
-					t.Errorf("position %d = %#02x: Parse = %x, %v; want the all-ones digest, nil", pos, bad, got[:], err)
+				if err != errBadPrefix(s[:2]) || got != (ID{}) {
+					t.Errorf("position %d = %#02x: Parse = %x, %v; want the zero ID and the prefix refused", pos, bad, got[:], err)
+				}
+				if d := sameAsBig(s); d != "" {
+					t.Errorf("position %d = %#02x: %s", pos, bad, d)
 				}
 				continue
 			}
@@ -480,14 +485,15 @@ func TestParseEqualsBig(t *testing.T) {
 		if diff := sameAsBig(s); diff != "" {
 			t.Fatalf("%q: %s", s, diff)
 		}
-		if _, err := parseBig(s); err != nil {
+		switch _, err := parseBig(s); err.(type) {
+		case errBadChar:
 			badChar++
-		} else if s[2:] > pinnedParse[1].in[2:] {
+		case errRange:
 			overflow++
 		}
 	}
 	t.Logf("%d strings: %d above 2^512, %d with a bad character, %d with random first two characters", n, overflow, badChar, badPrefix)
-	if overflow < n/2 || badChar < n/10 || badPrefix < n/10 {
+	if overflow < n/4 || badChar < n/10 || badPrefix < n/10 {
 		t.Fatalf("coverage: %d overflowing, %d bad characters, %d random prefixes of %d", overflow, badChar, badPrefix, n)
 	}
 

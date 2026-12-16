@@ -78,8 +78,12 @@ func (d *Decoder) Decode() (*Manifest, error) {
 
 		// Check for inline ID list (>90 chars, multiple of 90, all valid C4 IDs).
 		// These are range data lines — not entries, not patch boundaries.
-		// They don't affect manifest identity.
-		if isInlineIDList(trimmed) {
+		// They don't affect manifest identity. One holding a text that is
+		// not a C4 ID is refused, naming it.
+		if list, err := inlineIDList(trimmed); list {
+			if err != nil {
+				return nil, fmt.Errorf("%w: line %d: %v", ErrInvalidEntry, d.lineNum, err)
+			}
 			id := c4.Identify(strings.NewReader(trimmed))
 			if m.RangeData == nil {
 				m.RangeData = make(map[c4.ID]string)
@@ -193,19 +197,29 @@ func isBareC4ID(s string) bool {
 
 // isInlineIDList returns true if the line is a bare-concatenated ID list:
 // length > 90, multiple of 90, starts with "c4", and every 90-char chunk
-// is a valid C4 ID. These lines are unambiguously not patch boundaries
+// is a C4 ID (c4.Parse). These lines are unambiguously not patch boundaries
 // (which are exactly 90 chars) and not entries (which start with mode chars).
 func isInlineIDList(s string) bool {
+	list, err := inlineIDList(s)
+	return list && err == nil
+}
+
+// inlineIDList reports whether s has an inline ID list's shape (one field
+// longer than 90 bytes, a multiple of 90, starting "c4"), and for one that
+// does, the first 90-byte chunk that is not a C4 ID, as c4.Parse refuses
+// it. Through 1.0.27 the chunks were matched by a pattern that took 88
+// digits naming 2^512 or more, which no C4 ID is.
+func inlineIDList(s string) (bool, error) {
 	n := len(s)
-	if n <= 90 || n%90 != 0 || s[0] != 'c' || s[1] != '4' {
-		return false
+	if n <= 90 || n%90 != 0 || s[0] != 'c' || s[1] != '4' || strings.ContainsAny(s, " \t") {
+		return false, nil
 	}
 	for i := 0; i < n; i += 90 {
-		if !c4IDPattern.MatchString(s[i : i+90]) {
-			return false
+		if _, err := c4.Parse(s[i : i+90]); err != nil {
+			return true, fmt.Errorf("inline ID list, C4 ID %d: %w", i/90+1, err)
 		}
 	}
-	return true
+	return true, nil
 }
 
 // parseEntry reads a line and parses a single manifest entry.

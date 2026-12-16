@@ -42,6 +42,28 @@ func (e errBadLength) Error() string {
 	return "c4 ids must be 90 characters long, input length " + strconv.Itoa(int(e))
 }
 
+// errBadPrefix is the refusal of a text of the right length whose first
+// two bytes are not "c4".
+type errBadPrefix string
+
+func (e errBadPrefix) Error() string {
+	return "not a c4 id: the prefix must be \"c4\", not " + strconv.Quote(string(e))
+}
+
+// errRange is the refusal of 88 valid digits naming a number of 2^512 or
+// more: no SHA-512 digest has that value.
+type errRange struct{}
+
+func (errRange) Error() string {
+	return "not a c4 id: its digits name a number of 2^512 or more, out of range"
+}
+
+// largestText is the text of the largest C4 ID, 2^512 - 1 (64 bytes of
+// 0xff). Every C4 ID has 88 digits of fixed width, so a text names 2^512
+// or more exactly when its digits compare greater than these, digit by
+// digit in alphabet order.
+const largestText = "c467rpwLCuS5DGA8KGZXKsVQ7dnPb9goRLoKfgGbLfQg9WoLUgNY77E2jT11fem3coV9nAkguBACzrU1iyZM4B8roQ"
+
 type errNil struct{}
 
 func (e errNil) Error() string {
@@ -107,13 +129,37 @@ func (id ID) IsNil() bool {
 }
 
 // Parse parses a C4 ID string into an ID.
+//
+// A C4 ID is exactly 90 characters: "c4", then 88 base-58 digits, left-
+// padded with '1', naming a number below 2^512 (the SMPTE standard's
+// 64-byte digest). Anything else is not a C4 ID and is refused, never
+// truncated, wrapped or read as some other ID. The text is checked before
+// it is decoded, in this order, and the error names the first fault: its
+// length, its prefix, the first byte outside the alphabet (by its 0-based
+// position), and its range. A refusal returns the zero ID. Through 1.0.27
+// only the length and the characters after the first two were checked: a
+// text with any prefix parsed, and 88 digits naming 2^512 or more kept
+// their 64 high bytes, another C4 ID.
 func Parse(source string) (ID, error) {
 	var id ID
-	if len(source) == 0 {
-		return voidID, errBadLength(len(source))
-	}
 	if len(source) != idlen {
 		return id, errBadLength(len(source))
+	}
+	if source[0] != prefix[0] || source[1] != prefix[1] {
+		return id, errBadPrefix(source[:2])
+	}
+	for j := 2; j < idlen; j++ {
+		if lut[source[j]] == 0xFF {
+			return id, errBadChar(j)
+		}
+	}
+	for j := 2; j < idlen; j++ {
+		if d, top := lut[source[j]], lut[largestText[j]]; d != top {
+			if d > top {
+				return id, errRange{}
+			}
+			break
+		}
 	}
 
 	// The 88 digits after the first two characters are one big-endian
@@ -133,11 +179,7 @@ func Parse(source string) (ID, error) {
 		}
 		var carry uint64
 		for j := i; j < i+k; j++ {
-			b := lut[source[j]]
-			if b == 0xFF {
-				return id, errBadChar(j)
-			}
-			carry = carry*base + uint64(b)
+			carry = carry*base + uint64(lut[source[j]])
 		}
 		for x := len(n) - 1; x >= 0; x-- {
 			cur := uint64(n[x])*mul + carry
@@ -150,15 +192,12 @@ func Parse(source string) (ID, error) {
 	for x, v := range n {
 		data[4*x], data[4*x+1], data[4*x+2], data[4*x+3] = byte(v>>24), byte(v>>16), byte(v>>8), byte(v)
 	}
-	// The number is below 2^516, so it takes at most 65 bytes and data[:3]
-	// is always zero. A number of 65 bytes (above 2^512) keeps its 64 most
-	// significant bytes rather than being refused, as the math/big decoder
-	// did.
+	// The range check above leaves a number below 2^512: 64 bytes, and
+	// data[:4] zero.
 	if data[3] != 0 {
-		copy(id[:], data[3:67])
-	} else {
-		copy(id[:], data[4:])
+		return ID{}, errRange{}
 	}
+	copy(id[:], data[4:])
 	return id, nil
 }
 
