@@ -233,7 +233,36 @@ C4 ID in the shared test vectors reads back through `Parse` and
 
 Commands that write many C4 IDs gain the most: on 200,000 small files
 `c4 id` went from about 2.9 s to 2.4 s, with the same output. `Parse`
-is unchanged.
+changed separately; see the next entry.
+
+### Reading a C4 ID from text is about six times faster; every C4 ID is unchanged
+
+`Parse`, which reads a 90-character C4 ID back into its 64-byte digest,
+used `math/big`, multiplying the whole number by 58 once per digit. It
+now holds the number as seventeen 32-bit words and reads the 88 digits
+five at a time, multiplying by 58^5 per group, with no big-number
+arithmetic and no allocation: about 260 ns per C4 ID against 1,560 ns,
+and no allocations instead of four.
+
+Every input gives what it gave before: the same digest for every C4 ID,
+and the same error, with the same text, for a wrong length or a
+character outside the alphabet at the same position. A new test
+compares the two decoders on a million C4 IDs and a million random
+90-character strings (most above 2^512, some with a bad byte or random
+first two characters), and pins the bytes for the all-zero, all-ones and
+every single-bit C4 ID, for `c4` followed by 88 `z`, and the error for a
+bad character at every position. Every C4 ID in the shared test vectors
+and the CLI's test data reads to the same bytes with both.
+
+Two behaviours are kept exactly as they were, and are separate
+questions: a string whose number is above 2^512 is not refused, and
+keeps the 64 most significant bytes of the number; and the first two
+characters are not checked, since `Parse` reads characters 2 to 89
+only.
+
+Commands that read many C4 IDs gain the most: on wide trees `c4 merge`,
+`c4 intersect` and the normaliser (`c4 id FILE.c4m`) took 24 to 37
+percent less time, with the same output.
 
 ## v1.0.27
 
