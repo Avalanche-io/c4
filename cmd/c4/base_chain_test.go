@@ -74,9 +74,10 @@ func TestPatchUnresolvableBaseFailsLoudly(t *testing.T) {
 	}
 }
 
-// id never reads the store, so it cannot resolve a base — and must say so
-// rather than print an ID for a manifest missing its base. That ID would
-// name a different tree than the file describes.
+// c4 id reads a stored base and prints the whole tree; with the base in no
+// store it refuses, naming it, rather than print a manifest missing its
+// base, whose ID would name a different tree than the file describes.
+// Through 1.0.27 c4 id read no store and refused every base.
 func TestIDRefusesUnresolvedExternalBase(t *testing.T) {
 	bin := buildC4(t)
 	dir := t.TempDir()
@@ -95,6 +96,12 @@ func TestIDRefusesUnresolvedExternalBase(t *testing.T) {
 	os.WriteFile(block2Path, []byte(block2), 0644)
 
 	stdout, stderr, code := runC4WithEnv(t, bin, env, "id", block2Path)
+	if code != 0 || !strings.Contains(stdout, " first.txt ") || !strings.Contains(stdout, " g5.txt ") {
+		t.Fatalf("c4 id with the base stored: exit %d, %s; want the whole tree:\n%s", code, stderr, stdout)
+	}
+
+	empty := map[string]string{"C4_STORE": filepath.Join(dir, "empty")}
+	stdout, stderr, code = runC4WithEnv(t, bin, empty, "id", block2Path)
 	if code == 0 {
 		t.Fatalf("expected id to refuse an unresolved base, got exit 0: %s", stdout)
 	}

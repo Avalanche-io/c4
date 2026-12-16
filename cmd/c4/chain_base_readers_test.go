@@ -177,32 +177,40 @@ func TestChainOverAStoredBaseThroughEveryReader(t *testing.T) {
 			t.Errorf("%d sections: c4 cat -e: exit %d, %s\n%s", n, code, stderr, out)
 		}
 
-		// The readers that never read the store refuse, naming the base,
-		// as they refuse one section.
+		// The other readers read the chain whole, its base from the store,
+		// and answer as for the scan of its state. Through 1.0.27 they
+		// refused it, naming the base, stored or not.
 		data, err := os.ReadFile(chain)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, args := range [][]string{
-			{"id", chain},
-			{"diff", chain, chain},
-			{"merge", chain, chain},
-			{"intersect", "path", chain, chain},
-			{"explain", "id", chain},
-			// stdin against a plain c4m, so the refusal is stdin's own
-			{"diff", "-", f.scans[3]},
+		scan := f.scans[n]
+		for _, pair := range [][2][]string{
+			{{"id", chain}, {"id", scan}},
+			{{"diff", chain, chain}, {"diff", scan, scan}},
+			{{"diff", chain, scan}, {"diff", scan, scan}},
+			{{"merge", chain, chain}, {"merge", scan, scan}},
+			{{"intersect", "path", chain, chain}, {"intersect", "path", scan, scan}},
+			// stdin against a plain c4m
+			{{"diff", "-", f.scans[3]}, {"diff", scan, f.scans[3]}},
 		} {
 			stdin := ""
-			if args[1] == "-" {
+			if pair[0][1] == "-" {
 				stdin = string(data)
 			}
-			out, stderr, code := run(stdin, args...)
-			if code == 0 || !strings.Contains(stderr, base) {
-				t.Errorf("%d sections: c4 %v: exit %d, stderr %q; want a refusal naming %s", n, args, code, stderr, base)
+			got, stderr, code := run(stdin, pair[0]...)
+			want, _, wantCode := run("", pair[1]...)
+			if code != wantCode || got != want {
+				t.Errorf("%d sections: c4 %v: exit %d, %s\n%swant, as for the scan (exit %d):\n%s", n, pair[0], code, stderr, got, wantCode, want)
 			}
-			if strings.Contains(out, "in.txt") || strings.Contains(out, "f000.txt") {
-				t.Errorf("%d sections: c4 %v printed a state:\n%s", n, args, out)
-			}
+		}
+		counts := func(out string) string { // "Scanning NAME: COUNTS"
+			first := strings.SplitN(out, "\n", 2)[0]
+			return first[strings.LastIndex(first, ": ")+2:]
+		}
+		scanOut, _, _ := run("", "explain", "id", scan)
+		if out, stderr, code := run("", "explain", "id", chain); code != 0 || counts(out) != counts(scanOut) {
+			t.Errorf("%d sections: c4 explain id: exit %d, %s; want %q, as for the scan\n%s", n, code, stderr, counts(scanOut), out)
 		}
 	}
 }
@@ -219,7 +227,10 @@ func TestChainOverAMissingBaseIsRefusedByEveryReader(t *testing.T) {
 			{"split", chain, "1", filepath.Join(t.TempDir(), "b.c4m"), filepath.Join(t.TempDir(), "a.c4m")},
 			{"cat", "-e", chain},
 			{"id", chain},
+			{"diff", chain, chain},
 			{"merge", chain, chain},
+			{"intersect", "path", chain, chain},
+			{"explain", "id", chain},
 		} {
 			out, stderr, code := runC4Env(t, f.bin, empty, "", args...)
 			if code == 0 || !strings.Contains(stderr, base) {
