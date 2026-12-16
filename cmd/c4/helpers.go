@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -12,44 +13,89 @@ import (
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
 	"github.com/Avalanche-io/c4/internal/identify"
+	"github.com/Avalanche-io/c4/internal/listings"
 	"github.com/Avalanche-io/c4/reconcile"
 	"github.com/Avalanche-io/c4/scan"
 	"github.com/Avalanche-io/c4/store"
 )
 
-// loadManifest reads and decodes a c4m file. The returned manifest has
-// any patch chain fully resolved. An external base reference is an error
-// here, not a silent omission — see loadManifestFromStore for the verbs
-// that can read one.
+// loadManifest reads a c4m file and resolves it (loadDescription).
 func loadManifest(path string) (*c4m.Manifest, error) {
-	f, err := os.Open(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	// Deliberately no content source: id never reads the store, so a
-	// description naming an external base fails here, naming the ID,
-	// rather than resolving to a manifest silently missing its base.
-	return c4m.DecodeResolved(f, nil)
+	return loadDescription(data)
 }
 
-// loadManifestFromStore loads a description and backfills an external base
-// reference from the configured store — for the verbs that already read it.
-// With no store configured it degrades to loadManifest's loud failure.
-func loadManifestFromStore(path string) (*c4m.Manifest, error) {
-	f, err := os.Open(path)
+// loadDescription resolves c4m text for a command that reads it as a tree
+// (c4 id, diff, merge, intersect, explain, and patch's -c guide). A c4m
+// that names no base is decoded as it is, every patch chain applied, and no
+// store is opened. A fragment (its first line a bare C4 ID: the section
+// after a base, as c4 diff writes it) is made whole: its base is read from
+// the configured store and resolved as c4 patch resolves it, and then every
+// folder the result carries by reference is built from its listing
+// (internal/listings), so the tree is the one the fragment describes, as
+// its own full description gives it. A base or listing the store lacks or
+// can't read refuses the file, naming each. Through 1.0.27 these commands
+// refused every fragment, stored base or not.
+func loadDescription(data []byte) (*c4m.Manifest, error) {
+	if !opensWithBase(data) {
+		return c4m.DecodeResolved(bytes.NewReader(data), nil)
+	}
+	src := &lazyStore{}
+	m, err := c4m.DecodeResolved(bytes.NewReader(data), src)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	// The store is read only if the description names a base; a
-	// configured store that couldn't be opened then names itself in the
-	// error, and a description with no base never touches it.
-	s := storeOrUnopened()
-	if s == nil {
-		return c4m.DecodeResolved(f, nil)
+	full, missing, err := listings.Expand(m, src, nil)
+	if err != nil {
+		return nil, err
 	}
-	return c4m.DecodeResolved(f, s)
+	if len(missing) > 0 {
+		var parts []string
+		for _, mr := range missing {
+			parts = append(parts, fmt.Sprintf("the folder %s (C4 ID %s): %s", mr.Path, mr.ID, mr.Why))
+		}
+		return nil, fmt.Errorf("a fragment whose tree couldn't be made whole: %s", strings.Join(parts, "; "))
+	}
+	return full, nil
+}
+
+// opensWithBase reports whether c4m text is a fragment: its first non-blank
+// line is a bare C4 ID.
+func opensWithBase(data []byte) bool {
+	for _, line := range bytes.Split(data, []byte("\n")) {
+		trimmed := bytes.TrimSpace(line)
+		if len(trimmed) == 0 {
+			continue
+		}
+		_, err := c4.Parse(string(trimmed))
+		return err == nil
+	}
+	return false
+}
+
+// lazyStore is the source a fragment's base and listings are read from:
+// the configured store, opened on the first read, so a fragment over the
+// empty base (which needs no store) opens none. A configured store that
+// couldn't be opened gives its open error; none configured gives "no
+// content source to read it from".
+type lazyStore struct {
+	opened bool
+	s      store.Store
+}
+
+var errNoContentSource = errors.New("no content source to read it from")
+
+func (l *lazyStore) Open(id c4.ID) (io.ReadCloser, error) {
+	if !l.opened {
+		l.s, l.opened = storeOrUnopened(), true
+	}
+	if l.s == nil {
+		return nil, errNoContentSource
+	}
+	return l.s.Open(id)
 }
 
 // filterBySubpath returns a manifest containing only entries under subPath.

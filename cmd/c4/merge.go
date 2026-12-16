@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/Avalanche-io/c4/c4m"
@@ -55,9 +56,12 @@ func runMerge(args []string) {
 // resolveManifestOrDir loads a c4m file, reads stdin, or scans a directory.
 func resolveManifestOrDir(path string, mode scan.ScanMode) *c4m.Manifest {
 	if path == "-" {
-		// As loadManifest: no content source, so a description naming an
-		// external base is refused, naming it.
-		m, err := c4m.DecodeResolved(os.Stdin, nil)
+		// As loadManifest: a fragment is made whole from the store.
+		data, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			fatalf("Error reading stdin: %v", err)
+		}
+		m, err := loadDescription(data)
 		if err != nil {
 			fatalf("Error reading stdin: %v", err)
 		}
