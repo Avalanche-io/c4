@@ -6,3 +6,5 @@ c4m/testdata/deepen-vector/* -text
 *.c4m -text
 c4m/testdata/** -text
 store/testdata/** -text
+# The shared C4 ID parse vector: hex text, byte for byte.
+testdata/** -text
