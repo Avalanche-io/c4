@@ -264,6 +264,24 @@ Commands that read many C4 IDs gain the most: on wide trees `c4 merge`,
 `c4 intersect` and the normaliser (`c4 id FILE.c4m`) took 24 to 37
 percent less time, with the same output.
 
+### Writing a c4m goes through a buffer; the output is unchanged
+
+The c4m encoder (`Encoder.Encode`, and so `Marshal`, `EncodePatch` and
+every command that prints or writes a c4m) wrote each line with its own
+call to the destination, one write to the operating system per line on
+standard output or a file. It now writes through a 64 KB buffer, flushed
+before `Encode` returns on every path, errors included, so the
+destination holds everything written when it returns. The bytes are the
+same; every command that writes a c4m took 5 to 20 percent less time on
+wide trees.
+
+A write that fails is still an error, the same one: `Encode` returns the
+error the destination gave, whether it fails at the first byte, part way
+through, or when the buffer is flushed at the end (a new test checks
+each), and the commands still exit 1 with "Error writing output" when
+standard output or a file can't take the c4m. What reaches a destination
+that fails part way is still a prefix of the c4m.
+
 ## v1.0.27
 
 ### Merge, intersect, the filters and the `-S` fold no longer slow quadratically on wide trees
