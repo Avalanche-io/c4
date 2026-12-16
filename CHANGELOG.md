@@ -2,6 +2,25 @@
 
 ## v1.0.28
 
+### `c4 id`, `diff`, `merge`, `intersect` and `explain` read a fragment whole
+
+A fragment (a c4m that opens with a bare C4 ID, as `c4 diff A.c4m B/`
+writes it) is now read by these five commands as `c4 patch`, `log`,
+`split` and `cat` read it: its base from the configured store, resolved
+with every section, and then every folder the result carries by reference
+from its listing, so each command answers for the tree the fragment
+describes. Measured with A holding `one.txt`, `sub/s.txt`, `sub/deep/d.txt`
+and `other/x.txt`, B changing `one.txt` and adding `sub/new.txt`, d1
+`c4 diff A.c4m B/` and A stored: `c4 id d1.c4m`, `c4 diff d1.c4m B/`,
+`c4 diff A.c4m d1.c4m`, `c4 merge d1.c4m C.c4m`, `c4 intersect path P.c4m
+d1.c4m` and `c4 explain id d1.c4m` each print exactly what the same
+command prints for B's own full description. On v1.0.27 each refused
+("unresolved external base …"), stored or not. A base, or a folder's
+listing, the store lacks or can't read is refused, naming its C4 ID (and
+the folder), exit 1, nothing on stdout; with no store configured, "no
+content source to read it from". A c4m that names no base is read as
+before, and opens no store.
+
 ### ⚠ A C4 ID is parsed strictly: anything else is refused
 
 The maintainer's rule: "the id itself should be parsed with a strict parser
