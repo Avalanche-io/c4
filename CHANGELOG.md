@@ -6,10 +6,11 @@
 
 Measured on v1.0.27, with a fresh home, no store configured and stdin at
 `/dev/null`: `c4 patch D/`, `c4 patch D/ OUT.c4m` and `c4 patch SRC/ DEST/`
-(into an empty folder) stored nothing and said nothing about it, exit 0
-(each printed the store question, which nobody could answer there; since
-1.0.28 that question is asked only on a terminal, and then nothing at all
-was said). `c4 diff -s D/ E/` did the same with a typed `-s`. A description
+(into an empty folder) stored nothing and said nothing about it, exit 0:
+each printed only the store question, which nobody could answer there, and
+`SRC/ DEST/` a warning that the destination's prior state was not stored.
+On 1.0.28 before this change, with the question asked only on a terminal,
+the first two said nothing at all. `c4 diff -s D/ E/` did the same with a typed `-s`. A description
 so written read as backed by content that existed nowhere.
 
 Now each of the three `c4 patch` forms writes, once, the line bare
