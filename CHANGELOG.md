@@ -31,6 +31,33 @@ pattern matches that stood in for it (for an inline ID list, a range's
 stored list, a range's list in `c4 id -s`, and `c4 diff`'s test for a
 patch file's first line) are gone.
 
+### ⚠ `c4 diff` with a one-level description reads each folder it compares
+
+A one-level description (what `c4 cat ID` prints for a stored description:
+every folder carried by reference, its line and C4 ID with nothing listed
+under it) given to `c4 diff` had each such folder taken for empty. Measured
+on v1.0.27, with A holding `one.txt`, `sub/s.txt`, `sub/deep/d.txt` and
+`other/x.txt`, B changing `one.txt` and adding `sub/new.txt`, and A1 and B1
+their one-level descriptions: `c4 diff A1.c4m B/`, `A1.c4m B.c4m`,
+`A.c4m B1.c4m` and `A1.c4m B1.c4m` each exited 0 with a patch other than
+`c4 diff A.c4m B.c4m`'s (9, 9, 7 and 3 lines against its 4), naming every
+file of the other side's `sub/`, and even `other/`, which did not change,
+as added or removed. Applying such a patch is refused since the fix to
+patches over a stored base, but the patch itself was wrong.
+
+Now, where both sides hold a folder with two C4 IDs and one side carries
+it by reference, `c4 diff` reads its listing from the store by its C4 ID,
+checked against it, and then the same for the folders in it as deep as the
+sides differ; each of the four commands above prints exactly
+`c4 diff A.c4m B.c4m`'s patch. A folder both sides carry with one C4 ID is
+the same folder, and nothing is read for it. A listing the store lacks or
+can't read, or with no store configured, refuses the diff, naming each
+folder and its C4 ID, exit 1, nothing on stdout. In the library,
+`c4m.PatchDiff` and `c4m.Diff` compare such a folder by its C4 ID the same
+way and refuse two C4 IDs with an error wrapping `c4m.ErrUnresolvedBase`
+that names the folder (`PatchDiff` panics with it, as it has no error to
+return).
+
 ### ⚠ A c4m with a base is a fragment: made whole, or refused
 
 A c4m that opens with a bare C4 ID is a fragment: the section after the
