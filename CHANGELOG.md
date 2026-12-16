@@ -2,6 +2,35 @@
 
 ## v1.0.28
 
+### ⚠ A C4 ID is parsed strictly: anything else is refused
+
+The maintainer's rule: "the id itself should be parsed with a strict parser
+that will reject anything that isn't a 64-bit encoded number with the
+required c4 prefix and padding. Anything else is not a C4 ID." (The number
+is the 64-byte, 512-bit digest; "the SMPTE standard does not allow for this
+latitude of use, so we cannot consider that unused range even as an
+ignorable value.") A C4 ID is exactly 90 characters: `c4`, then 88 base-58
+digits, left-padded with `1`, naming a number below 2^512. `c4.Parse` now
+checks the text in that order (its length, its prefix, the first byte
+outside the alphabet, by its 0-based position, then its range, by comparing
+its digits with the largest C4 ID's) before decoding it, refuses anything
+else with an error naming the fault, and returns the zero ID.
+
+Measured on v1.0.27 with the shared parse vector (`testdata/id-parse-vector`,
+117 cases, the same file in core and every port): of its 74 texts that are
+not C4 IDs, `Parse` took 19 as C4 IDs. Any first two characters were
+accepted (`C4…`, `c5…`, `xx…` parsed to the C4 ID with `c4` in their
+place), and 88 digits naming 2^512 or more kept their 64 high bytes, another
+C4 ID: `c4` followed by 88 `z` read as `c41E9A4dFV…`. So `c4 id F.c4m`,
+with that text as an entry's C4 ID, exited 0 writing the other C4 ID, and
+`c4 cat` and `c4 patch -r` looked the other C4 ID up. Each is now refused:
+in an entry's C4 ID field, a bare line (a base or a checkpoint), an inline
+ID list, a range's stored list, `c4 cat ID` and `c4 patch -r ID`, naming the
+range. Every place core reads C4 ID text now reads it with `c4.Parse`; the
+pattern matches that stood in for it (for an inline ID list, a range's
+stored list, a range's list in `c4 id -s`, and `c4 diff`'s test for a
+patch file's first line) are gone.
+
 ### ⚠ A c4m with a base is a fragment: made whole, or refused
 
 A c4m that opens with a bare C4 ID is a fragment: the section after the
