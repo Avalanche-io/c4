@@ -171,3 +171,42 @@ func TestPathsOfAFragmentIsTheWholeTree(t *testing.T) {
 		t.Errorf("c4 paths of the fragment, base not stored: exit %d, stdout\n%s\nstderr\n%s", code, out, stderr)
 	}
 }
+
+// A c4m requires LF line endings; c4 paths reads a path list's CRLF lines,
+// but a c4m with CR in it is refused, as every other reader refuses it,
+// whether it is a fragment or a whole c4m. Through 1.0.27 c4 paths read a
+// CRLF c4m's lines leniently and printed its paths, rc 0.
+func TestPathsRefusesACRLFc4mAndReadsACRLFPathList(t *testing.T) {
+	bin := buildC4(t)
+	f, d1, _ := fragmentFixture(t, bin)
+	for _, src := range []string{d1, f.trees[1] + ".c4m"} {
+		text, err := os.ReadFile(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		crlf := strings.ReplaceAll(string(text), "\n", "\r\n")
+		p := filepath.Join(f.work, "crlf-"+filepath.Base(src))
+		if err := os.WriteFile(p, []byte(crlf), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, how := range []string{"file", "stdin"} {
+			var out, stderr string
+			var code int
+			if how == "file" {
+				out, stderr, code = runC4Env(t, bin, f.env, "", "paths", p)
+			} else {
+				out, stderr, code = runC4Env(t, bin, f.env, crlf, "paths")
+			}
+			if code == 0 || out != "" || !strings.Contains(stderr, "CR (0x0D)") {
+				t.Errorf("c4 paths of %s with CRLF (%s): exit %d, stdout\n%s\nstderr\n%s", filepath.Base(src), how, code, out, stderr)
+			}
+		}
+	}
+
+	// A CRLF path list reads as its LF form.
+	out, stderr, code := runC4Env(t, bin, f.env, "a.txt\r\nsub/b.txt\r\n", "paths")
+	lf, _, _ := runC4Env(t, bin, f.env, "a.txt\nsub/b.txt\n", "paths")
+	if code != 0 || out != lf || !strings.Contains(out, " sub/") {
+		t.Errorf("c4 paths of a CRLF path list: exit %d, %s\n%swant\n%s", code, stderr, out, lf)
+	}
+}
