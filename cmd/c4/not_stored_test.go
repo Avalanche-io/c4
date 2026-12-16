@@ -76,3 +76,39 @@ func TestCommandsThatStoreSayWhenNothingIsStored(t *testing.T) {
 		t.Error("c4 patch DIR OUT.c4m with a store stored nothing")
 	}
 }
+
+// A typed -s on c4 patch with no store configured refuses, as c4 id -s and
+// c4 diff -s do: exit 1, nothing on stdout, nothing written or changed.
+// Through 1.0.27 it stored nothing and said nothing, exit 0.
+func TestPatchTypedStoreFlagRefusesWithoutAStore(t *testing.T) {
+	bin := buildC4(t)
+	work := t.TempDir()
+	writeTree(t, filepath.Join(work, "D"), map[string]string{"a.txt": "a"})
+	home := filepath.Join(work, "home")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	none := map[string]string{"HOME": home, "USERPROFILE": home, "XDG_CONFIG_HOME": filepath.Join(home, ".config")}
+	d := filepath.Join(work, "D") + "/"
+	dest := filepath.Join(work, "E")
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(work, "out.c4m")
+	for _, args := range [][]string{
+		{"patch", "-s", d},
+		{"patch", "-s", d, out},
+		{"patch", "-s", d, dest + "/"},
+	} {
+		stdout, stderr, code := runC4Env(t, bin, none, "", args...)
+		if code != 1 || stdout != "" || !strings.Contains(stderr, "-s needs a content store and none is configured") {
+			t.Errorf("c4 %v with no store: exit %d, stdout %q, stderr %q", args, code, stdout, stderr)
+		}
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Error("c4 patch -s DIR OUT.c4m wrote OUT.c4m")
+	}
+	if ents, _ := os.ReadDir(dest); len(ents) != 0 {
+		t.Error("c4 patch -s SRC/ DEST/ changed DEST")
+	}
+}
