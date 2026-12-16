@@ -15,7 +15,8 @@ import (
 // descriptions, byte for byte. A listing the store lacks refuses the diff,
 // naming the folder and its C4 ID, with nothing on stdout. A folder both
 // sides carry with one C4 ID is the same folder, and nothing is read for
-// it. Through 1.0.27 a folder carried by reference was taken for empty,
+// it. B changes a file two levels down too (sub/deep/), so the diff must
+// read listings as deep as the sides differ. Through 1.0.27 a folder carried by reference was taken for empty,
 // and the patch named every file of the other side's folder as added or
 // removed, exit 0.
 
@@ -30,7 +31,7 @@ func newDiffByRef(t *testing.T) *diffByRef {
 	f := &diffByRef{bin: buildC4(t), work: t.TempDir(), env: storePassEnv(t), files: map[string]string{}}
 	trees := map[string]map[string]string{
 		"A": {"one.txt": "a", "sub/s.txt": "s", "sub/deep/d.txt": "d", "other/x.txt": "x"},
-		"B": {"one.txt": "changed", "sub/s.txt": "s", "sub/new.txt": "n", "sub/deep/d.txt": "d", "other/x.txt": "x"},
+		"B": {"one.txt": "changed", "sub/s.txt": "s", "sub/new.txt": "n", "sub/deep/d.txt": "d", "sub/deep/e.txt": "e", "other/x.txt": "x"},
 	}
 	for _, name := range []string{"A", "B"} {
 		root := filepath.Join(f.work, name)
@@ -100,7 +101,7 @@ func (f *diffByRef) removeObject(t *testing.T, id string) {
 func TestDiffWithAOneLevelDescriptionReadsTheListing(t *testing.T) {
 	f := newDiffByRef(t)
 	want, stderr, code := f.diff(t, f.env, "A.c4m", "B.c4m")
-	if code != 0 || strings.Count(want, "\n") != 4 {
+	if code != 0 || !strings.Contains(want, " e.txt ") {
 		t.Fatalf("c4 diff A.c4m B.c4m: exit %d, %s\n%s", code, stderr, want)
 	}
 	for _, pair := range [][2]string{
@@ -143,7 +144,7 @@ func TestDiffWithAOneLevelDescriptionRefusesWithoutTheListing(t *testing.T) {
 	// The store lacking sub/'s listing.
 	f.removeObject(t, sub)
 	out, stderr, code = f.diff(t, f.env, "A1.c4m", "B/")
-	if code == 0 || out != "" || !strings.Contains(stderr, "sub/") || !strings.Contains(stderr, sub) {
+	if code == 0 || out != "" || !strings.Contains(stderr, "sub/") || !strings.Contains(stderr, sub) || !strings.Contains(stderr, "not in store") {
 		t.Errorf("c4 diff A1.c4m B/ without sub/'s listing: exit %d, stdout\n%s\nstderr\n%s", code, out, stderr)
 	}
 }
