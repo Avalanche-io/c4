@@ -587,16 +587,16 @@ that fails part way is still a prefix of the c4m.
 
 ### The store question is asked only on a terminal
 
-With no store configured, a command that needs one (`c4 id -s`, the bare
-`c4 DIR/`, `c4 patch`) asks "No content store configured. Create
-~/.c4/store? [Y/n]" when someone can answer. In 1.0.27 the test for that
-took any character device for a terminal, so with stdin at /dev/null
-(cron, launchd, an agent) the question was printed, then an empty line,
-right above the command's own refusal or result. Now the terminal's
-settings are read (macOS, Linux, FreeBSD, Windows), /dev/null is not a
-terminal, and the question is not printed there; the rest of stderr, the
-output and the exit code are what they were, and nothing is created. On a
-terminal the question is asked as before.
+With no store configured, a command that needs one (`c4 id -s`,
+`c4 diff -s`, the bare `c4 DIR/`, `c4 patch`) asks "No content store
+configured. Create ~/.c4/store? [Y/n]" when someone can answer. In 1.0.27
+the test for that took any character device for a terminal, so with stdin
+at /dev/null (cron, launchd, an agent) the question was printed, then an
+empty line, right above the command's own refusal or result. Now the
+terminal's settings are read (macOS, Linux, FreeBSD, Windows), /dev/null
+is not a terminal, and the question is not printed there; the rest of
+stderr, the output and the exit code are what they were, and nothing is
+created. On a terminal the question is asked as before.
 
 ### `c4 id -q`'s notice names the description ID
 
