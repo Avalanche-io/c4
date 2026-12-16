@@ -351,42 +351,69 @@ func TestInlineOneLevelBaseWithNoSourceIsRefused(t *testing.T) {
 	}()
 }
 
-// A folder a section restates with children under it is derived from what
-// it holds once the section is applied: a size or C4 ID its children don't
-// support does not stand. Its time is its own, as stated.
-func TestSectionFolderLineIsDerivedFromWhatItHolds(t *testing.T) {
-	_, b, src, d1 := fixtureD1(t)
-	sections, err := DecodePatchChain(bytes.NewReader(d1))
-	if err != nil {
-		t.Fatal(err)
+// A folder line a section changes, with children under it, states a size
+// and C4 ID; both are checked against what the folder holds once the
+// section is applied, never trusted. A line its contents don't give is
+// refused, naming the stated and the held values; a correct line resolves,
+// its time as stated.
+func TestSectionFolderLineItsContentsDontGiveIsRefused(t *testing.T) {
+	other := c4.Identify(strings.NewReader("a folder that is not this one"))
+	cases := []struct {
+		name    string
+		edit    func(e *Entry)
+		refused bool
+	}{
+		{"a size its contents don't give", func(e *Entry) { e.Size += 1000 }, true},
+		{"a C4 ID its contents don't give", func(e *Entry) { e.C4ID = other }, true},
+		{"both", func(e *Entry) { e.Size += 1000; e.C4ID = other }, true},
+		{"a correct line, another time", func(e *Entry) { e.Timestamp = e.Timestamp.Add(time.Hour) }, false},
 	}
-	var line *Entry
-	for _, e := range sections[0].Entries {
-		if e.Name == "sub/" {
-			line = e
-		}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, src, d1 := fixtureD1(t)
+			sections, err := DecodePatchChain(bytes.NewReader(d1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var line *Entry
+			for _, e := range sections[0].Entries {
+				if e.Name == "sub/" {
+					line = e
+				}
+			}
+			if line == nil {
+				t.Fatal("the section does not restate sub/")
+			}
+			held := *line
+			tc.edit(line)
+			patch := &Manifest{Version: "1.0", Entries: sections[0].Entries}
+			var buf bytes.Buffer
+			if err := NewEncoder(&buf).EncodePatch(&PatchResult{OldID: sections[0].BaseID, Patch: patch}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := DecodeResolved(&buf, src)
+			if !tc.refused {
+				if err != nil {
+					t.Fatalf("DecodeResolved: %v", err)
+				}
+				want := byrefTree(t, byrefShapes[0].states[1])
+				subOf(t, want).Timestamp = line.Timestamp
+				sameC4m(t, "the restated folder", got, want)
+				return
+			}
+			if err == nil {
+				t.Fatalf("resolved to\n%s", marshal(t, got))
+			}
+			if !errors.Is(err, ErrInvalidEntry) {
+				t.Errorf("error does not wrap ErrInvalidEntry: %v", err)
+			}
+			for _, want := range []string{"sub/", sizeText(line.Size), line.C4ID.String(), sizeText(held.Size), held.C4ID.String()} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error does not name %s: %v", want, err)
+				}
+			}
+		})
 	}
-	if line == nil {
-		t.Fatal("the section does not restate sub/")
-	}
-	line.Size += 1000
-	line.C4ID = c4.Identify(strings.NewReader("a folder that is not this one"))
-	stated := line.Timestamp.Add(time.Hour)
-	line.Timestamp = stated
-	patch := &Manifest{Version: "1.0", Entries: sections[0].Entries}
-	var buf bytes.Buffer
-	if err := NewEncoder(&buf).EncodePatch(&PatchResult{OldID: sections[0].BaseID, Patch: patch}); err != nil {
-		t.Fatal(err)
-	}
-	got, err := DecodeResolved(&buf, src)
-	if err != nil {
-		t.Fatalf("DecodeResolved: %v", err)
-	}
-	want := byrefTree(t, byrefShapes[0].states[1])
-	subOf(t, want).Timestamp = stated
-	want = withDirIDs(t, want)
-	sameC4m(t, "the restated folder", got, want)
-	_ = b
 }
 
 // A folder restated by a different C4 ID alone, with no children under it,

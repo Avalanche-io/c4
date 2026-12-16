@@ -789,25 +789,32 @@ func TestApplyPatchRoundTrip(t *testing.T) {
 }
 
 func TestApplyPatchNestedRoundTrip(t *testing.T) {
-	srcOldID := c4.Identify(strings.NewReader("src-old"))
-	srcNewID := c4.Identify(strings.NewReader("src-new"))
-
-	old := &Manifest{Entries: []*Entry{
+	// Each src/ line carries its real size and C4 ID, those of what it
+	// lists, given by the library (withDirIDs). Through 1.0.27 this fixture
+	// gave src/ a null size and the C4 ID of the bytes "src-old" or
+	// "src-new", a line no folder has; a patch's folder line is now checked
+	// against what the folder holds.
+	old := withDirIDs(t, &Manifest{Entries: []*Entry{
 		makeFile("README.md", "readme", 0),
-		makeDir("src/", srcOldID, 0),
+		makeDir("src/", c4.ID{}, 0),
 		makeFile("main.go", "main-old", 1),
 		makeFile("util.go", "util", 1),
-	}}
+	}})
 
-	target := &Manifest{Entries: []*Entry{
+	target := withDirIDs(t, &Manifest{Entries: []*Entry{
 		makeFile("README.md", "readme", 0),
-		makeDir("src/", srcNewID, 0),
+		makeDir("src/", c4.ID{}, 0),
 		makeFile("main.go", "main-new", 1),
 		makeFile("util.go", "util", 1),
-	}}
+	}})
 
 	patch := PatchDiff(old, target)
 	result := ApplyPatch(old, patch.Patch)
+
+	// The whole result is the target, line for line.
+	if got, want := marshal(t, result), marshal(t, target); !bytes.Equal(got, want) {
+		t.Errorf("result:\n%swant:\n%s", got, want)
+	}
 
 	// Should have same entries as target
 	if len(result.Entries) != 4 {
@@ -872,17 +879,19 @@ func TestApplyPatchDirectoryRemoval(t *testing.T) {
 }
 
 func TestApplyPatchDirectoryAddition(t *testing.T) {
-	dirID := c4.Identify(strings.NewReader("newdir"))
-
 	old := &Manifest{Entries: []*Entry{
 		makeFile("a.txt", "aaa", 0),
 	}}
 
-	target := &Manifest{Entries: []*Entry{
+	// docs/ carries the real size and C4 ID of what it lists, given by the
+	// library (withDirIDs). Through 1.0.27 this fixture gave it a null size
+	// and the C4 ID of the bytes "newdir", a line no folder has; an added
+	// folder's line is now checked against what it lists.
+	target := withDirIDs(t, &Manifest{Entries: []*Entry{
 		makeFile("a.txt", "aaa", 0),
-		makeDir("docs/", dirID, 0),
+		makeDir("docs/", c4.ID{}, 0),
 		makeFile("readme.md", "readme", 1),
-	}}
+	}})
 
 	patch := PatchDiff(old, target)
 	result := ApplyPatch(old, patch.Patch)
@@ -890,6 +899,9 @@ func TestApplyPatchDirectoryAddition(t *testing.T) {
 	// Should have a.txt + docs/ + readme.md
 	if len(result.Entries) != 3 {
 		t.Fatalf("expected 3 entries, got %d", len(result.Entries))
+	}
+	if got, want := marshal(t, result), marshal(t, target); !bytes.Equal(got, want) {
+		t.Errorf("result:\n%swant:\n%s", got, want)
 	}
 }
 

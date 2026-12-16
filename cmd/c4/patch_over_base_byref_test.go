@@ -295,3 +295,73 @@ func TestReadersOfAPatchOverAStoredOneLevelBase(t *testing.T) {
 		t.Errorf("c4 log: exit %d, %s\n%swant layer 1 to count +1 -1 ~2 (n.txt added, r.txt removed, sub/ and deep/ changed)", code, stderr, out)
 	}
 }
+
+// A patch writer given a one-level description (`c4 cat` of a stored C4
+// ID: every folder carried by reference) reads such a folder as empty, so
+// the patch it writes states a folder line its contents, applied to the
+// folder's real listing, don't give. Each such patch, made with `c4 diff`,
+// either resolves to B, whose scan the result equals, or is refused with
+// the destination left as it was; none is applied to a wrong tree with
+// exit 0. Two of them resolved to B on 1.0.27 only because its resolver
+// read the base's folder as empty too.
+func TestPatchesWrittenFromOneLevelDescriptions(t *testing.T) {
+	bin := buildC4(t)
+	f := newOverBase(t, bin, overBaseShapes[0].states)
+	run := func(stdin string, args ...string) (string, string, int) {
+		return runC4Env(t, bin, f.env, stdin, args...)
+	}
+	write := func(name, text string) string {
+		p := filepath.Join(f.work, name)
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	oneLevel := func(i int) string {
+		out, stderr, code := run("", "cat", descID(t, f.scans[i]).String())
+		if code != 0 {
+			t.Fatalf("c4 cat: exit %d: %s", code, stderr)
+		}
+		return write("one-level"+strconv.Itoa(i)+".c4m", out)
+	}
+	a1, b1 := oneLevel(0), oneLevel(1)
+	diff := func(old, new string) string {
+		out, stderr, code := run("", "diff", old, new)
+		if code != 0 && code != 1 {
+			t.Fatalf("c4 diff %s %s: exit %d: %s", old, new, code, stderr)
+		}
+		return out
+	}
+	a := f.trees[0] + ".c4m"
+	full := f.scans[0]
+	rows := []struct {
+		name, text string
+		toB        bool
+	}{
+		{"diff A1 B1 over the stored base", diff(a1, b1), true},
+		{"A, then diff A1 B1", full + diff(a1, b1), false},
+		{"diff A B1 over the stored base", diff(a, b1), false},
+		{"A, then diff A B1", full + diff(a, b1), false},
+		{"diff A1 B/ over the stored base", diff(a1, f.trees[1]+"/"), false},
+		{"A, then diff A1 B/", full + diff(a1, f.trees[1]+"/"), false},
+	}
+	for i, row := range rows {
+		p := write("row"+strconv.Itoa(i)+".c4m", row.text)
+		for _, start := range []int{0, -1} {
+			d := f.dest(t, "row"+strconv.Itoa(i)+"-"+strconv.Itoa(start+1), start)
+			before := f.scan(t, d)
+			out, stderr, code := run("", "patch", p, d+"/")
+			after := f.scan(t, d)
+			switch {
+			case row.toB && (code != 0 || after != f.scans[1]):
+				t.Errorf("%s, start %d: exit %d, %s; the folder scans as\n%swant B\n%s", row.name, start, code, stderr, after, f.scans[1])
+			case !row.toB && code == 0:
+				t.Errorf("%s, start %d: exit 0; the folder scans as\n%s", row.name, start, after)
+			case !row.toB && (out != "" || after != before):
+				t.Errorf("%s, start %d: refused, exit %d, but stdout %q and the folder changed:\n%swas\n%s", row.name, start, code, out, after, before)
+			case !row.toB && !strings.Contains(stderr, "sub/"):
+				t.Errorf("%s, start %d: the refusal does not name sub/: %s", row.name, start, stderr)
+			}
+		}
+	}
+}
