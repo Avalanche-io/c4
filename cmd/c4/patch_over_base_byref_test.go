@@ -250,3 +250,48 @@ func TestPatchOverABaseWhoseFolderListingIsAbsentIsRefused(t *testing.T) {
 		t.Errorf("c4 patch (flatten): exit %d, stdout\n%s\nstderr\n%s", code, out, stderr)
 	}
 }
+
+// The other readers of a patch over a stored base give the same state:
+// c4 split's before file and c4 cat -r of the stored patch are B's scan,
+// c4 cat -e lists what B holds, and c4 log counts what the section
+// changed, never a folder's unchanged children as added or its removed
+// ones as kept.
+func TestReadersOfAPatchOverAStoredOneLevelBase(t *testing.T) {
+	bin := buildC4(t)
+	f := newOverBase(t, bin, overBaseShapes[0].states)
+	want := f.scans[1]
+
+	before := filepath.Join(f.work, "before.c4m")
+	_, stderr, code := runC4Env(t, bin, f.env, "", "split", f.chain, "1", before, filepath.Join(f.work, "after.c4m"))
+	if got, _ := os.ReadFile(before); code != 0 || string(got) != want {
+		t.Errorf("c4 split: exit %d, %s; before file\n%swant\n%s", code, stderr, got, want)
+	}
+
+	chain, err := os.ReadFile(f.chain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, stderr, code := runC4Env(t, bin, f.env, string(chain), "-s")
+	if code != 0 {
+		t.Fatalf("c4 -s: exit %d: %s", code, stderr)
+	}
+	id = strings.TrimSpace(id)
+	out, stderr, code := runC4Env(t, bin, f.env, "", "cat", "-r", id)
+	if code != 0 || out != want {
+		t.Errorf("c4 cat -r: exit %d, %s\n%swant\n%s", code, stderr, out, want)
+	}
+	out, stderr, code = runC4Env(t, bin, f.env, "", "cat", "-e", id)
+	if code != 0 || !strings.Contains(out, " s.txt ") || !strings.Contains(out, " new.txt ") {
+		t.Errorf("c4 cat -e: exit %d, %s\n%s", code, stderr, out)
+	}
+
+	g := newOverBase(t, bin, []map[string]string{
+		{"one.txt": "a", "sub/s.txt": "s", "sub/r.txt": "r", "sub/deep/d.txt": "d", "other/o.txt": "o"},
+		{"one.txt": "a", "sub/s.txt": "s", "sub/deep/d.txt": "d", "sub/deep/n.txt": "n", "other/o.txt": "o"},
+	})
+	out, stderr, code = runC4Env(t, bin, g.env, "", "log", g.chain)
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if code != 0 || len(lines) != 2 || !strings.HasSuffix(lines[1], "+1 -1 ~2") {
+		t.Errorf("c4 log: exit %d, %s\n%swant layer 1 to count +1 -1 ~2 (n.txt added, r.txt removed, sub/ and deep/ changed)", code, stderr, out)
+	}
+}
