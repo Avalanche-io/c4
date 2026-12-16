@@ -2,9 +2,67 @@
 
 ## v1.0.28
 
+### ⚠ A c4m with a base is a fragment: made whole, or refused
+
+A c4m that opens with a bare C4 ID is a fragment: the section after the
+base that ID names, as `c4 diff A.c4m B/` writes it. The maintainer's
+ruling: "throughout the ecosystem a c4m that has a base must be made whole
+to be applicable at all. It is simply an incomplete c4m if the base chain
+cannot be fully constructed", and "one should never think of a c4m with a
+base complete. It is a message fragment." Every `c4` command and every
+library function that reads a c4m as a tree now constructs a fragment's
+base (from the store, as `c4 patch`, `log`, `split` and `cat -e`/`-r`
+already did) or refuses it, naming the base. Measured on v1.0.27, with A
+holding `one.txt`, `two.txt` and `sub/s.txt`, B changing `one.txt` and
+adding `sub/new.txt`, and d1 the output of `c4 diff A.c4m B/`:
+- **A folder whose C4 ID named a stored fragment was built from the
+  fragment's own entries.** A description holding `keep.txt` and a folder
+  `odd/` carried by reference with d1's byte ID: `c4 patch desc.c4m OUT/`
+  exited 0, "5 created", `odd/` holding `one.txt` and `sub/new.txt`, its
+  base never built; `c4 cat -r` listed them as `odd/`'s contents, rc 0;
+  `reconcile.Plan` and Apply built them. A listing is now checked by one
+  definition for the listing expander and the chain resolver alike: its
+  bytes hash to the folder's C4 ID and every line is an entry at the top
+  level. A fragment is refused before anything is planned or printed:
+  "the folder odd/ (C4 ID …) is a patch over a base, not a listing";
+  `c4 patch`, `patch --dry-run` and `cat -r` exit 1 with it, the
+  destination untouched.
+- **`c4 paths d1.c4m` (and from stdin) printed the section's three names**
+  (`one.txt`, `sub/`, `sub/new.txt`), rc 0; B has five. It now constructs
+  the base from the store and prints the whole tree's paths, or refuses,
+  naming the base, with nothing on stdout.
+- **The library took a fragment for a tree.** `c4m.Marshal`, `Encode`,
+  `MarshalPretty`, `Format` and `FormatPretty` dropped the base line, so
+  the section read back as a whole c4m; they now write it first, and a
+  fragment round-trips. `ComputeC4ID` gave the section's C4 ID;
+  `Validate`, `Validator.ValidateManifest` and `ValidateFile` passed it;
+  `Diff`, `PatchDiff`, `Merge`, the filters, `DetectSequences`, the
+  subtree and sequence functions, `ResolvePatchChain` of its sections,
+  `ManifestCache.Get` and `Resolver.Resolve` answered for the section as
+  the tree; `ApplyPatch(X, d1)` applied it to any X; and a scan of a real
+  folder at state A guided by d1 (`scan.Dir(DIR, scan.WithGuide(d1))`)
+  left out `two.txt` and `sub/s.txt` silently. Each now refuses a
+  fragment with an error wrapping `c4m.ErrUnresolvedBase` naming the base;
+  the validators say it is a fragment; `ApplyPatch` applies one only to
+  the state its base names, refusing any other with `ErrPatchIDMismatch`.
+  The decoder, the encoder, `Manifest.Base`, the functions that construct
+  the base (`DecodeResolved`, `ResolveBase`, `ResolveBaseID`) and those
+  that navigate or edit the section's own lines take one as before.
+
+**Your code:** where a signature has no error to return, the function
+panics on a fragment with that same error, as `ApplyPatch` already panics
+on a malformed manifest: `ComputeC4ID`, `Canonical`, `GetEntry`,
+`PathList`, `FilterByPath`, `FilterByPrefix`, `PatchDiff`, `ApplyPatch`,
+`ResolvePatchChain`, `DetectSequences` (function and method),
+`reconcile.ExpandRanges` and `reconcile.NewDirSource`. Resolve a fragment
+with `c4m.DecodeResolved` before handing it to any of them. A changeset
+decoded and encoded now keeps its first line (the shared changeset
+vector's README says so). The `c4` CLI turns any such panic into exit 1
+with the message.
+
 ### ⚠ `reconcile.Plan` refuses a target that still names its base
 
-A c4m that opens with a bare C4 ID (a patch over an external base, as
+A fragment (a c4m that opens with a bare C4 ID: a patch over a base, as
 `c4 diff A.c4m B/` writes it), read with `c4m.Decode`, keeps that ID as
 `Manifest.Base` and holds only the section after it. Measured on v1.0.27's
 library, with A holding `one.txt`, `two.txt` and `sub/s.txt` and the patch
@@ -12,8 +70,8 @@ changing `one.txt` and adding `sub/new.txt`: `reconcile.Plan` took the
 section for the whole tree, and Apply left the folder holding `one.txt`
 and `sub/new.txt`, `two.txt` and `sub/s.txt` removed, with no error. A
 caller that decodes with `Decode` and hands the result to the reconciler
-(c4sh's `cp` did, through 1.0.26; since 1.0.27 c4sh refuses a c4m
-that names a base before it reaches the reconciler) met it. Now Plan refuses such a target before anything
+(c4sh's `cp` did, through 1.0.26; since 1.0.27 c4sh refuses a fragment
+before it reaches the reconciler) met it. Now Plan refuses such a target before anything
 is planned or touched, with an error wrapping `c4m.ErrUnresolvedBase` that
 names the base; a target resolved with `c4m.DecodeResolved` or
 `c4m.ResolveBase` is planned as before. Every `c4 patch` form resolves
@@ -302,8 +360,8 @@ resolved it, and `id`, `diff`, `merge` and `intersect` still refused.
 
 Now every reader resolves it with no store and creates none. `c4 id` and
 `c4 patch` print the scan of T, byte for byte. `c4 patch --source STORE
-d.c4m D/` makes D/ equal to T/. The file's description ID equals the
-flattened output's and the scan's.
+d.c4m D/` makes D/ equal to T/. The flattened output's description ID
+equals the scan's; the file itself is a fragment and has none of its own.
 
 Every other base is still resolved in full from the store, or refused
 naming it. A patch over T's state, with T's description in no store,

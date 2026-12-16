@@ -189,7 +189,10 @@ c4m files, directories, or any combination. The patch format starts with
 the C4 ID of the base state, followed by the changed entries. It does
 not end with an ID: the next appended patch's first line names the state
 before it. This output can be appended to the original c4m file for
-versioning.
+versioning. On its own it is a fragment: the section after the base its
+first line names. It is read whole only with that base, from the store or
+from the file it is appended to; every command reading it alone either
+constructs the base from the store or refuses, naming it.
 
 ```bash
 # Produce a patch (c4m files)
@@ -408,6 +411,9 @@ $ c4 log project.c4m
 ## `c4 split` — Split Chain
 
 Extracts a range from a patch chain into two files, enabling branching.
+The before file is a whole c4m. The after file (`remainder.c4m` below)
+holds the sections after the split, opening with the C4 ID of the state
+they apply to: it is a fragment, read whole only with that state.
 
 ```bash
 # Split at patch 3

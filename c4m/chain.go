@@ -130,7 +130,10 @@ func DecodePatchChain(r io.Reader) ([]*PatchSection, error) {
 // carries by reference that the section changes something under has its
 // listing read first, from the source its line was read from (a base read
 // by ResolveBaseID), or the chain is refused with an error wrapping
-// ErrUnresolvedBase, naming the directory.
+// ErrUnresolvedBase, naming the directory. A first section that names a
+// base (a fragment's, as DecodePatchChain reads it) is refused the same
+// way, naming the base: read the base and prepend it, its reference
+// cleared, as ResolveBaseID and DecodeResolved do.
 func ResolvePatchChain(sections []*PatchSection, stopAt int) *Manifest {
 	m, err := resolvePatchChainChecked(sections, stopAt)
 	if err != nil {
