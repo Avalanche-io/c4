@@ -30,7 +30,11 @@ adding `sub/new.txt`, and d1 the output of `c4 diff A.c4m B/`:
 - **`c4 paths d1.c4m` (and from stdin) printed the section's three names**
   (`one.txt`, `sub/`, `sub/new.txt`), rc 0; B has five. It now constructs
   the base from the store and prints the whole tree's paths, or refuses,
-  naming the base, with nothing on stdout.
+  naming the base, with nothing on stdout. A c4m with CR line endings,
+  fragment or whole, which `c4 paths` alone read (its lines leniently,
+  as a path list's), is now refused as every reader refuses it: "line 1:
+  CR (0x0D) not allowed — c4m requires LF-only line endings". A CRLF path
+  list still reads as its LF form.
 - **The library took a fragment for a tree.** `c4m.Marshal`, `Encode`,
   `MarshalPretty`, `Format` and `FormatPretty` dropped the base line, so
   the section read back as a whole c4m; they now write it first, and a

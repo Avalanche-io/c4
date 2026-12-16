@@ -2,7 +2,9 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -45,9 +47,16 @@ func runPaths(args []string) {
 	// line ending and nothing else: "\n", and one "\r" immediately before
 	// it, so a CRLF list reads as its LF form (a last line with no "\n"
 	// loses one "\r" that ends the input, the same ending without its "\n").
-	// In a path list a line is then a name exactly.
+	// In a path list a line is then a name exactly. A c4m is decoded from
+	// the bytes as read, so one with CR in it is refused as every reader
+	// refuses it ("c4m requires LF"); through 1.0.27 its lines were read
+	// leniently and its paths printed.
+	raw, err := io.ReadAll(input)
+	if err != nil {
+		fatalf("Error reading input: %v", err)
+	}
 	var lines []string
-	scanner := bufio.NewScanner(input)
+	scanner := bufio.NewScanner(bytes.NewReader(raw))
 	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
 	for scanner.Scan() {
 		lines = append(lines, scanner.Text())
@@ -57,9 +66,9 @@ func runPaths(args []string) {
 	}
 
 	if isC4MPatchInput(lines) {
-		c4mPatchToPaths(lines)
+		c4mPatchToPaths(raw)
 	} else if isC4MInput(lines) {
-		c4mToPaths(lines)
+		c4mToPaths(raw)
 	} else {
 		pathsToC4M(lines)
 	}
@@ -150,9 +159,8 @@ func looksLikeC4MLine(line string) bool {
 }
 
 // c4mToPaths parses c4m input and prints one path per line.
-func c4mToPaths(lines []string) {
-	text := strings.Join(lines, "\n")
-	m, err := c4m.NewDecoder(strings.NewReader(text)).Decode()
+func c4mToPaths(raw []byte) {
+	m, err := c4m.NewDecoder(bytes.NewReader(raw)).Decode()
 	if err != nil {
 		fatalf("Error parsing c4m: %v", err)
 	}
@@ -167,13 +175,12 @@ func c4mToPaths(lines []string) {
 // store, it is refused, naming the base, with nothing on stdout. Through
 // 1.0.27 the section's names alone were printed, rc 0, as if they were the
 // tree.
-func c4mPatchToPaths(lines []string) {
-	text := strings.Join(lines, "\n")
+func c4mPatchToPaths(raw []byte) {
 	var src store.Source
 	if s := storeOrUnopened(); s != nil {
 		src = s
 	}
-	m, err := c4m.DecodeResolved(strings.NewReader(text), src)
+	m, err := c4m.DecodeResolved(bytes.NewReader(raw), src)
 	if err != nil {
 		fatalf("Error: %v", err)
 	}
