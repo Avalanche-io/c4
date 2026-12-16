@@ -128,6 +128,19 @@ func (id ID) IsNil() bool {
 	return true
 }
 
+// digitsInRange reports whether a text of 90 bytes, its digits all in the
+// alphabet, names a number below 2^512: its digits compare no greater than
+// the largest C4 ID's, digit by digit in alphabet order. The digits have a
+// fixed width, so the comparison is exact, and needs no arithmetic.
+func digitsInRange(source string) bool {
+	for j := 2; j < idlen; j++ {
+		if d, top := lut[source[j]], lut[largestText[j]]; d != top {
+			return d < top
+		}
+	}
+	return true
+}
+
 // Parse parses a C4 ID string into an ID.
 //
 // A C4 ID is exactly 90 characters: "c4", then 88 base-58 digits, left-
@@ -153,13 +166,8 @@ func Parse(source string) (ID, error) {
 			return id, errBadChar(j)
 		}
 	}
-	for j := 2; j < idlen; j++ {
-		if d, top := lut[source[j]], lut[largestText[j]]; d != top {
-			if d > top {
-				return id, errRange{}
-			}
-			break
-		}
+	if !digitsInRange(source) {
+		return id, errRange{}
 	}
 
 	// The 88 digits after the first two characters are one big-endian
