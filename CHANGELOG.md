@@ -187,6 +187,22 @@ other name is written as before.
 spaces: ` a.txt ` is the file with a space on each side. And a c4m holding
 a name with a newline is refused rather than written as two lines.
 
+### ⚠ `reconcile.Distribute` writes over no file whose bytes would be lost
+
+`Distribute` copies a folder to several folder and store targets. A
+folder target that already had, where the source has a file, a file of
+other bytes had it written over with no copy kept (measured on v1.0.27:
+a target's `b` holding `old-b`, written over with the source's `new-b`,
+`old-b` in no file and no store). Now every folder target is read before
+any target is written. If one holds such a file, and its bytes are in no
+file of the source (or it can't be read), the copy is refused, naming
+each such path, with no target written: "reconcile: the bytes of 1 file a
+target holds would be written over with no copy left (the source holds
+them nowhere), so no target was written: …". A file holding bytes the
+source also holds loses nothing and is written over as before. A caller
+that wants such files replaced keeps their bytes and clears those paths
+first; `c4sh cp SRC/ X.c4m: D/ E/` does that with its store.
+
 ### A chain over the empty base no longer needs the empty object in the store
 
 `c4 diff E/ T/`, with E an empty folder, writes a patch whose first line
