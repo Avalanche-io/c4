@@ -1,0 +1,252 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Avalanche-io/c4/c4m"
+)
+
+// `c4 diff A.c4m B/` writes a patch over an external base: its first line
+// is A's C4 ID, read from the store as `c4 id -s` stored it, the root's
+// one-level listing with every folder carried by reference. A section that
+// changes something under such a folder is applied to the folder's whole
+// listing, read from the store by the folder's C4 ID. Through 1.0.27 the
+// section's children were taken for the folder's whole content: `c4 patch`
+// of the patch onto a folder at state A removed every file the patch never
+// named inside a folder it changed, exit 0. Each check compares whole
+// scans (the full nested c4m), never a description ID alone.
+
+type overBaseShape struct {
+	name   string
+	states []map[string]string
+	// flatByRef: the flattened chain carries a folder no section reached
+	// by reference, so it is compared with the target by materialising it.
+	flatByRef bool
+}
+
+var overBaseShapes = []overBaseShape{
+	{name: "added beside an unchanged file", states: []map[string]string{
+		{"one.txt": "a", "two.txt": "t", "sub/s.txt": "s"},
+		{"one.txt": "changed", "two.txt": "t", "sub/s.txt": "s", "sub/new.txt": "n"},
+	}},
+	{name: "added two levels down", states: []map[string]string{
+		{"one.txt": "a", "sub/k.txt": "k", "sub/deep/s.txt": "s"},
+		{"one.txt": "a", "sub/k.txt": "k", "sub/deep/s.txt": "s", "sub/deep/new.txt": "n"},
+	}},
+	{name: "file removed inside", states: []map[string]string{
+		{"one.txt": "a", "sub/s.txt": "s", "sub/r.txt": "r"},
+		{"one.txt": "a", "sub/s.txt": "s"},
+	}},
+	{name: "folder removed inside", states: []map[string]string{
+		{"one.txt": "a", "sub/s.txt": "s", "sub/gone/g.txt": "g"},
+		{"one.txt": "a", "sub/s.txt": "s"},
+	}},
+	{name: "folder removed at the root", states: []map[string]string{
+		{"one.txt": "a", "sub/s.txt": "s", "gone/g.txt": "g"},
+		{"one.txt": "a", "sub/s.txt": "s"},
+	}, flatByRef: true},
+	{name: "untouched sibling folder", states: []map[string]string{
+		{"sub/s.txt": "s", "other/x.txt": "x"},
+		{"sub/s.txt": "s", "sub/new.txt": "n", "other/x.txt": "x"},
+	}, flatByRef: true},
+	{name: "two sections reaching two folders", states: []map[string]string{
+		{"sub/s.txt": "s", "other/x.txt": "x"},
+		{"sub/s.txt": "s", "sub/new.txt": "n", "other/x.txt": "x"},
+		{"sub/s.txt": "s", "sub/new.txt": "n", "other/x.txt": "x", "other/y.txt": "y"},
+	}},
+}
+
+type overBase struct {
+	bin   string
+	env   map[string]string
+	work  string
+	trees []string // each state's folder
+	scans []string // each state's `c4 id -s` text
+	chain string   // the chain file: `c4 diff tI.c4m tJ/` outputs appended
+}
+
+var overBaseTime = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+func settleTree(t *testing.T, root string) {
+	t.Helper()
+	err := filepath.Walk(root, func(p string, _ os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		return os.Chtimes(p, overBaseTime, overBaseTime)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func newOverBase(t *testing.T, bin string, states []map[string]string) *overBase {
+	t.Helper()
+	f := &overBase{bin: bin, env: storePassEnv(t), work: t.TempDir()}
+	for i, files := range states {
+		root := filepath.Join(f.work, "t"+strconv.Itoa(i))
+		writeTree(t, root, files)
+		settleTree(t, root)
+		out, stderr, code := runC4Env(t, bin, f.env, "", "id", "-s", root+"/")
+		if code != 0 {
+			t.Fatalf("c4 id -s: exit %d: %s", code, stderr)
+		}
+		if err := os.WriteFile(root+".c4m", []byte(out), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		f.trees = append(f.trees, root)
+		f.scans = append(f.scans, out)
+	}
+	var chain string
+	for i := 1; i < len(states); i++ {
+		out, stderr, code := runC4Env(t, bin, f.env, "", "diff", f.trees[i-1]+".c4m", f.trees[i]+"/")
+		if code != 0 && code != 1 {
+			t.Fatalf("c4 diff: exit %d: %s", code, stderr)
+		}
+		chain += out
+	}
+	f.chain = filepath.Join(f.work, "chain.c4m")
+	if err := os.WriteFile(f.chain, []byte(chain), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// dest returns a folder at state i (a copy of its tree), or an empty one
+// for i < 0.
+func (f *overBase) dest(t *testing.T, name string, i int) string {
+	t.Helper()
+	d := filepath.Join(f.work, name)
+	if i < 0 {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	files := map[string]string{}
+	root := f.trees[i]
+	err := filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		rel, _ := filepath.Rel(root, p)
+		files[filepath.ToSlash(rel)] = string(b)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTree(t, d, files)
+	settleTree(t, d)
+	return d
+}
+
+func (f *overBase) scan(t *testing.T, dir string) string {
+	t.Helper()
+	out, stderr, code := runC4Env(t, f.bin, f.env, "", "id", dir+"/")
+	if code != 0 {
+		t.Fatalf("c4 id %s: exit %d: %s", dir, code, stderr)
+	}
+	return out
+}
+
+func TestPatchOverAStoredOneLevelBaseKeepsWhatItNeverNamed(t *testing.T) {
+	bin := buildC4(t)
+	for _, sh := range overBaseShapes {
+		t.Run(sh.name, func(t *testing.T) {
+			f := newOverBase(t, bin, sh.states)
+			want := f.scans[len(f.scans)-1]
+			for _, start := range []int{0, -1} {
+				d := f.dest(t, "dest"+strconv.Itoa(start+1), start)
+				_, stderr, code := runC4Env(t, bin, f.env, "", "patch", f.chain, d+"/")
+				if code != 0 {
+					t.Errorf("start %d: c4 patch: exit %d: %s", start, code, stderr)
+					continue
+				}
+				if got := f.scan(t, d); got != want {
+					t.Errorf("start %d: c4 patch left\n%swant\n%s", start, got, want)
+				}
+			}
+
+			flat, stderr, code := runC4Env(t, bin, f.env, "", "patch", f.chain)
+			if code != 0 {
+				t.Fatalf("c4 patch (flatten): exit %d: %s", code, stderr)
+			}
+			if !sh.flatByRef {
+				if flat != want {
+					t.Errorf("c4 patch (flatten) gives\n%swant\n%s", flat, want)
+				}
+				return
+			}
+			// A folder no section reached is carried by reference; built
+			// from the flattened form, the tree is the target.
+			p := filepath.Join(f.work, "flat.c4m")
+			if err := os.WriteFile(p, []byte(flat), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			d := f.dest(t, "fromflat", -1)
+			if _, stderr, code := runC4Env(t, bin, f.env, "", "patch", p, d+"/"); code != 0 {
+				t.Fatalf("c4 patch flat.c4m: exit %d: %s", code, stderr)
+			}
+			if got := f.scan(t, d); got != want {
+				t.Errorf("built from the flattened chain:\n%swant\n%s", got, want)
+			}
+		})
+	}
+}
+
+// A folder's listing the store lacks: the patch is refused, naming the
+// folder and its C4 ID, and the destination is left as it was.
+func TestPatchOverABaseWhoseFolderListingIsAbsentIsRefused(t *testing.T) {
+	bin := buildC4(t)
+	f := newOverBase(t, bin, overBaseShapes[0].states)
+	a, err := c4m.Unmarshal([]byte(f.scans[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sub string
+	for _, e := range a.Entries {
+		if e.Name == "sub/" {
+			sub = e.C4ID.String()
+		}
+	}
+	removed := 0
+	filepath.Walk(f.env["C4_STORE"], func(p string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() && filepath.Base(p) == sub {
+			if os.Remove(p) == nil {
+				removed++
+			}
+		}
+		return nil
+	})
+	if removed != 1 {
+		t.Fatalf("removed %d copies of sub/'s listing %s from the store", removed, sub)
+	}
+
+	d := f.dest(t, "destA", 0)
+	before := f.scan(t, d)
+	out, stderr, code := runC4Env(t, bin, f.env, "", "patch", f.chain, d+"/")
+	if code == 0 {
+		t.Errorf("c4 patch exited 0:\n%s", stderr)
+	}
+	if out != "" {
+		t.Errorf("c4 patch printed on stdout:\n%s", out)
+	}
+	if !strings.Contains(stderr, "sub/") || !strings.Contains(stderr, sub) {
+		t.Errorf("the refusal does not name sub/ and %s:\n%s", sub, stderr)
+	}
+	if after := f.scan(t, d); after != before {
+		t.Errorf("the destination changed:\n%swas\n%s", after, before)
+	}
+
+	out, stderr, code = runC4Env(t, bin, f.env, "", "patch", f.chain)
+	if code == 0 || out != "" || !strings.Contains(stderr, sub) {
+		t.Errorf("c4 patch (flatten): exit %d, stdout\n%s\nstderr\n%s", code, out, stderr)
+	}
+}
