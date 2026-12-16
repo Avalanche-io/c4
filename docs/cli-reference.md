@@ -215,7 +215,7 @@ Empty diff produces no output.
 | Flag | Long          | Description                                                                                               |
 | ---- | ------------- | --------------------------------------------------------------------------------------------------------- |
 | `-r` | `--reverse`   | With a changeset: diff against the pre-patch state from store. With two manifests/dirs: swap old and new. |
-| `-s` | `--store`     | Store content from directory arguments                                                                    |
+| `-s` | `--store`     | Store content from directory arguments (refused with no store configured, as for `c4 id -s`)              |
 | `-q` | `--quiet`     | Suppress output (useful with `-s`)                                                                        |
 | `-e` | `--ergonomic` | Output ergonomic form                                                                                     |
 | `-m` | `--mode`      | Scan mode for directory arguments: `s`/`m`/`f`                                                            |
@@ -344,6 +344,13 @@ c4 patch ./source/ ./dest/
 # Scan a directory, store content (with a store configured), write c4m
 c4 patch ./project/ output.c4m
 ```
+
+`c4 patch DIR`, `c4 patch DIR OUT.c4m` and `c4 patch SRC/ DEST/` store the
+scanned content when a store is configured. With none, each says so once on
+stderr, as `echo data | c4` does ("c4: not stored: no content store is
+configured; set C4_STORE or run c4 id -s in a terminal"); what it prints
+and writes, and its exit code, are as with a store. `--no-store` says
+nothing.
 
 ### Reconciliation
 

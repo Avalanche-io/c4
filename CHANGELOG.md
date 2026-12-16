@@ -2,6 +2,23 @@
 
 ## v1.0.28
 
+### `c4 patch DIR` says when nothing was stored; `c4 diff -s` refuses with no store
+
+Measured on v1.0.27, with a fresh home, no store configured and stdin at
+`/dev/null`: `c4 patch D/`, `c4 patch D/ OUT.c4m` and `c4 patch SRC/ DEST/`
+(into an empty folder) stored nothing and said nothing about it, exit 0
+(each printed the store question, which nobody could answer there; since
+1.0.28 that question is asked only on a terminal, and then nothing at all
+was said). `c4 diff -s D/ E/` did the same with a typed `-s`. A description
+so written read as backed by content that existed nowhere.
+
+Now each of the three `c4 patch` forms writes, once, the line bare
+`echo data | c4` writes in that case: "c4: not stored: no content store is
+configured; set C4_STORE or run c4 id -s in a terminal". Its stdout, the
+files it writes and its exit code are unchanged; `--no-store` says nothing.
+`c4 diff -s` with a folder argument and no store refuses, as `c4 id -s`
+does, exit 1, nothing on stdout. With a store configured nothing changes.
+
 ### `c4 id`, `diff`, `merge`, `intersect` and `explain` read a fragment whole
 
 A fragment (a c4m that opens with a bare C4 ID, as `c4 diff A.c4m B/`
