@@ -804,6 +804,20 @@ func (m *Manifest) keepWithAncestors(keep func(path string, e *Entry) bool) *Man
 // derivation the filters (keepWithAncestors), Merge and DetectSequences
 // share.
 func (m *Manifest) deriveDirs(dirs []*Entry, statedID func(*Entry) c4.ID, now *time.Time) {
+	m.deriveDirsKeeping(dirs, statedID, now, nil)
+}
+
+// keptFields names the fields of a folder's line its maker stated, which
+// deriveDirsKeeping leaves as they are.
+type keptFields struct{ size, id bool }
+
+// deriveDirsKeeping is deriveDirs for a maker whose folder lines state some
+// fields (the builder): a field keep names for a folder is left as it is,
+// and with keep given every folder line beneath one being derived is left
+// as it was, a stated null size included, so a null size under a folder
+// makes that folder's size null rather than being filled. With keep nil it
+// is deriveDirs.
+func (m *Manifest) deriveDirsKeeping(dirs []*Entry, statedID func(*Entry) c4.ID, now *time.Time, keep map[*Entry]keptFields) {
 	stated := make(map[*Entry]c4.ID, len(dirs))
 	for _, dir := range dirs {
 		stated[dir] = statedID(dir)
@@ -822,16 +836,42 @@ func (m *Manifest) deriveDirs(dirs []*Entry, statedID func(*Entry) c4.ID, now *t
 	// parent's, so it is set once its C4 ID is known.
 	sort.SliceStable(dirs, func(a, b int) bool { return dirs[a].Depth > dirs[b].Depth })
 	for _, dir := range dirs {
+		k := keep[dir]
+		children := m.Children(dir)
 		listing := NewManifest()
-		for _, child := range m.Children(dir) {
+		for _, child := range children {
 			c := *child
 			c.Depth = 0
 			listing.AddEntry(&c)
 		}
-		dir.C4ID = listing.ComputeC4ID()
-		dir.Size = -1
-		if i, ok := at[dir]; ok {
-			PropagateMetadata(m.subtreeAt(i))
+		if !k.id {
+			dir.C4ID = listing.ComputeC4ID()
+		}
+		if !k.size {
+			dir.Size = -1
+			if i, ok := at[dir]; ok {
+				sub := m.subtreeAt(i)
+				var below map[*Entry]int64
+				if keep != nil {
+					below = make(map[*Entry]int64)
+					for _, e := range sub[1:] {
+						if e.IsDir() {
+							below[e] = e.Size
+						}
+					}
+				}
+				PropagateMetadata(sub)
+				for e, size := range below {
+					e.Size = size
+				}
+				if keep != nil {
+					for _, child := range children {
+						if child.Size < 0 {
+							dir.Size = -1
+						}
+					}
+				}
+			}
 		}
 		if now != nil && stated[dir] != dir.C4ID {
 			dir.Timestamp = *now

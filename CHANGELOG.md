@@ -339,6 +339,38 @@ refusal or `--no-store`, and passes `WithoutKeeping()`. Its behaviour
 doesn't change with this. A program that calls `Apply` directly and means
 to lose such bytes adds `WithoutKeeping()`.
 
+### ⚠ `c4m.NewBuilder()` writes a folder's size and C4 ID from what is listed under it
+
+Through 1.0.27 a folder added through the builder without a size was
+written 0, and without a C4 ID was written with none, whatever it held.
+Measured on v1.0.27: `src/` holding two files and `lib/core.swift` was
+written `0 src/ -` with `0 lib/ -` inside it, where `c4 id` of that file
+corrects them to 1341 and 139; a folder holding a file of unknown size
+was written 0, not null.
+
+Now each field of a folder stands alone. A size or C4 ID the caller
+states (`WithSize`, `WithC4ID`, `WithAttrs`) is kept as stated, null
+included. One not stated is derived at `Build` from what is listed under
+the folder, deepest first, so each C4 ID is known before its parent's
+size counts it, through the same derivation the filters, `Merge` and the
+fold use: the C4 ID of the folder's one-level listing, and the size of
+its contents and listings, null when something under it has a null
+size. An empty folder is size 0 with the empty listing's C4 ID. A folder
+with nothing listed and a stated C4 ID is carried by reference: its C4 ID
+is kept, and its size, unless stated, is 0 only when that C4 ID is the
+empty listing's. Built again, the trees above give the text `c4 id` gives,
+byte for byte. A message fragment (a manifest whose `Base`
+is set) is a patch, not a tree: nothing is derived, and a field not
+stated is null.
+
+**Your code:** a caller that states a folder's size and no C4 ID now gets
+the derived C4 ID on that folder's line where it was written `-`. The
+operator's telemetry bundle is one: its `snapshots/` line, stated
+`WithSize(-1)`, was `dr-xr-xr-x - 246 snapshots/ -` and is now written
+with its C4 ID, every other line of the bundle's c4m unchanged, so a new
+bundle's C4 ID differs from one 1.0.27 wrote. To keep a folder's C4 ID
+null, state it: `WithC4ID(c4.ID{})`.
+
 ### `c4 paths` keeps every name
 
 A path list is one name per line, and a line is now a name exactly.
