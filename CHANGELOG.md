@@ -93,6 +93,24 @@ decoded and encoded now keeps its first line (the shared changeset
 vector's README says so). The `c4` CLI turns any such panic into exit 1
 with the message.
 
+### ⚠ A store path in the config file: `~/` is the home folder, and a relative path is refused
+
+Measured on v1.0.27, with a fresh home and the command run in another
+folder: `store = ~/x` in `~/.c4/config` made a folder literally named `~`
+(holding `x`) in the folder the command ran in, and stored there, exit 0;
+`store = ~` made a store named `~` there; and `store = rel/s` made `rel/s`
+there. Each run in another folder used another store. `C4_STORE='~/y'`
+(quoted, so the shell did not expand it) did the same.
+
+Now, in the config file and in `C4_STORE`, a leading `~/` (or `~` alone)
+is the home folder. A config file has no current folder, so any other
+value there that is neither an absolute path nor an `s3://` address is
+refused, naming the file and the value: "a store in the config file is an
+absolute path, a path under ~/, or an s3:// address". Every command that
+uses the store exits 1 with it, having made and stored nothing. In
+`C4_STORE` any other relative path is still relative to where the command
+runs.
+
 ### ⚠ `reconcile.Plan` refuses a target that still names its base
 
 A fragment (a c4m that opens with a bare C4 ID: a patch over a base, as

@@ -550,6 +550,12 @@ The content store holds file content addressed by C4 ID. Configure via:
 1. `C4_STORE` environment variable — a path, `s3://` URI, or comma-separated list
 2. `~/.c4/config` file — one or more `store = ...` lines
 
+In both, a leading `~/` (or `~` alone) is the home folder. In `C4_STORE`
+any other relative path is relative to where the command runs. A config
+file has no current folder, so each `store` line there is an absolute
+path, a path under `~/`, or an `s3://` address; any other value is
+refused, naming the file and the value.
+
 Multiple stores can be configured. Writes go to the first store. Reads
 check all stores in order, returning the first hit:
 
