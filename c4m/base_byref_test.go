@@ -354,7 +354,7 @@ func TestInlineOneLevelBaseWithNoSourceIsRefused(t *testing.T) {
 // A folder line a section changes, with children under it, states a size
 // and C4 ID; both are checked against what the folder holds once the
 // section is applied, never trusted. A line its contents don't give is
-// refused, naming the stated and the held values; a correct line resolves,
+// refused, naming the stated values and those it holds; a correct line resolves,
 // its time as stated.
 func TestSectionFolderLineItsContentsDontGiveIsRefused(t *testing.T) {
 	other := c4.Identify(strings.NewReader("a folder that is not this one"))
@@ -384,7 +384,7 @@ func TestSectionFolderLineItsContentsDontGiveIsRefused(t *testing.T) {
 			if line == nil {
 				t.Fatal("the section does not restate sub/")
 			}
-			held := *line
+			given := *line
 			tc.edit(line)
 			patch := &Manifest{Version: "1.0", Entries: sections[0].Entries}
 			var buf bytes.Buffer
@@ -407,7 +407,7 @@ func TestSectionFolderLineItsContentsDontGiveIsRefused(t *testing.T) {
 			if !errors.Is(err, ErrInvalidEntry) {
 				t.Errorf("error does not wrap ErrInvalidEntry: %v", err)
 			}
-			for _, want := range []string{"sub/", sizeText(line.Size), line.C4ID.String(), sizeText(held.Size), held.C4ID.String()} {
+			for _, want := range []string{"sub/", sizeText(line.Size), line.C4ID.String(), sizeText(given.Size), given.C4ID.String()} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error does not name %s: %v", want, err)
 				}
