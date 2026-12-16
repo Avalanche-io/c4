@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"crypto/sha512"
 	"io"
-	"math/big"
 	"sort"
 	"strconv"
 	"strings"
-
 )
 
 const (
@@ -114,37 +112,53 @@ func Parse(source string) (ID, error) {
 	if len(source) == 0 {
 		return voidID, errBadLength(len(source))
 	}
-	src := []byte(source)
-	if len(src) != 90 {
-		return id, errBadLength(len(src))
-	}
-	bigNum := new(big.Int)
-	bigBase := big.NewInt(base)
-	for i := 2; i < len(src); i++ {
-		b := lut[src[i]]
-		if b == 0xFF {
-			return id, errBadChar(i)
-		}
-		bigNum.Mul(bigNum, bigBase)
-		bigNum.Add(bigNum, big.NewInt(int64(b)))
-	}
-	data := bigNum.Bytes()
-	if len(data) > 64 {
-		data = data[:64]
-	}
-	shift := 64 - len(data)
-	for i := 0; i < shift; i++ {
-		data = append(data, 0)
+	if len(source) != idlen {
+		return id, errBadLength(len(source))
 	}
 
-	if shift > 0 {
-		copy(data[shift:], data)
-		for i := 0; i < shift; i++ {
-			data[i] = 0
+	// The 88 digits after the first two characters are one big-endian
+	// number, kept as seventeen big-endian 32-bit limbs (544 bits, and
+	// 58^88 < 2^516). The digits are read five at a time, since 58^5 is
+	// below 2^32: seventeen groups of five, then a last group of three.
+	// Each group multiplies the number by 58^k and adds the group's value.
+	const base5 = base * base * base * base * base
+	var n [17]uint32
+	for i := 2; i < idlen; i += 5 {
+		k, mul := 5, uint64(base5)
+		if idlen-i < 5 {
+			k, mul = idlen-i, 1
+			for j := 0; j < k; j++ {
+				mul *= base
+			}
+		}
+		var carry uint64
+		for j := i; j < i+k; j++ {
+			b := lut[source[j]]
+			if b == 0xFF {
+				return id, errBadChar(j)
+			}
+			carry = carry*base + uint64(b)
+		}
+		for x := len(n) - 1; x >= 0; x-- {
+			cur := uint64(n[x])*mul + carry
+			n[x] = uint32(cur)
+			carry = cur >> 32
 		}
 	}
 
-	copy(id[:], data)
+	var data [68]byte
+	for x, v := range n {
+		data[4*x], data[4*x+1], data[4*x+2], data[4*x+3] = byte(v>>24), byte(v>>16), byte(v>>8), byte(v)
+	}
+	// The number is below 2^516, so it takes at most 65 bytes and data[:3]
+	// is always zero. A number of 65 bytes (above 2^512) keeps its 64 most
+	// significant bytes rather than being refused, as the math/big decoder
+	// did.
+	if data[3] != 0 {
+		copy(id[:], data[3:67])
+	} else {
+		copy(id[:], data[4:])
+	}
 	return id, nil
 }
 
