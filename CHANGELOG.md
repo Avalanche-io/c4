@@ -20,7 +20,8 @@ files it writes and its exit code are unchanged; `--no-store` says nothing.
 `c4 diff -s` with a folder argument, and `c4 patch -s` in every form, with
 no store refuse, as `c4 id -s` does, exit 1, nothing on stdout, nothing
 written or changed: a typed `-s` with no store is refused everywhere (on
-v1.0.27 `c4 patch -s` stored nothing and said nothing, exit 0). With a
+v1.0.27 `c4 patch -s D/ OUT.c4m` stored nothing, printed only the
+unanswerable store question and "Wrote OUT.c4m", exit 0). With a
 store configured nothing changes.
 
 ### `c4 id`, `diff`, `merge`, `intersect` and `explain` read a fragment whole
