@@ -103,7 +103,7 @@ there. Each run in another folder used another store. `C4_STORE='~/y'`
 (quoted, so the shell did not expand it) did the same.
 
 Now, in the config file and in `C4_STORE`, a leading `~/` (or `~` alone)
-is the home folder. A config file has no current folder, so any other
+is the home folder; `~user/…` is not expanded in either. A config file has no current folder, so any other
 value there that is neither an absolute path nor an `s3://` address is
 refused, naming the file and the value: "a store in the config file is an
 absolute path, a path under ~/, or an s3:// address". Every command that

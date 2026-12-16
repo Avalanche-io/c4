@@ -152,3 +152,21 @@ func TestEnvStoreTildeAndRelative(t *testing.T) {
 		t.Errorf("C4_STORE=rel/s made no store at %s: %v", want, err)
 	}
 }
+
+// In C4_STORE a bare "~" is the home folder too, and "~user/..." is not
+// expanded: it stays a relative path, as given.
+func TestEnvStoreBareTildeAndTildeUser(t *testing.T) {
+	home, cwd := configPathFixture(t, "~")
+	if got := rootOf(t); got != home {
+		t.Errorf("C4_STORE=~ opens %s, want %s", got, home)
+	}
+	emptyFolder(t, cwd)
+
+	_, cwd = configPathFixture(t, "~other/s")
+	if got := rootOf(t); got != "~other/s" {
+		t.Errorf("C4_STORE=~other/s opens %s, want it as given", got)
+	}
+	if info, err := os.Stat(filepath.Join(cwd, "~other", "s")); err != nil || !info.IsDir() {
+		t.Errorf("C4_STORE=~other/s made no store under the current folder: %v", err)
+	}
+}
