@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"sort"
 	"time"
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/listings"
 	"github.com/Avalanche-io/c4/scan"
+	"github.com/Avalanche-io/c4/store"
 )
 
 func runDiff(args []string) {
@@ -130,6 +133,98 @@ func runDiffReverse(changesetPath, dirPath string, mode scan.ScanMode, ergonomic
 	}
 }
 
+// readComparedListings makes whole every folder the diff must look inside:
+// one both sides hold with two C4 IDs, carried by reference (its line, no
+// children listed, as `c4 cat ID` writes a stored description) on one side
+// or both. Its listing is read from the store by its C4 ID and checked
+// against it (internal/listings.Read), and then the same for the folders in
+// it, as deep as the two sides differ. A folder both sides carry with one
+// C4 ID is the same folder, and nothing is read for it. A listing absent,
+// unreadable, or with no store to read it from refuses the diff, naming each
+// folder and its C4 ID, with nothing on stdout. Through 1.0.27 such a folder
+// was taken for empty, and the patch named every file of the other side's
+// folder as added or removed, exit 0.
+func readComparedListings(oldM, newM *c4m.Manifest) (*c4m.Manifest, *c4m.Manifest) {
+	var src store.Source
+	opened := false
+	for {
+		oldPaths, newPaths := c4m.EntryPaths(oldM.Entries), c4m.EntryPaths(newM.Entries)
+		oldRead, newRead := map[*c4m.Entry]*c4m.Manifest{}, map[*c4m.Entry]*c4m.Manifest{}
+		var missing []listings.Missing
+		for p, o := range oldPaths {
+			n, ok := newPaths[p]
+			if !ok || !o.IsDir() || !n.IsDir() || (!o.C4ID.IsNil() && o.C4ID == n.C4ID) {
+				continue
+			}
+			for _, side := range []struct {
+				m    *c4m.Manifest
+				e    *c4m.Entry
+				read map[*c4m.Entry]*c4m.Manifest
+			}{{oldM, o, oldRead}, {newM, n, newRead}} {
+				if !carriedByReference(side.m, side.e) {
+					continue
+				}
+				if !opened {
+					if s := storeOrUnopened(); s != nil {
+						src = s
+					}
+					opened = true
+				}
+				sub, miss, err := listings.Read(src, side.e.C4ID, p)
+				if err != nil {
+					fatalf("Error: %v", err)
+				}
+				if sub == nil {
+					missing = append(missing, miss)
+					continue
+				}
+				side.read[side.e] = sub
+			}
+		}
+		if len(missing) > 0 {
+			sort.Slice(missing, func(i, j int) bool { return missing[i].Path < missing[j].Path })
+			for _, m := range missing {
+				fmt.Fprintf(os.Stderr, "c4 diff: the folder %s (C4 ID %s) is carried by reference and its listing is needed to compare it: %s\n", m.Path, m.ID, m.Why)
+			}
+			fatalf("Error: %d folder listing(s) needed for the diff couldn't be read; describe both sides in full (c4 cat -r) or store the listings", len(missing))
+		}
+		if len(oldRead) == 0 && len(newRead) == 0 {
+			return oldM, newM
+		}
+		oldM, newM = withListings(oldM, oldRead), withListings(newM, newRead)
+	}
+}
+
+// carriedByReference reports whether e, a folder of m, is carried by
+// reference: a C4 ID other than the empty listing's, nothing listed under
+// it.
+func carriedByReference(m *c4m.Manifest, e *c4m.Entry) bool {
+	return e.IsDir() && !e.C4ID.IsNil() && e.C4ID != emptyListing && len(m.Children(e)) == 0
+}
+
+// withListings returns m with each folder in read given the children its
+// listing names, one level below it.
+func withListings(m *c4m.Manifest, read map[*c4m.Entry]*c4m.Manifest) *c4m.Manifest {
+	if len(read) == 0 {
+		return m
+	}
+	out := c4m.NewManifest()
+	out.Version, out.RangeData = m.Version, m.RangeData
+	for _, e := range m.Entries {
+		out.AddEntry(e)
+		sub, ok := read[e]
+		if !ok {
+			continue
+		}
+		for _, c := range sub.Entries {
+			cp := *c
+			cp.Depth += e.Depth + 1
+			out.AddEntry(&cp)
+		}
+	}
+	return out
+}
+
 // isChangesetFile returns true if the file starts with a bare C4 ID line
 // (indicating it's a changeset/patch file, not a plain manifest).
 func isChangesetFile(path string) bool {
@@ -198,6 +293,7 @@ func smartResolve(oldArg, newArg string, mode scan.ScanMode) (*c4m.Manifest, *c4
 
 // outputDiff computes and prints a diff between two manifests.
 func outputDiff(oldManifest, newManifest *c4m.Manifest, ergonomic bool) {
+	oldManifest, newManifest = readComparedListings(oldManifest, newManifest)
 	result := c4m.PatchDiff(oldManifest, newManifest)
 	if result.IsEmpty() {
 		return

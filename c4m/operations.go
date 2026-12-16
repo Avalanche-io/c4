@@ -45,6 +45,12 @@ func (pr *PatchResult) IsEmpty() bool {
 }
 
 // PatchDiff compares old and new manifests and produces a patch-format diff.
+//
+// A folder carried by reference (its line and C4 ID, nothing listed under
+// it) on either side is compared by its C4 ID: one C4 ID on both sides is
+// the same folder; with two, PatchDiff panics with an error wrapping
+// ErrUnresolvedBase that names the folder, as its signature has no error to
+// return. Read the folder's listing first (c4 diff reads it from the store).
 // The result contains only changed entries with proper nesting. Subtrees with
 // matching C4 IDs are skipped entirely — for a million-file tree where one
 // file changed, this touches only entries along the path to that file.
@@ -117,6 +123,21 @@ func diffTree(old, new *Manifest, oldChildren, newChildren []*Entry, depth int, 
 			continue
 		}
 
+		// A folder carried by reference on either side (its line, no
+		// children listed): with one C4 ID on both sides it is the same
+		// folder, and only its line can differ; with two, what it holds
+		// is not here to compare, and the diff is refused (byRefDiff).
+		// Through 1.0.27 such a folder was taken for empty.
+		if oldEntry.IsDir() && newEntry.IsDir() && (carriedByRef(old, oldEntry) || carriedByRef(new, newEntry)) {
+			if !oldEntry.C4ID.IsNil() && oldEntry.C4ID == newEntry.C4ID {
+				if !entriesIdentical(oldEntry, newEntry) {
+					*result = append(*result, entryAtDepth(newEntry, depth))
+				}
+				continue
+			}
+			panic(byRefDiff(old, oldEntry, new, newEntry))
+		}
+
 		// Both exist — check if completely identical (content + metadata)
 		if entriesIdentical(oldEntry, newEntry) {
 			if !oldEntry.IsDir() {
@@ -147,6 +168,28 @@ func diffTree(old, new *Manifest, oldChildren, newChildren []*Entry, depth int, 
 			*result = append(*result, entryAtDepth(newEntry, depth))
 		}
 	}
+}
+
+// carriedByRef reports whether e, a folder of m, is carried by reference:
+// a C4 ID other than the empty listing's, and nothing listed under it.
+func carriedByRef(m *Manifest, e *Entry) bool {
+	return e.IsDir() && !e.C4ID.IsNil() && e.C4ID != emptyListingID && len(m.Children(e)) == 0
+}
+
+// byRefDiff is the refusal of a diff that meets a folder carried by
+// reference on one side or both, whose C4 IDs differ: what it holds is not
+// in the manifests, and a diff that took it for empty would name every file
+// the other side holds there as added or removed. It wraps
+// ErrUnresolvedBase and names the folder and both C4 IDs.
+func byRefDiff(old *Manifest, oldEntry *Entry, new *Manifest, newEntry *Entry) error {
+	side := "old"
+	if !carriedByRef(old, oldEntry) {
+		side = "new"
+	} else if carriedByRef(new, newEntry) {
+		side = "both"
+	}
+	return fmt.Errorf("%w: the folder %s is carried by reference (C4 IDs %s, old, and %s, new; by reference on the %s side): what it holds is needed to compare it; describe it in full (c4 cat -r), or let c4 diff read it from the store",
+		ErrUnresolvedBase, old.EntryPath(oldEntry), oldEntry.C4ID, newEntry.C4ID, side)
 }
 
 // entryAtDepth returns a copy of src with the given depth.
@@ -617,6 +660,30 @@ func Diff(a, b Source) (*DiffResult, error) {
 	bMap := make(map[string]*Entry)
 	for _, entry := range manifestB.Entries {
 		bMap[manifestB.EntryPath(entry)] = entry
+	}
+
+	// A folder carried by reference on either side: with one C4 ID on both
+	// sides it is the same folder, and nothing under it is compared; with
+	// two, what it holds is not here, and the diff is refused.
+	var same []string
+	for path, entryA := range aMap {
+		entryB, ok := bMap[path]
+		if !ok || !entryA.IsDir() || !entryB.IsDir() || !(carriedByRef(manifestA, entryA) || carriedByRef(manifestB, entryB)) {
+			continue
+		}
+		if entryA.C4ID.IsNil() || entryA.C4ID != entryB.C4ID {
+			return nil, byRefDiff(manifestA, entryA, manifestB, entryB)
+		}
+		same = append(same, path)
+	}
+	for _, dir := range same {
+		for _, m := range []map[string]*Entry{aMap, bMap} {
+			for p := range m {
+				if len(p) > len(dir) && strings.HasPrefix(p, dir) {
+					delete(m, p)
+				}
+			}
+		}
 	}
 
 	// Check entries in A

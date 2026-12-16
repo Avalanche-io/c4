@@ -180,6 +180,21 @@ func held(observed *c4m.Manifest, id c4.ID) *c4m.Manifest {
 	return sub
 }
 
+// Read returns the one-level listing of the folder at path whose C4 ID is
+// id, read from src and checked as Expand checks it (listingform.Check).
+// One that is absent, or couldn't be read, is nil with why (Missing, its
+// Err set when it couldn't be read); an object that is not a listing is an
+// error. It is fetch, for a caller that needs one folder's listing and not
+// a whole tree's: c4 diff, comparing a folder one side carries by
+// reference.
+func Read(src store.Source, id c4.ID, path string) (*c4m.Manifest, Missing, error) {
+	sub, miss, err := fetch(src, id, path)
+	if sub == nil && err == nil {
+		miss.Path, miss.ID = path, id
+	}
+	return sub, miss, err
+}
+
 // fetch reads a listing from src, checks it against id, and parses it.
 // One that is absent or couldn't be read returns nil and why, with the
 // store's error when it couldn't be read. An object that is not a listing
