@@ -20,7 +20,19 @@ import (
 // Plan compares a target manifest against the directory at dirPath and returns
 // an ordered operation list. If required content is missing from all sources,
 // Plan.Missing is populated and Operations is empty.
+//
+// A target that still names an external base (Manifest.Base, as c4m.Decode
+// leaves a patch over one) holds only the section after that base, not the
+// tree, and is refused with an error wrapping c4m.ErrUnresolvedBase, naming
+// the base, before anything is planned or touched; resolve it first
+// (c4m.DecodeResolved, c4m.ResolveBase). Through 1.0.27 the section was
+// planned as the whole tree, and every file only the base named was
+// removed.
 func (r *Reconciler) Plan(target *c4m.Manifest, dirPath string) (*Plan, error) {
+	if target != nil && !target.Base.IsNil() {
+		return nil, fmt.Errorf("%w %s: the target holds only the section after it; resolve the base before planning (c4m.DecodeResolved or c4m.ResolveBase)",
+			c4m.ErrUnresolvedBase, target.Base)
+	}
 	dirPath, err := filepath.Abs(dirPath)
 	if err != nil {
 		return nil, err
