@@ -232,7 +232,9 @@ c4xyz...
 
 The first section is the base state. The bare C4 ID `c4xyz...` commits that state cryptographically. The entries that follow are a patch containing only what changed. Applying the patch to the base reconstructs the second version. Additional patches can be appended indefinitely, each naming the state it applies to.
 
-This gives you version history in a single text file. The `c4 log` command lists the versions. The `c4 split` command extracts a specific one. The chain is append-only -- previous states are never modified -- and the checkpoints make the entire history tamper-evident once they are verified (on master).
+This gives you version history in a single text file. The `c4 log` command lists the versions. The `c4 split` command extracts a specific one. The chain is append-only -- previous states are never modified -- and the checkpoints make the entire history tamper-evident: every reader verifies them.
+
+A file that begins with a bare C4 ID -- what `c4 diff` writes, or the part after the split point of a `c4 split` -- is a fragment: a patch over the base that ID names. On its own it describes no tree. It is read by first fetching that base from a store, and anything that cannot construct its base refuses it rather than treating the patch as the whole.
 
 This is not a replacement for git. Git excels at versioning source code: text files measured in kilobytes, with merge semantics tuned for line-by-line changes. But git cannot version an 8 TB video project, because it needs a copy of the files. A c4m patch chain can version that project in a file small enough to email.
 

@@ -327,6 +327,8 @@ c4<90-char-id>
 
 A bare C4 ID on the **first non-blank line** of the stream (before any entries) references an **external base manifest**. The consumer must fetch this manifest by its C4 ID to know the starting state. The entries that follow are a patch applied against it.
 
+Such a stream is a **message fragment**: it describes no tree by itself. It is made whole before it is applied or read as a tree: the base is fetched by its C4 ID and checked against it, its own base in turn if it opens with one, and the listing of every folder the patch changes something under, each fetched by its C4 ID. A fragment whose base chain cannot be fully constructed is incomplete, and is refused, naming what is missing; it never yields a partial result. A fragment may be stored, passed along and written out again as text, its first-line base ID kept.
+
 This is stored on `Manifest.Base`.
 
 #### Subsequent Bare C4 ID (Checkpoint)

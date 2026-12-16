@@ -649,12 +649,21 @@ characters are `c4`.
 
 When the first non-blank line of a stream is a bare C4 ID, it is treated as
 an **external base reference**. The C4 ID identifies a manifest that the
-consumer must obtain independently.
+consumer must obtain independently. A stream that opens with an external base
+reference is a **message fragment**.
 
 - The ID is stored on `Manifest.Base`
-- No verification is performed (there is no accumulated content to verify
-  against)
+- The base is verified by being obtained by its C4 ID: its bytes MUST hash to
+  that ID. The checkpoints that follow are verified once the base is obtained
+  and the sections before each are applied to it (§10.3).
 - Entries following this line are a patch applied against the external base
+- A consumer MUST NOT apply a fragment, or report it as a tree (its C4 ID, its
+  entries, its paths), until its base chain is fully constructed: the base,
+  its own base in turn, and the listing of every folder a section changes
+  something under. A fragment whose base chain cannot be fully constructed
+  MUST be refused, naming what is missing.
+- An encoder given a fragment MUST write its external base reference as the
+  first line.
 
 ```
 c4<base-manifest-id>
