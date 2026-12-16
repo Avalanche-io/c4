@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -18,6 +19,7 @@ import (
 // above the command's own refusal.
 
 func TestStorePromptNotPrintedWithStdinAtDevNull(t *testing.T) {
+	skipUnlessTerminalSettingsRead(t)
 	if fi, err := os.Stat(os.DevNull); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
 		t.Skipf("%s is not a character device here", os.DevNull)
 	}
@@ -80,6 +82,7 @@ func TestStorePromptNotPrintedWithStdinAtDevNull(t *testing.T) {
 // under: /dev/null, a regular file and a pipe are not terminals; the
 // controlling terminal, where there is one, is.
 func TestIsTerminalOnlyForATerminal(t *testing.T) {
+	skipUnlessTerminalSettingsRead(t)
 	saved := os.Stdin
 	defer func() { os.Stdin = saved }()
 	check := func(name string, f *os.File, want bool) {
@@ -161,4 +164,14 @@ func captureStderr(t *testing.T, f func()) string {
 	b := <-done
 	r.Close()
 	return string(b)
+}
+
+// skipUnlessTerminalSettingsRead skips where isTerminal falls back to
+// taking any character device for a terminal.
+func skipUnlessTerminalSettingsRead(t *testing.T) {
+	switch runtime.GOOS {
+	case "darwin", "freebsd", "linux", "windows":
+	default:
+		t.Skipf("on %s a terminal's settings are not read", runtime.GOOS)
+	}
 }

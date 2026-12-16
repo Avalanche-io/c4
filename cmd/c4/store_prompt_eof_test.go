@@ -13,8 +13,9 @@ import (
 
 // With no store configured, c4 asks whether to create one only when
 // someone can answer. stdin at /dev/null (cron, launchd, an agent) is a
-// character device, so it passes the terminal check, but its read ends at
-// once with nothing read. That is no answer, and it must create nothing.
+// character device; through 1.0.27 it passed the terminal check, and its
+// read ends at once with nothing read. That is no answer, and it must
+// create nothing (store_prompt_terminal_test.go: it is no longer asked).
 // Through 1.0.26 the empty read counted as Enter, and c4 id -s silently
 // created ~/.c4/store and a config pointing at it.
 

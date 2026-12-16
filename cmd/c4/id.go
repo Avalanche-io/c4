@@ -808,10 +808,12 @@ func openOrSetupStore() store.Store {
 // configured and terminal says someone can answer, asks on stderr whether
 // to create the default one, reading the answer from in. A typed line
 // answers: Enter, "y" or "yes" is yes, anything else no. End of input with
-// nothing read is no: stdin at /dev/null (cron, launchd, an agent) is a
-// character device, so isTerminal reports it as a terminal, and through
-// 1.0.26 its empty read counted as Enter and silently created ~/.c4/store
-// and a config pointing at it.
+// nothing read is no. Through 1.0.26 stdin at /dev/null (cron, launchd, an
+// agent) passed as a terminal, and its empty read counted as Enter and
+// silently created ~/.c4/store and a config pointing at it; through 1.0.27
+// it still passed, and the question was printed with nobody to answer it.
+// Where isTerminal can read a terminal's settings (macOS, Linux, FreeBSD,
+// Windows) it no longer passes.
 //
 // A store that is configured and can't be opened stops the command
 // (fatalStoreOpen). Through 1.0.26 it printed "Warning: store error" and
@@ -851,9 +853,13 @@ func openOrSetupStoreFrom(in io.Reader, terminal bool) store.Store {
 	return nil
 }
 
+// isTerminal reports whether stdin is a terminal, so that someone can
+// answer a question. stdin at /dev/null (cron, launchd, an agent) is a
+// character device but not a terminal; through 1.0.27 this test took any
+// character device for one, and the store question was printed there with
+// nobody to answer it.
 func isTerminal() bool {
-	stat, _ := os.Stdin.Stat()
-	return (stat.Mode() & os.ModeCharDevice) != 0
+	return fileIsTerminal(os.Stdin)
 }
 
 func outputManifest(manifest *c4m.Manifest, ergonomic bool) {
