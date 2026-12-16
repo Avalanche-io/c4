@@ -106,6 +106,7 @@ func runPatchSingle(path string, mode scan.ScanMode, n int, ergonomic, noStore b
 		shouldStore := !noStore && mode == scan.ModeFull
 		m, partial := describeDirectory(path, mode, false, shouldStore, nil, "", nil)
 		outputManifest(m, ergonomic)
+		sayNotStored()
 		if partial {
 			os.Exit(2)
 		}
@@ -354,6 +355,7 @@ func runPatchDirToC4m(dirPath, destPath string, mode scan.ScanMode, noStore bool
 		fatalf("Error writing %s: %v", destPath, err)
 	}
 
+	sayNotStored()
 	fmt.Fprintf(os.Stderr, "Wrote %s\n", destPath)
 	if partial {
 		f.Close()
@@ -446,6 +448,7 @@ func runPatchDirToDir(srcDir, destDir string, mode scan.ScanMode, dryRun, noStor
 	printChangeset(destManifest, targetManifest, destDir, quiet, result, refused)
 	reportResult(destDir, result)
 	reportPreState(preID, destDir)
+	sayNotStored()
 	exitIfBarrierFailedAfterApply(destDir, result, barrierErr)
 	exitIfFailed(result)
 	exitIfRefused(refused)
@@ -731,7 +734,9 @@ func maybeCapturePreState(s store.Store, current, target *c4m.Manifest, dirPath 
 	}
 	if s == nil {
 		refuseUnkept(lostFiles(current, target), dirPath)
-		if !dryRun {
+		// c4 patch SRC/ DEST/ says once, when it is done, that nothing
+		// was stored (sayNotStored), in place of this warning.
+		if !dryRun && !notStored {
 			fmt.Fprintf(os.Stderr, "Warning: no content store configured — prior state not stored (use --no-store to silence)\n")
 		}
 		return c4.ID{}

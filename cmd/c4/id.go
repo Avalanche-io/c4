@@ -207,6 +207,21 @@ func doStdin(storeFlag, required bool) {
 // nowhere.
 const notStoredNote = "c4: not stored: no content store is configured; set C4_STORE or run c4 id -s in a terminal"
 
+// notStored is set when a store pass that stores by default (c4 patch DIR,
+// DIR OUT.c4m, SRC/ DEST/) found no store configured.
+var notStored bool
+
+// sayNotStored writes notStoredNote, once, where a command that stores by
+// default has done its work with no store: what it printed or wrote is
+// backed by no stored content. A refused run never reaches it. Its output
+// and exit code are unchanged. Through 1.0.27 such a command said nothing.
+func sayNotStored() {
+	if notStored {
+		notStored = false
+		fmt.Fprintln(os.Stderr, notStoredNote)
+	}
+}
+
 // refuseWithoutStore is the one refusal of a store request with no store
 // configured, for every form where storing was asked for: c4 id -s on a
 // path, the bare c4 PATH, and stdin through c4 -s and c4 id -s. Exit 1,
@@ -349,11 +364,9 @@ func storeManifestContent(manifest *c4m.Manifest, baseDir string) bool {
 	s := getOrSetupStore()
 	if s == nil {
 		// Stored by default when a store is configured (c4 patch DIR,
-		// DIR OUT.c4m, SRC/ DEST/): with none, say so, as bare
-		// `echo data | c4` does; output and exit code are unchanged.
-		// Through 1.0.27 nothing was said. The store pass runs once per
-		// command, so the line is written once.
-		fmt.Fprintln(os.Stderr, notStoredNote)
+		// DIR OUT.c4m, SRC/ DEST/): with none, the command says so when
+		// it has done its work (sayNotStored), never on a refused run.
+		notStored = true
 		return false
 	}
 	storePassHook(baseDir, s)
