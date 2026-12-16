@@ -325,7 +325,7 @@ func TestNoStoreConfiguredIsUnchanged(t *testing.T) {
 			t.Errorf("out.c4m wasn't written: %v", err)
 		}
 	})
-	t.Run("patch SRC/ DEST/ that loses nothing proceeds, warning that the prior state wasn't stored", func(t *testing.T) {
+	t.Run("patch SRC/ DEST/ that loses nothing proceeds, saying once that nothing was stored", func(t *testing.T) {
 		w, _ := os.MkdirTemp(f.dir, "w")
 		dest := filepath.Join(w, "dest")
 		if err := os.MkdirAll(dest, 0o755); err != nil {
@@ -335,7 +335,7 @@ func TestNoStoreConfiguredIsUnchanged(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, stderr, code := runC4Env(t, f.bin, f.env(t, "none"), "", "patch", f.tree2+"/", dest+"/")
-		if code != 0 || !strings.Contains(stderr, "no content store configured") {
+		if code != 0 || strings.Count(stderr, notStoredNote+"\n") != 1 || strings.Contains(stderr, "prior state not stored") {
 			t.Fatalf("exit %d:\n%s", code, stderr)
 		}
 		if b, err := os.ReadFile(filepath.Join(dest, "c.txt")); err != nil || string(b) != "c\n" {
