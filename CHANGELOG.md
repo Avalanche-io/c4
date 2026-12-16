@@ -2,27 +2,31 @@
 
 ## v1.0.28
 
-### `c4 patch DIR` says when nothing was stored; `c4 diff -s` and `c4 patch -s` refuse with no store
+### ⚠ `c4 diff -s` and `c4 patch -s` with no store refuse; `c4 patch` says when nothing was stored
 
-Measured on v1.0.27, with a fresh home, no store configured and stdin at
-`/dev/null`: `c4 patch D/`, `c4 patch D/ OUT.c4m` and `c4 patch SRC/ DEST/`
-(into an empty folder) stored nothing and said nothing about it, exit 0:
-each printed only the store question, which nobody could answer there, and
-`SRC/ DEST/` a warning that the destination's prior state was not stored.
-On 1.0.28 before this change, with the question asked only on a terminal,
-the first two said nothing at all. `c4 diff -s D/ E/` did the same with a typed `-s`. A description
-so written read as backed by content that existed nowhere.
+**If you type `-s` and no store is configured, the command now stops,
+exit 1, where 1.0.27 exited 0 having stored nothing.** `c4 diff -s D/ E/`,
+`c4 patch -s D/`, `c4 patch -s D/ OUT.c4m` and `c4 patch -s SRC/ DEST/`
+refuse as `c4 id -s` always has, with its line ("Error: -s needs a content
+store and none is configured: …"), nothing on stdout and nothing written or
+changed. Measured on v1.0.27 with a fresh home and stdin at `/dev/null`:
+each printed only "Create …/.c4/store? [Y/n]", which nobody could answer
+there, and exited 0 with nothing stored; `c4 patch -s D/ OUT.c4m` wrote
+OUT.c4m, and `c4 patch -s SRC/ DEST/` removed a file DEST held and SRC
+lacked, its bytes kept nowhere. On a terminal the three commands ask the
+question `c4 id -s` asks: Enter creates the store and the run stores into
+it; `n` refuses.
 
-Now each of the three `c4 patch` forms writes, once, the line bare
-`echo data | c4` writes in that case: "c4: not stored: no content store is
-configured; set C4_STORE or run c4 id -s in a terminal". Its stdout, the
-files it writes and its exit code are unchanged; `--no-store` says nothing.
-`c4 diff -s` with a folder argument, and `c4 patch -s` in every form, with
-no store refuse, as `c4 id -s` does, exit 1, nothing on stdout, nothing
-written or changed: a typed `-s` with no store is refused everywhere (on
-v1.0.27 `c4 patch -s D/ OUT.c4m` stored nothing, printed only the
-unanswerable store question and "Wrote OUT.c4m", exit 0). With a
-store configured nothing changes.
+The forms that store by default (`c4 patch D/`, `c4 patch D/ OUT.c4m`,
+`c4 patch SRC/ DEST/`) keep their output and exit code with no store, and
+now say once, when they have done their work, "c4: not stored: no content
+store is configured; set C4_STORE or run c4 id -s in a terminal", the line
+bare `echo data | c4` writes. On v1.0.27 the first two said nothing about
+it; for `SRC/ DEST/` the line takes the place of "Warning: no content store
+configured — prior state not stored". A run that is refused writes no such
+line: `c4 patch SRC/ DEST/` that would leave a file's bytes nowhere is
+refused before anything changes, naming the files, and says only that.
+`--no-store` says nothing. With a store configured nothing changes.
 
 ### `c4 id`, `diff`, `merge`, `intersect` and `explain` read a fragment whole
 

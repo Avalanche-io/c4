@@ -349,8 +349,11 @@ c4 patch ./project/ output.c4m
 scanned content when a store is configured. With none, each says so once on
 stderr, as `echo data | c4` does ("c4: not stored: no content store is
 configured; set C4_STORE or run c4 id -s in a terminal"); what it prints
-and writes, and its exit code, are as with a store. `--no-store` says
-nothing.
+and writes, and its exit code, are as with a store. For `SRC/ DEST/` it
+takes the place of the "prior state not stored" warning. A refused run
+(one that would leave a file's bytes nowhere, say) does not write it.
+`--no-store` says nothing. A typed `-s` with no store is refused, exit 1,
+as `c4 id -s` refuses it; on a terminal the store question is asked first.
 
 ### Reconciliation
 
