@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (1.0.28)
+## v1.0.28
 
 ### ⚠ `reconcile.Plan` refuses a target that still names its base
 
