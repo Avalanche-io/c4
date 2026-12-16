@@ -39,6 +39,15 @@ func runPatch(args []string) {
 	// reported "Reconciled" and left in place (2026-11-03).
 	trust := *continueFlag != ""
 
+	// A typed -s with no store configured is refused before anything is
+	// read, written or changed, as c4 id -s and c4 diff -s refuse it. The
+	// bare forms, which store by default, say instead that nothing was
+	// stored. Through 1.0.27 -s with no store stored nothing and said
+	// nothing, exit 0.
+	if *storeFlag && getOrSetupStore() == nil {
+		refuseWithoutStore()
+	}
+
 	if len(fs.args) == 0 {
 		patchUsage()
 		os.Exit(1)
