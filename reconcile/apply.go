@@ -839,6 +839,10 @@ func unkeptError(lost []string) error {
 	if len(names) > 5 {
 		names, more = names[:5], fmt.Sprintf(" and %d more", len(lost)-5)
 	}
-	return fmt.Errorf("reconcile: the bytes of %d files would be lost, removed or written over with no copy left in the result, so nothing was changed "+
-		"(WithStoreRemovals keeps them; WithoutKeeping goes on without): %s%s", len(lost), strings.Join(names, ", "), more)
+	what := "1 file"
+	if len(lost) != 1 {
+		what = fmt.Sprintf("%d files", len(lost))
+	}
+	return fmt.Errorf("reconcile: the bytes of %s would be lost, removed or written over with no copy left in the result, so nothing was changed "+
+		"(WithStoreRemovals keeps them; WithoutKeeping goes on without): %s%s", what, strings.Join(names, ", "), more)
 }
