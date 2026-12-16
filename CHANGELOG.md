@@ -2,6 +2,23 @@
 
 ## Unreleased (1.0.28)
 
+### ⚠ `reconcile.Plan` refuses a target that still names its base
+
+A c4m that opens with a bare C4 ID (a patch over an external base, as
+`c4 diff A.c4m B/` writes it), read with `c4m.Decode`, keeps that ID as
+`Manifest.Base` and holds only the section after it. Measured on v1.0.27's
+library, with A holding `one.txt`, `two.txt` and `sub/s.txt` and the patch
+changing `one.txt` and adding `sub/new.txt`: `reconcile.Plan` took the
+section for the whole tree, and Apply left the folder holding `one.txt`
+and `sub/new.txt`, `two.txt` and `sub/s.txt` removed, with no error. A
+caller that decodes with `Decode` and hands the result to the reconciler
+(c4sh's `cp` does) met it. Now Plan refuses such a target before anything
+is planned or touched, with an error wrapping `c4m.ErrUnresolvedBase` that
+names the base; a target resolved with `c4m.DecodeResolved` or
+`c4m.ResolveBase` is planned as before. Every `c4 patch` form resolves
+its target first and is unchanged, as c4py's and c4ts's reconcilers
+already refuse a base.
+
 ### ⚠ A patch over a stored base no longer removes what it never named
 
 `c4 diff A.c4m B/` writes a patch whose first line is A's C4 ID, an
