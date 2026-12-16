@@ -2,7 +2,7 @@
 
 ## v1.0.28
 
-### `c4 patch DIR` says when nothing was stored; `c4 diff -s` refuses with no store
+### `c4 patch DIR` says when nothing was stored; `c4 diff -s` and `c4 patch -s` refuse with no store
 
 Measured on v1.0.27, with a fresh home, no store configured and stdin at
 `/dev/null`: `c4 patch D/`, `c4 patch D/ OUT.c4m` and `c4 patch SRC/ DEST/`
@@ -17,8 +17,11 @@ Now each of the three `c4 patch` forms writes, once, the line bare
 `echo data | c4` writes in that case: "c4: not stored: no content store is
 configured; set C4_STORE or run c4 id -s in a terminal". Its stdout, the
 files it writes and its exit code are unchanged; `--no-store` says nothing.
-`c4 diff -s` with a folder argument and no store refuses, as `c4 id -s`
-does, exit 1, nothing on stdout. With a store configured nothing changes.
+`c4 diff -s` with a folder argument, and `c4 patch -s` in every form, with
+no store refuse, as `c4 id -s` does, exit 1, nothing on stdout, nothing
+written or changed: a typed `-s` with no store is refused everywhere (on
+v1.0.27 `c4 patch -s` stored nothing and said nothing, exit 0). With a
+store configured nothing changes.
 
 ### `c4 id`, `diff`, `merge`, `intersect` and `explain` read a fragment whole
 

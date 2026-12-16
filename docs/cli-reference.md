@@ -298,7 +298,7 @@ stable storage before the first destructive operation.
 
 | Flag | Long          | Description                                                                                          |
 | ---- | ------------- | ---------------------------------------------------------------------------------------------------- |
-| `-s` | `--store`     | Also store content at removal time during apply (redundant belt; prior state is captured by default) |
+| `-s` | `--store`     | Also store content at removal time during apply (redundant belt; prior state is captured by default; refused with no store configured, as for `c4 id -s`) |
 | `-r` | `--reverse`   | Revert a directory to a stored prior state (changeset file or manifest ID)                           |
 | `-q` | `--quiet`     | Suppress changeset output to stdout                                                                  |
 | `-e` | `--ergonomic` | Output ergonomic form                                                                                |
