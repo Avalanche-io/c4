@@ -247,10 +247,10 @@ once the directory equals the target.
 | Target        | Dest       | What it does                                                                           |
 | ------------- | ---------- | -------------------------------------------------------------------------------------- |
 | `file.c4m`    | *(none)*   | Resolve patch chain, output final c4m to stdout                                        |
-| `dir/`        | *(none)*   | Scan directory, store content, output c4m to stdout                                    |
+| `dir/`        | *(none)*   | Scan directory, store content (with a store configured), output c4m to stdout          |
 | `file.c4m`    | `file.c4m` | Resolve the target chain and write it over the dest c4m (dest's old contents are lost) |
 | `file.c4m`    | `dir/`     | Reconcile directory to match c4m target state                                          |
-| `dir/`        | `file.c4m` | Scan directory, store content, write c4m                                               |
+| `dir/`        | `file.c4m` | Scan directory, store content (with a store configured), write c4m                     |
 | `dir/`        | `dir/`     | Reconcile dest directory to match source directory                                     |
 | `file.c4m...` | *(none)*   | Multi-file chain resolution (3+ args)                                                  |
 
