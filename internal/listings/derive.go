@@ -7,6 +7,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/fragment"
 )
 
 // Span is a folder's subtree in a manifest's entries: the folder at Start,
@@ -15,7 +16,9 @@ type Span struct{ Start, End int }
 
 // Spans returns the span of every folder in m that want selects, deepest
 // first, so each is derived from children already final.
+// It panics with fragment.Whole's error on a fragment.
 func Spans(m *c4m.Manifest, want func(i int, sp Span) bool) []Span {
+	fragment.MustBeWhole(m)
 	var spans []Span
 	for i, e := range m.Entries {
 		if !e.IsDir() {
@@ -53,7 +56,9 @@ func Rederive(m *c4m.Manifest, sp Span) {
 // Record returns a folder's one-level canonical listing from its direct
 // children in manifest, and the listing's C4 ID, the folder's own. No
 // children gives the empty listing and the empty-content ID.
+// It panics with fragment.Whole's error on a fragment.
 func Record(manifest *c4m.Manifest, dirEntry *c4m.Entry) (string, c4.ID) {
+	fragment.MustBeWhole(manifest)
 	children := manifest.Children(dirEntry)
 	if len(children) == 0 {
 		return "", c4.Identify(bytes.NewReader(nil))

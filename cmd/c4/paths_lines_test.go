@@ -219,16 +219,22 @@ func TestPathsRefusesANameALineCannotCarry(t *testing.T) {
 		}
 	})
 
-	// The same names in a patch stream are refused too.
+	// The same names in a patch stream are refused too. A patch stream is
+	// a fragment: its base is stored, so c4 paths constructs the whole
+	// tree, whose names include them.
 	t.Run("patch stream", func(t *testing.T) {
 		before := filepath.Join(t.TempDir(), "before")
 		makeNamedTree(t, before, []string{"plain.txt"})
+		env := storePassEnv(t)
+		if _, stderr, code := runC4Env(t, bin, env, "", "id", "-s", before); code != 0 {
+			t.Fatalf("c4 id -s: rc %d: %s", code, stderr)
+		}
 		base := scanToFile(t, bin, before)
 		diff, stderr, code := runC4(t, bin, "diff", base, full)
 		if code != 0 {
 			t.Fatalf("c4 diff: rc %d: %s", code, stderr)
 		}
-		out, stderr, code := runC4WithStdin(t, bin, diff, "paths")
+		out, stderr, code := runC4Env(t, bin, env, diff, "paths")
 		check(t, out, stderr, code)
 	})
 }

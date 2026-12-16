@@ -148,6 +148,13 @@ func resolvePatchChainChecked(sections []*PatchSection, stopAt int) (*Manifest, 
 	if len(sections) == 0 {
 		return NewManifest(), nil
 	}
+	// A first section that names a base is a fragment: the caller reads
+	// the base and prepends it, clearing the reference (ResolveBaseID,
+	// DecodeResolved, and c4's backfillBase do). Through 1.0.27 the
+	// section was resolved as the whole tree.
+	if base := sections[0].BaseID; !base.IsNil() {
+		return nil, fragmentOf(&Manifest{Base: base})
+	}
 
 	limit := len(sections)
 	if stopAt > 0 && stopAt < limit {

@@ -37,6 +37,11 @@ type Conflict struct {
 //
 // If base is nil, local is used as the base (first sync).
 func Merge(base, local, remote *Manifest) (*Manifest, []Conflict, error) {
+	for _, m := range []*Manifest{base, local, remote} {
+		if err := fragmentOf(m); err != nil {
+			return nil, nil, err
+		}
+	}
 	if base == nil {
 		base = NewManifest()
 	}

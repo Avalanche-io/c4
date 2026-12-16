@@ -101,7 +101,11 @@ func (m *Manifest) SortEntries() {
 // canonical text: no conforming c4m spells it, and every decoder refuses
 // such a line. Canonical returns "" for it, never text a reader would
 // refuse; Validate names the entry.
+//
+// On a fragment (Base set) it panics with the error WriteCanonical returns
+// for it, wrapping ErrUnresolvedBase and naming the base.
 func (m *Manifest) Canonical() string {
+	mustBeWhole(m)
 	var buf bytes.Buffer
 	if err := m.WriteCanonical(&buf); err != nil {
 		return ""
@@ -118,6 +122,11 @@ func (m *Manifest) Canonical() string {
 // WriteCanonical writes nothing and returns an error wrapping
 // ErrPathTraversal that names the entry.
 func (m *Manifest) WriteCanonical(w io.Writer) error {
+	// A fragment has no canonical form of its own: it describes no tree
+	// until its base is constructed.
+	if err := fragmentOf(m); err != nil {
+		return err
+	}
 	if err := refusePathNames(m); err != nil {
 		return err
 	}
@@ -183,7 +192,14 @@ func (m *Manifest) WriteCanonical(w io.Writer) error {
 // A manifest holding a name the format forbids, at any depth, has no C4 ID:
 // no conforming c4m text exists to hash. ComputeC4ID returns the nil ID,
 // the format's "unavailable", and Validate names the entry.
+//
+// A fragment (a manifest whose Base is set) has no C4 ID either: it
+// describes no tree. ComputeC4ID panics with the error WriteCanonical and
+// Validate return for it, wrapping ErrUnresolvedBase and naming the base.
 func (m *Manifest) ComputeC4ID() c4.ID {
+	// A fragment has no C4 ID: it describes no tree until its base is
+	// constructed. Through 1.0.27 its section was hashed as if it were one.
+	mustBeWhole(m)
 	if refusePathNames(m) != nil {
 		return c4.ID{}
 	}
@@ -274,7 +290,12 @@ func (m *Manifest) HasNullValues() bool {
 // The path is reconstructed from the parent chain — for example, a file
 // "main.go" inside directory "src/" has the full path "src/main.go".
 // Root-level entries are keyed by their bare name (e.g., "readme.txt").
+//
+// GetEntry panics with an error wrapping ErrUnresolvedBase, naming the
+// base, on a fragment: a path of the tree is not answerable from the
+// section after a base.
 func (m *Manifest) GetEntry(path string) *Entry {
+	mustBeWhole(m)
 	idx := m.ensureIndex()
 	return idx.byPath[path]
 }
@@ -362,7 +383,13 @@ func formatSizeWithCommas(size int64) string {
 }
 
 // Validate performs validation on the manifest
+//
+// A fragment (Base set) is reported as one: an error wrapping
+// ErrUnresolvedBase that names the base, whatever its lines hold.
 func (m *Manifest) Validate() error {
+	if err := fragmentOf(m); err != nil {
+		return err
+	}
 	// Check version
 	if m.Version == "" {
 		return fmt.Errorf("missing version")

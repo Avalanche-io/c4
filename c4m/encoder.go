@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/Avalanche-io/c4"
 )
 
 // Encoder writes manifests to an output stream.
@@ -40,7 +42,8 @@ func (e *Encoder) SetIndent(width int) *Encoder {
 }
 
 // Encode writes the manifest to the encoder's output stream.
-// Output is entry-only: no header, no directives.
+// Output is entry-only: no header, no directives. A fragment (Base set)
+// is written with its base as its first line, as it was read.
 // The manifest is not modified; a sorted copy is used for output.
 //
 // The c4m is written through a buffer of 64 KB that is flushed before
@@ -72,6 +75,15 @@ func (e *Encoder) Encode(m *Manifest) (err error) {
 			err = ferr
 		}
 	}()
+
+	// A fragment's first line is its base: written first, so the fragment
+	// reads back as a fragment. Through 1.0.27 the base line was dropped,
+	// and the section read back as a whole c4m.
+	if !m.Base.IsNil() {
+		if _, err := bw.WriteString(m.Base.String() + "\n"); err != nil {
+			return err
+		}
+	}
 
 	// Write entries
 	for _, entry := range m.Entries {
@@ -210,8 +222,15 @@ func (e *Encoder) EncodePatch(pr *PatchResult) error {
 	if _, err := fmt.Fprintf(e.w, "%s\n", pr.OldID); err != nil {
 		return err
 	}
-	// Write patch entries.
-	return e.Encode(pr.Patch)
+	// Write patch entries. The base line is OldID, written above; a base
+	// the patch manifest names itself is not written twice.
+	patch := pr.Patch
+	if !patch.Base.IsNil() {
+		cp := *patch
+		cp.Base = c4.ID{}
+		patch = &cp
+	}
+	return e.Encode(patch)
 }
 
 // ----------------------------------------------------------------------------

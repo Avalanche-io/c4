@@ -138,8 +138,13 @@ func (v *Validator) ValidateManifest(r io.Reader) error {
 			dirs = append(dirs, e.Name)
 		}
 	}
-	if _, err := d.Decode(); err != nil {
+	m, err := d.Decode()
+	if err != nil {
 		v.errors = append(v.errors, ValidationError{Line: d.lineNum, Field: "decode", Message: err.Error(), Fatal: true})
+	} else if ferr := fragmentOf(m); ferr != nil {
+		// A fragment is not a description of a tree, whatever its lines
+		// hold: it is said to be one. Through 1.0.27 it validated clean.
+		v.errors = append(v.errors, ValidationError{Line: 1, Field: "base", Message: ferr.Error(), Fatal: true})
 	}
 	return v.getResult()
 }

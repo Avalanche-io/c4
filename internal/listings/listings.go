@@ -26,6 +26,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/fragment"
 	"github.com/Avalanche-io/c4/internal/listingform"
 	"github.com/Avalanche-io/c4/store"
 )
@@ -83,7 +84,12 @@ func carriedByReference(m *c4m.Manifest, i int) bool {
 // 2026-11-13): every list m holds inline stays with its range, and a
 // range whose list is held by reference has it read from src. With
 // neither, the range stays one folded line; that is not an error here.
+//
+// A fragment (Base set) is refused (fragment.Whole): it describes no tree to expand.
 func Expand(m *c4m.Manifest, src store.Source, dest Dest) (*c4m.Manifest, []Missing, error) {
+	if err := fragment.Whole(m); err != nil {
+		return nil, nil, err
+	}
 	out, missing, err := expand(m, "", src, dest)
 	if err != nil {
 		return nil, nil, err

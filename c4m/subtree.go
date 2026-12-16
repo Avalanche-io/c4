@@ -16,6 +16,9 @@ import (
 //
 // Returns an error if the entry is not found or is not a directory.
 func (m *Manifest) ExtractSubtree(entryPath string) (*Manifest, error) {
+	if err := fragmentOf(m); err != nil {
+		return nil, err
+	}
 	entry := m.findByTreePath(entryPath)
 	if entry == nil {
 		return nil, fmt.Errorf("entry not found: %s", entryPath)
@@ -41,6 +44,11 @@ func (m *Manifest) ExtractSubtree(entryPath string) (*Manifest, error) {
 // The path parameter uses the same tree-path format as ExtractSubtree.
 // Returns an error if the entry is not found or is not a directory.
 func (m *Manifest) InjectSubtree(entryPath string, sub *Manifest) (*Manifest, error) {
+	for _, x := range []*Manifest{m, sub} {
+		if err := fragmentOf(x); err != nil {
+			return nil, err
+		}
+	}
 	entry := m.findByTreePath(entryPath)
 	if entry == nil {
 		return nil, fmt.Errorf("entry not found: %s", entryPath)

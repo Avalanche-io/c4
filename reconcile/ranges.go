@@ -8,6 +8,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/fragment"
 	"github.com/Avalanche-io/c4/store"
 )
 
@@ -74,7 +75,11 @@ func (p RangeProblem) String() string {
 //   - RangeBadList: a list that is found but does not name the range's frames.
 //
 // target itself is not changed. A target without ranges is returned as is.
+//
+// It panics with an error wrapping c4m.ErrUnresolvedBase, naming the base,
+// on a fragment (target.Base set): there is no tree to write.
 func ExpandRanges(target *c4m.Manifest, src store.Source) (out *c4m.Manifest, problems []RangeProblem) {
+	fragment.MustBeWhole(target)
 	has := false
 	for _, e := range target.Entries {
 		if e.IsSequence {

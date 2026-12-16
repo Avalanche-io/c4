@@ -10,6 +10,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/fragment"
 	"github.com/Avalanche-io/c4/store"
 )
 
@@ -36,7 +37,11 @@ type DirSource struct {
 
 // NewDirSource builds a content source from a manifest and its base directory.
 // It indexes every non-directory entry with a non-nil C4 ID to its filesystem path.
+//
+// It panics with an error wrapping c4m.ErrUnresolvedBase, naming the base,
+// on a fragment (m.Base set): its lines are not the paths of a tree.
 func NewDirSource(m *c4m.Manifest, baseDir string) *DirSource {
+	fragment.MustBeWhole(m)
 	ds := &DirSource{
 		index: make(map[c4.ID][]string),
 	}

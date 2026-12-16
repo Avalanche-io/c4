@@ -1,14 +1,30 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/Avalanche-io/c4/c4m"
 )
 
 const version = "1.0.28"
 
 func main() {
+	// A library function that reads a manifest as a tree panics on a
+	// fragment (c4m.ErrUnresolvedBase, naming the base) where its
+	// signature has no error to return. Every command resolves or refuses
+	// a fragment as it loads it; this turns one that slipped through into
+	// exit 1 with the message, never a Go stack trace.
+	defer func() {
+		if r := recover(); r != nil {
+			if err, ok := r.(error); ok && errors.Is(err, c4m.ErrUnresolvedBase) {
+				fatalf("Error: %v", err)
+			}
+			panic(r)
+		}
+	}()
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "id":

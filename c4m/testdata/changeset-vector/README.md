@@ -81,20 +81,19 @@ Every port runs the same check:
 - `itself without its base line`: the output is the file with its first
   line, the base C4 ID, removed, and otherwise byte for byte.
 
-On the 1.0.x line a decode keeps a changeset's first-line base C4 ID, and
-an encode drops it; writing it back is c4 #145, on master only. So
-on 1.0.x each changeset re-encodes to its patch entries alone, and only
-`c4 diff` writes the base line, printing the old state's C4 ID before the
-encoded patch. Measured 2026-11-16 on core release/1.0.27 9175b56 and on
-c4ts release/1.0.27: `changeset.c4m` decoded and encoded starts with
-`sub/`'s line. On master both changesets re-encode to themselves.
+A changeset is a fragment: the section after the base its first line
+names. A decode keeps that base C4 ID, and since 1.0.28 an encode writes it
+first, so each changeset re-encodes to itself. Through 1.0.27 the encode
+dropped it (measured 2026-11-16 on core release/1.0.27 9175b56 and on c4ts
+release/1.0.27: `changeset.c4m` decoded and encoded started with `sub/`'s
+line), and the section read back as a whole c4m.
 
 | File               | Re-encodes to                |
 | ------------------ | ---------------------------- |
 | `base.c4m`         | itself                       |
 | `v2.c4m`           | itself                       |
-| `changeset.c4m`    | itself without its base line |
+| `changeset.c4m`    | itself                       |
 | `chain.c4m`        | `v2.c4m`                     |
 | `v3.c4m`           | itself                       |
-| `changeset-v3.c4m` | itself without its base line |
+| `changeset-v3.c4m` | itself                       |
 | `chain-v3.c4m`     | `v3.c4m`                     |

@@ -496,6 +496,9 @@ func (s *Sequence) Contains(frame int) bool {
 // no frame is given a null C4 ID or the range's own ID. The output carries
 // the list of every range it keeps.
 func (se *SequenceExpander) ExpandManifest(manifest *Manifest) (*Manifest, *Manifest, error) {
+	if err := fragmentOf(manifest); err != nil {
+		return nil, nil, err
+	}
 	expanded := NewManifest()
 	expansions := NewManifest()
 	found := make(map[c4.ID]string)
@@ -544,6 +547,9 @@ func (se *SequenceExpander) ExpandManifest(manifest *Manifest) (*Manifest, *Mani
 // errors.Is(err, os.ErrNotExist), naming the list's C4 ID, as a store's Open
 // does.
 func (se *SequenceExpander) ExpandRange(m *Manifest, entry *Entry) ([]*Entry, error) {
+	if err := fragmentOf(m); err != nil {
+		return nil, err
+	}
 	if !sequencePattern.MatchString(entry.Name) {
 		return nil, fmt.Errorf("%s is not a folded range", entry.Name)
 	}
@@ -632,7 +638,11 @@ func expandSequenceEntry(entry *Entry, idList *idList) ([]*Entry, error) {
 // directories, were appended in map order, so a nested sequence came
 // out before its parent directory and `c4 -S` stored none of its
 // frames: the path was built from a directory stack that was empty.)
+//
+// It panics with an error wrapping ErrUnresolvedBase, naming the base, on a
+// fragment (Base set): a fold reads the tree.
 func (sd *SequenceDetector) DetectSequences(manifest *Manifest) *Manifest {
+	mustBeWhole(manifest)
 	result := NewManifest()
 	result.Version = manifest.Version
 

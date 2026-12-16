@@ -15,6 +15,7 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/fragment"
 	"github.com/Avalanche-io/c4/internal/identify"
 	"github.com/Avalanche-io/c4/internal/racy"
 )
@@ -56,6 +57,7 @@ type Generator struct {
 	excludeFile     string          // explicit exclude file path
 	excludeFileName string          // filename to look for in scanned dirs (from env)
 	guide           map[string]bool // paths from guide c4m (nil = no guide)
+	guideErr        error           // a guide that is a fragment, refused by GenerateFromPath
 	scanRoot        string
 	progress        *progress     // nil = no progress reporting (zero-cost path)
 	maxConcurrency  int           // 0 = auto, 1 = sequential, n > 1 = bounded parallel
@@ -222,8 +224,16 @@ func WithEntryStream(cb func(*c4m.Entry) error) GeneratorOption {
 // WithGuide sets an existing manifest as a guide. Only entries present
 // in the guide will be included in the scan. This enables the
 // scan-filter-continue workflow.
+//
+// A guide must be whole: a fragment (Base set) lists only the section after
+// its base, so a scan guided by it would leave out every path only the
+// base names. GenerateFromPath refuses it, naming the base. Through 1.0.27
+// a scan of a real folder guided by a fragment silently missed them.
 func WithGuide(m *Manifest) GeneratorOption {
 	return func(g *Generator) {
+		if g.guideErr = fragment.Whole(m); g.guideErr != nil {
+			return
+		}
 		g.guide = buildGuideSet(m)
 	}
 }
@@ -357,6 +367,9 @@ func (g *Generator) errReturn(m *Manifest, err error) (*Manifest, error) {
 
 // GenerateFromPath creates a manifest from a filesystem path
 func (g *Generator) GenerateFromPath(path string) (*Manifest, error) {
+	if g.guideErr != nil {
+		return nil, g.guideErr
+	}
 	// A symlink-target sub-scan inherits the main scan's start; a top-level
 	// scan takes its own, and forgets it after so a reused Generator does
 	// not judge its next scan by this one's clock.

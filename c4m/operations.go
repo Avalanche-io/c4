@@ -54,7 +54,12 @@ func (pr *PatchResult) IsEmpty() bool {
 //   - Removal: entry exists only in old → re-emitted (exact duplicate = removal)
 //   - Modification: same name, different C4 ID → new entry emitted (clobber)
 //   - Directory with changes: new dir entry emitted (updated C4 ID), children recursed
+//
+// PatchDiff panics with an error wrapping ErrUnresolvedBase, naming the
+// base, if either side is a fragment (Base set): a patch is between two
+// trees.
 func PatchDiff(old, new *Manifest) *PatchResult {
+	mustBeWhole(old, new)
 	oldIdx := old.ensureIndex()
 	newIdx := new.ensureIndex()
 
@@ -231,6 +236,17 @@ func ApplyPatch(base, patch *Manifest) *Manifest {
 // applyPatchChecked is ApplyPatch, returning an error instead of
 // panicking. On valid input the result is identical to ApplyPatch.
 func applyPatchChecked(base, patch *Manifest) (*Manifest, error) {
+	// The base is a tree; a fragment is not one. A patch that names its
+	// base (a fragment, as decoded) applies only to that state: through
+	// 1.0.27 it was applied to whatever it was given.
+	if err := fragmentOf(base); err != nil {
+		return nil, err
+	}
+	if !patch.Base.IsNil() {
+		if made := base.ComputeC4ID(); made != patch.Base {
+			return nil, fmt.Errorf("%w: the patch names %s; the state it is applied to is %s", ErrPatchIDMismatch, patch.Base, made)
+		}
+	}
 	baseTree, err := buildPatchTree(base)
 	if err != nil {
 		return nil, err
@@ -578,6 +594,11 @@ func Diff(a, b Source) (*DiffResult, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to get manifest B: %w", err)
 	}
+	for _, m := range []*Manifest{manifestA, manifestB} {
+		if err := fragmentOf(m); err != nil {
+			return nil, err
+		}
+	}
 
 	result := &DiffResult{
 		Added:    NewManifest(),
@@ -666,6 +687,7 @@ func entriesEqual(a, b *Entry) bool {
 // PathList returns the entries' names, sorted: each entry's bare name, not
 // its full path, so a name used in two folders appears twice.
 func (m *Manifest) PathList() []string {
+	mustBeWhole(m)
 	paths := make([]string, 0, len(m.Entries))
 	for _, entry := range m.Entries {
 		paths = append(paths, entry.Name)
@@ -684,6 +706,7 @@ func (m *Manifest) PathList() []string {
 // none of the directories above them, so the written c4m read back at
 // other paths: under a file, under no directory, or under another one.
 func (m *Manifest) FilterByPath(pattern string) *Manifest {
+	mustBeWhole(m)
 	return m.keepWithAncestors(func(_ string, e *Entry) bool {
 		matched, _ := path.Match(pattern, e.Name)
 		return matched
@@ -698,6 +721,7 @@ func (m *Manifest) FilterByPath(pattern string) *Manifest {
 // Through 1.0.26 it matched the bare name, not the path ("shots/" gave the
 // folder line alone), and kept no directory above a match.
 func (m *Manifest) FilterByPrefix(prefix string) *Manifest {
+	mustBeWhole(m)
 	return m.keepWithAncestors(func(p string, _ *Entry) bool {
 		return strings.HasPrefix(p, prefix)
 	})
@@ -879,10 +903,13 @@ func (mc *ManifestCache) Get(id c4.ID) (*Manifest, error) {
 		return nil, fmt.Errorf("reading manifest: %w", err)
 	}
 
-	// Parse manifest
+	// Parse manifest. A fragment is not a manifest of a tree.
 	manifest, err := Unmarshal(buf.Bytes())
 	if err != nil {
 		return nil, fmt.Errorf("parsing manifest: %w", err)
+	}
+	if err := fragmentOf(manifest); err != nil {
+		return nil, err
 	}
 
 	// Cache it
