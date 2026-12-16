@@ -2,6 +2,58 @@
 
 ## Unreleased (1.0.28)
 
+### ⚠ A patch over a stored base no longer removes what it never named
+
+`c4 diff A.c4m B/` writes a patch whose first line is A's C4 ID, an
+external base read from the store. The store holds A as `c4 id -s` stored
+it: the root's one-level listing, each folder in it carried by reference
+(its line and C4 ID; its own listing a separate object). A section that
+changed something under such a folder was applied to the folder's line
+alone, so the section's children were taken for the folder's whole
+content. Measured on v1.0.27, with A holding `one.txt`, `two.txt` and
+`sub/s.txt`, and B changing `one.txt` and adding `sub/new.txt`:
+- `c4 patch d1.c4m D/`, D at exactly state A: rc 0, "2 created 1
+  removed", and `sub/s.txt` was gone; onto an empty folder, `sub/` had
+  only `new.txt`. Neither scanned as B;
+- with B removing `sub/r.txt` beside `sub/s.txt` instead: rc 0, "1
+  removed", and `sub/` had `r.txt`, the file the patch removed, and not
+  `s.txt`;
+- `c4 patch d1.c4m`, `c4 split`, `c4 cat -e` and `-r`, and the library's
+  `DecodeResolved` wrote `sub/` with B's size and C4 ID and one child
+  listed; `c4 log` counted one file added where two are; `reconcile.Plan`
+  given such a description built it the same way.
+The same patch appended after A's own full description resolved right.
+
+Now, wherever a chain is resolved over a base read from a store, a folder
+the base carries by reference has its listing read from the store by its
+C4 ID, checked against that ID, before a section changes anything under
+it, and so on down as far as the section reaches; a folder no section
+reaches stays one line, as before. Every reader above gives B: `c4 patch`
+of the patch onto A or onto an empty folder scans as B; the flattened form,
+`c4 split`'s before file and `c4 cat -r` list every child of every folder a
+section changed (here they are B's scan); `c4 log` counts what the section
+changed, building out both sides of such a folder from the store. A listing the store lacks, can't read, or holds under
+the wrong C4 ID refuses the resolve before anything is printed or
+changed, rc 1, naming the folder and its C4 ID: "c4m: unresolved external
+base: the folder sub/ (C4 ID …) is carried by reference and a patch
+section changes something under it, but its listing is not in the
+source". A folder carried by reference in a chain's own text, with no
+store to read from, is refused the same way where a section changes
+something under it.
+
+Two rules come with it, each a refusal or a derivation where a silent
+false claim stood:
+- a folder a section restates with a changed line and children under it
+  takes the size and C4 ID derived from what it holds once the section is
+  applied; its time is the line's, as stated. A line restated byte for
+  byte with children under it (breadth-first deepening) still stands as
+  stated, as the shared deepen vector requires;
+- a section that restates a folder by another C4 ID with nothing under
+  it, where the state lists that folder's children, is refused, naming
+  the folder: kept, the children would sit under a line naming others.
+  Over a folder carried by reference the line replaces the reference, as
+  before.
+
 ### ⚠ A patch made for one state and put after another is refused
 
 A patch section opens with a bare C4 ID naming the state it was made for.
