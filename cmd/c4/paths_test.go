@@ -60,32 +60,30 @@ func diffFixture(t *testing.T, bin string) string {
 	return diff
 }
 
-// TestPathsFromDiffPatch: `c4 diff a b | c4 paths` lists the changed
-// paths (adds, modifications, removals, nested), not escaped lines.
+// TestPathsFromDiffPatch: `c4 diff a b | c4 paths` is a fragment, the
+// section after a's description; with a's description in no store it is
+// refused, naming the base, from stdin and from a file, never listed as if
+// its section were the tree. Through 1.0.27 it listed the section's names
+// (adds, modifications, removals), rc 0. With the base stored it lists the
+// whole tree (TestPathsOfAFragmentIsTheWholeTree).
 func TestPathsFromDiffPatch(t *testing.T) {
 	bin := buildC4(t)
 	diff := diffFixture(t, bin)
+	base := strings.TrimSpace(strings.SplitN(diff, "\n", 2)[0])
 
 	out, stderr, code := runC4WithStdin(t, bin, diff, "paths")
-	if code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr)
-	}
-	want := "new.txt\nold/\nold/gone.txt\nsrc/\nsrc/main.go\nsrc/sub/\nsrc/sub/deep.txt\n"
-	if out != want {
-		t.Fatalf("diff | paths:\n got: %q\nwant: %q\ndiff input:\n%s", out, want, diff)
+	if code == 0 || out != "" || !strings.Contains(stderr, base) {
+		t.Fatalf("diff | paths: exit %d, stdout %q, stderr %q; want a refusal naming %s", code, out, stderr, base)
 	}
 
-	// Same result reading the patch from a file argument.
+	// Same reading the patch from a file argument.
 	p := filepath.Join(t.TempDir(), "d.c4m")
 	if err := os.WriteFile(p, []byte(diff), 0644); err != nil {
 		t.Fatal(err)
 	}
-	out2, stderr, code := runC4(t, bin, "paths", p)
-	if code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr)
-	}
-	if out2 != want {
-		t.Fatalf("paths <patch file>:\n got: %q\nwant: %q", out2, want)
+	out, stderr, code = runC4(t, bin, "paths", p)
+	if code == 0 || out != "" || !strings.Contains(stderr, base) {
+		t.Fatalf("paths <patch file>: exit %d, stdout %q, stderr %q; want a refusal naming %s", code, out, stderr, base)
 	}
 }
 

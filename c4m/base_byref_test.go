@@ -449,3 +449,36 @@ func TestFolderRestatedByAnotherIDOverAReferenceReplacesIt(t *testing.T) {
 	*subOf(t, want) = *subOf(t, b)
 	sameC4m(t, "the folder by reference", got, want)
 }
+
+// A folder of a stored base whose C4 ID names a stored fragment (a patch
+// over another base) has no listing; a section that changes something
+// under it is refused, naming the folder, as core's listing expander
+// refuses it: both ask listingform.Check what a listing is.
+func TestChainOverABaseWhoseFolderNamesAFragmentIsRefused(t *testing.T) {
+	_, _, src, d1 := fixtureD1(t)
+	fragID := src.put(d1)
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	base := NewManifest()
+	base.AddEntry(&Entry{Name: "odd/", Mode: os.ModeDir | 0o755, Timestamp: at, Size: -1, C4ID: fragID})
+	baseID := src.put(marshal(t, base))
+
+	patch := NewManifest()
+	patch.AddEntry(&Entry{Name: "odd/", Mode: os.ModeDir | 0o755, Timestamp: at, Size: -1, C4ID: fragID})
+	patch.AddEntry(&Entry{Name: "added.txt", Mode: 0o644, Timestamp: at, Size: 1, C4ID: c4.Identify(strings.NewReader("x")), Depth: 1})
+	var buf bytes.Buffer
+	if err := NewEncoder(&buf).EncodePatch(&PatchResult{OldID: baseID, Patch: patch}); err != nil {
+		t.Fatal(err)
+	}
+	m, err := DecodeResolved(&buf, src)
+	if err == nil {
+		t.Fatalf("resolved to\n%s", marshal(t, m))
+	}
+	if !errors.Is(err, ErrUnresolvedBase) {
+		t.Errorf("error does not wrap ErrUnresolvedBase: %v", err)
+	}
+	for _, want := range []string{"odd/", fragID.String(), "is a patch over a base, not a listing"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error does not say %q: %v", want, err)
+		}
+	}
+}
