@@ -12,7 +12,8 @@ changing `one.txt` and adding `sub/new.txt`: `reconcile.Plan` took the
 section for the whole tree, and Apply left the folder holding `one.txt`
 and `sub/new.txt`, `two.txt` and `sub/s.txt` removed, with no error. A
 caller that decodes with `Decode` and hands the result to the reconciler
-(c4sh's `cp` does) met it. Now Plan refuses such a target before anything
+(c4sh's `cp` did, through 1.0.26; since 1.0.27 c4sh refuses a c4m
+that names a base before it reaches the reconciler) met it. Now Plan refuses such a target before anything
 is planned or touched, with an error wrapping `c4m.ErrUnresolvedBase` that
 names the base; a target resolved with `c4m.DecodeResolved` or
 `c4m.ResolveBase` is planned as before. Every `c4 patch` form resolves
