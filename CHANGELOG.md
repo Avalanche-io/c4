@@ -175,13 +175,13 @@ there. Each run in another folder used another store. `C4_STORE='~/y'`
 (quoted, so the shell did not expand it) did the same.
 
 Now, in the config file and in `C4_STORE`, a leading `~/` (or `~` alone)
-is the home folder; `~user/…` is not expanded in either. A config file has no current folder, so any other
-value there that is neither an absolute path nor an `s3://` address is
-refused, naming the file and the value: "a store in the config file is an
-absolute path, a path under ~/, or an s3:// address". Every command that
-uses the store exits 1 with it, having made and stored nothing. In
-`C4_STORE` any other relative path is still relative to where the command
-runs.
+is the home folder; `~user/…` is not expanded in either. A config file has
+no current folder, so any other value there that is neither an absolute
+path nor an `s3://` address is refused, naming the file and the value: "a
+store in the config file is an absolute path, a path under ~/, or an s3://
+address". Every command that uses the store exits 1 with it, having made
+and stored nothing. In `C4_STORE` any other relative path is still
+relative to where the command runs.
 
 ### ⚠ `reconcile.Plan` refuses a target that still names its base
 
@@ -194,12 +194,12 @@ section for the whole tree, and Apply left the folder holding `one.txt`
 and `sub/new.txt`, `two.txt` and `sub/s.txt` removed, with no error. A
 caller that decodes with `Decode` and hands the result to the reconciler
 (c4sh's `cp` did, through 1.0.26; since 1.0.27 c4sh refuses a fragment
-before it reaches the reconciler) met it. Now Plan refuses such a target before anything
-is planned or touched, with an error wrapping `c4m.ErrUnresolvedBase` that
-names the base; a target resolved with `c4m.DecodeResolved` or
-`c4m.ResolveBase` is planned as before. Every `c4 patch` form resolves
-its target first and is unchanged, as c4py's and c4ts's reconcilers
-already refuse a base.
+before it reaches the reconciler) met it. Now Plan refuses such a target
+before anything is planned or touched, with an error wrapping
+`c4m.ErrUnresolvedBase` that names the base; a target resolved with
+`c4m.DecodeResolved` or `c4m.ResolveBase` is planned as before. Every `c4
+patch` form resolves its target first and is unchanged, as c4py's and
+c4ts's reconcilers already refuse a base.
 
 ### ⚠ A patch over a stored base no longer removes what it never named
 
@@ -228,41 +228,42 @@ the base carries by reference has its listing read from the store by its
 C4 ID, checked against that ID, before a section changes anything under
 it, and so on down as far as the section reaches; a folder no section
 reaches stays one line, as before. Every reader above gives B: `c4 patch`
-of the patch onto A or onto an empty folder scans as B; the flattened form,
-`c4 split`'s before file and `c4 cat -r` list every child of every folder a
-section changed (here they are B's scan); `c4 log` counts what the section
-changed, building out both sides of such a folder from the store. A listing the store lacks, can't read, or holds under
-the wrong C4 ID refuses the resolve before anything is printed or
-changed, rc 1, naming the folder and its C4 ID: "c4m: unresolved external
-base: the folder sub/ (C4 ID …) is carried by reference and a patch
-section changes something under it, but its listing is not in the
-source". A folder carried by reference in a chain's own text, with no
-store to read from, is refused the same way where a section changes
-something under it.
+of the patch onto A or onto an empty folder scans as B; the flattened
+form, `c4 split`'s before file and `c4 cat -r` list every child of every
+folder a section changed (here they are B's scan); `c4 log` counts what
+the section changed, building out both sides of such a folder from the
+store. A listing the store lacks, can't read, or holds under the wrong C4
+ID refuses the resolve before anything is printed or changed, rc 1, naming
+the folder and its C4 ID: "c4m: unresolved external base: the folder sub/
+(C4 ID …) is carried by reference and a patch section changes something
+under it, but its listing is not in the source". A folder carried by
+reference in a chain's own text, with no store to read from, is refused
+the same way where a section changes something under it.
 
 Two refusals come with it, each where a silent false claim stood:
 - a folder line a section adds or changes, with children under it, whose
   stated size or C4 ID its contents don't give once the section is
   applied, is refused, naming the folder, the stated values and the ones
   its contents give: a stated C4 ID is checked, never trusted, and never
-  filled in. Through 1.0.27 the line stood as stated. `c4 diff` writes
-  such a line when either side is a one-level description (`c4 cat` of a
-  stored C4 ID, every folder carried by reference), because it reads such
-  a folder as empty. Measured on v1.0.27 with A and B above, A1 and B1
-  their one-level descriptions, each applied with `c4 patch` onto an
-  empty folder: `c4 diff A.c4m B1.c4m` left `sub/` holding only `s.txt`;
-  the same after A's full description, and `c4 diff A1.c4m B/` over the
-  stored base, gave B, only because the resolver read the base's folder
-  as empty too; `c4 diff A1.c4m B/` after A's full description left `sub/`
-  holding only `new.txt`; all rc 0. Each of these is now refused, the
-  folder left as it was. A line restated byte for byte with children under it
-  (breadth-first deepening) still stands as stated, as the shared deepen
-  vector requires;
-- a section that restates a folder by another C4 ID with nothing under
-  it, where the state lists that folder's children, is refused, naming
-  the folder: kept, the children would sit under a line naming others.
-  Over a folder carried by reference the line replaces the reference, as
-  before. `c4 diff` of two one-level descriptions writes this line; after
+  filled in. Through 1.0.27 the line stood as stated. `c4 diff` 1.0.27
+  wrote such a line when either side was a one-level description (`c4 cat`
+  of a stored C4 ID, every folder carried by reference), because it read
+  such a folder as empty (fixed in this release: see "`c4 diff` with a
+  one-level description reads each folder it compares"). Measured on
+  v1.0.27 with A and B above, A1 and B1 their one-level descriptions, each
+  applied with `c4 patch` onto an empty folder: `c4 diff A.c4m B1.c4m`
+  left `sub/` holding only `s.txt`; the same after A's full description,
+  and `c4 diff A1.c4m B/` over the stored base, gave B, only because the
+  resolver read the base's folder as empty too; `c4 diff A1.c4m B/` after
+  A's full description left `sub/` holding only `new.txt`; all rc 0. Each
+  of these is now refused, the folder left as it was. A line restated byte
+  for byte with children under it (breadth-first deepening) still stands
+  as stated, as the shared deepen vector requires;
+- a section that restates a folder by another C4 ID with nothing under it,
+  where the state lists that folder's children, is refused, naming the
+  folder: kept, the children would sit under a line naming others. Over a
+  folder carried by reference the line replaces the reference, as before.
+  `c4 diff` 1.0.27 wrote this line from two one-level descriptions; after
   a full description it is refused, and over the stored base it resolves.
 
 ### ⚠ A patch made for one state and put after another is refused
@@ -546,30 +547,21 @@ Commands that write many C4 IDs gain the most: on 200,000 small files
 `c4 id` went from about 2.9 s to 2.4 s, with the same output. `Parse`
 changed separately; see the next entry.
 
-### Reading a C4 ID from text is about six times faster; every C4 ID is unchanged
+### Reading a C4 ID from text is about five times faster; every C4 ID reads to the same digest
 
 `Parse`, which reads a 90-character C4 ID back into its 64-byte digest,
 used `math/big`, multiplying the whole number by 58 once per digit. It
 now holds the number as seventeen 32-bit words and reads the 88 digits
 five at a time, multiplying by 58^5 per group, with no big-number
-arithmetic and no allocation: about 260 ns per C4 ID against 1,560 ns,
-and no allocations instead of four.
+arithmetic and no allocation: about 290 ns per C4 ID against 1,590 ns,
+and no allocations instead of four (measured on the final 1.0.28 code,
+which also makes the strict checks of "A C4 ID is parsed strictly"; they
+cost about 10 percent of that).
 
-Every input gives what it gave before: the same digest for every C4 ID,
-and the same error, with the same text, for a wrong length or a
-character outside the alphabet at the same position. A new test
-compares the two decoders on a million C4 IDs and a million random
-90-character strings (most above 2^512, some with a bad byte or random
-first two characters), and pins the bytes for the all-zero, all-ones and
-every single-bit C4 ID, for `c4` followed by 88 `z`, and the error for a
-bad character at every position. Every C4 ID in the shared test vectors
-and the CLI's test data reads to the same bytes with both.
-
-Two behaviours are kept exactly as they were, and are separate
-questions: a string whose number is above 2^512 is not refused, and
-keeps the 64 most significant bytes of the number; and the first two
-characters are not checked, since `Parse` reads characters 2 to 89
-only.
+Every C4 ID reads to the same digest as before. A test compares the
+decoder with the old one on a million C4 IDs, and pins the bytes for the
+all-zero, all-ones and every single-bit C4 ID. What `Parse` refuses
+changed in this release, separately: see "A C4 ID is parsed strictly".
 
 Commands that read many C4 IDs gain the most: on wide trees `c4 merge`,
 `c4 intersect` and the normaliser (`c4 id FILE.c4m`) took 24 to 37
