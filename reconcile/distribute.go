@@ -12,6 +12,8 @@ import (
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/identify"
+	"github.com/Avalanche-io/c4/internal/keep"
 	"github.com/Avalanche-io/c4/scan"
 	"github.com/Avalanche-io/c4/store"
 )
@@ -76,6 +78,14 @@ type TargetResult struct {
 // an error in every target: "couldn't be stored as scanned". A link is
 // made in each folder target as the scan recorded it; a link to a file
 // also gives store targets the bytes it opens to, as c4 id -s stores them.
+//
+// Distribute writes over no file whose bytes would be lost (keep.Lost): a
+// regular file a folder target holds where the source has a file, holding
+// other bytes that no file in the source holds, or that can't be read.
+// Every folder target is read before any target is written, and one such
+// file refuses the whole copy, naming each, with no target written. A
+// caller that wants such files replaced keeps their bytes and clears those
+// paths first. Through 1.0.27 they were written over with no copy kept.
 func Distribute(srcPath string, targets ...Target) (*DistributeResult, error) {
 	srcPath, err := filepath.Abs(srcPath)
 	if err != nil {
@@ -109,6 +119,9 @@ func Distribute(srcPath string, targets ...Target) (*DistributeResult, error) {
 		case StoreTarget:
 			storeTargets = append(storeTargets, i)
 		}
+	}
+	if lost := lostInTargets(manifest, targets, dirTargets); len(lost) > 0 {
+		return nil, lostError(lost)
 	}
 	fail := func(i int, err error) { results[i].Errors = append(results[i].Errors, err) }
 	failAll := func(err error) {
@@ -333,4 +346,53 @@ func (e *untakenError) Error() string {
 		noun = "entry"
 	}
 	return fmt.Sprintf("%s: %d %s couldn't be read: %s; no target was touched", e.Source, len(e.Paths), noun, list)
+}
+
+// lostInTargets lists, sorted, each regular file a folder target holds
+// where the source (m, its scan) has a file, whose bytes would be lost if
+// it were written over: bytes no file in the source holds (keep.Lost), or
+// bytes that can't be read. A file already holding its source file's bytes
+// loses nothing.
+func lostInTargets(m *c4m.Manifest, targets []Target, dirTargets []int) []string {
+	if len(dirTargets) == 0 {
+		return nil
+	}
+	inSource := keep.TargetIDs(m.Entries)
+	var lost []string
+	for rel, e := range c4m.EntryPaths(m.Entries) {
+		if e.IsDir() || e.Target != "" {
+			continue
+		}
+		for _, i := range dirTargets {
+			p := filepath.Join(targets[i].(DirTarget).Path, filepath.FromSlash(rel))
+			info, err := os.Lstat(p)
+			if err != nil || !info.Mode().IsRegular() {
+				continue
+			}
+			var id c4.ID
+			if f, err := os.Open(p); err == nil {
+				id, _ = identify.Reader(f) // the nil ID when the read fails
+				f.Close()
+			}
+			if keep.Lost(id, inSource) {
+				lost = append(lost, p)
+			}
+		}
+	}
+	sort.Strings(lost)
+	return lost
+}
+
+// lostError names the files Distribute would lose (the first five, then
+// how many more).
+func lostError(lost []string) error {
+	names, more := lost, ""
+	if len(names) > 5 {
+		names, more = names[:5], fmt.Sprintf(" and %d more", len(lost)-5)
+	}
+	what := "1 file"
+	if len(lost) != 1 {
+		what = fmt.Sprintf("%d files", len(lost))
+	}
+	return fmt.Errorf("reconcile: the bytes of %s a target holds would be written over with no copy left (the source holds them nowhere), so no target was written: %s%s", what, strings.Join(names, ", "), more)
 }
