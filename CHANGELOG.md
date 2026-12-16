@@ -298,6 +298,29 @@ each), and the commands still exit 1 with "Error writing output" when
 standard output or a file can't take the c4m. What reaches a destination
 that fails part way is still a prefix of the c4m.
 
+### The store question is asked only on a terminal
+
+With no store configured, a command that needs one (`c4 id -s`, the bare
+`c4 DIR/`, `c4 patch`) asks "No content store configured. Create
+~/.c4/store? [Y/n]" when someone can answer. In 1.0.27 the test for that
+took any character device for a terminal, so with stdin at /dev/null
+(cron, launchd, an agent) the question was printed, then an empty line,
+right above the command's own refusal or result. Now the terminal's
+settings are read (macOS, Linux, FreeBSD, Windows), /dev/null is not a
+terminal, and the question is not printed there; the rest of stderr, the
+output and the exit code are what they were, and nothing is created. On a
+terminal the question is asked as before.
+
+### `c4 id -q`'s notice names the description ID
+
+`c4 id -q` prints nothing on 1.0.x and says so on stderr. In 1.0.27 the
+notice said the ID was "the stored: line of c4 id -s". That line is the
+byte ID of the nested c4m, which for any tree with a subfolder is not the
+description ID that `c4 diff` and `c4 log` show. The notice now names the
+description ID (the C4 ID of the root's one-level listing) and the
+command that prints it, `c4 id PATH | grep -v '^ ' | c4 -x`, and says the
+stored: line is another ID. Only the wording changed.
+
 ## v1.0.27
 
 ### Merge, intersect, the filters and the `-S` fold no longer slow quadratically on wide trees
