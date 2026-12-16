@@ -317,9 +317,9 @@ with `ErrInvalidEntry`.
 **The cost.** Each checkpoint hashes the state's top-level listing,
 after passes over its entries for null sizes and the top level. It no
 longer pays for a copy: `ComputeC4ID` now copies the manifest only when a
-folder size is null, and its output is unchanged. Measured against
-v1.0.27 on chains built with `c4 diff >>`, the two builds alternating,
-mean of 3 to 5 runs, two sessions:
+folder size is null, and its output is unchanged. Measured when the check
+was added, that change against v1.0.27, on chains built with `c4 diff >>`,
+the two builds alternating, mean of 3 to 5 runs, two sessions:
 
 | chain                     | `c4 id chain.c4m` | `c4 patch chain.c4m` |
 | ------------------------- | ----------------- | -------------------- |
