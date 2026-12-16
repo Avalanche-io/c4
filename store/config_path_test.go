@@ -163,7 +163,7 @@ func TestEnvStoreBareTildeAndTildeUser(t *testing.T) {
 	emptyFolder(t, cwd)
 
 	_, cwd = configPathFixture(t, "~other/s")
-	if got := rootOf(t); got != "~other/s" {
+	if got := rootOf(t); got != filepath.FromSlash("~other/s") {
 		t.Errorf("C4_STORE=~other/s opens %s, want it as given", got)
 	}
 	if info, err := os.Stat(filepath.Join(cwd, "~other", "s")); err != nil || !info.IsDir() {
