@@ -165,6 +165,21 @@ decoded and encoded now keeps its first line (the shared changeset
 vector's README says so). The `c4` CLI turns any such panic into exit 1
 with the message.
 
+**Added after the release (2026-12-17), a case these notes missed:
+`c4m.ApplyPatch` on a one-level base panics where 1.0.27 dropped a
+folder's other children.** Given a base whose folders are carried by
+reference (each its line and C4 ID with nothing listed under it, as
+`c4 cat ID` prints a stored description) and a patch that changes
+something under one of them, `ApplyPatch` through 1.0.27 took the patch's
+entries for the folder's whole content: with `sub/` holding `s.txt` and a
+patch adding `sub/new.txt`, it returned `sub/` holding only `new.txt`,
+`s.txt` silently gone. From 1.0.28 it has no listing to read, so it
+panics with an error wrapping `c4m.ErrUnresolvedBase` that names the
+folder and its C4 ID. **Your code:** resolve the base with its listings
+from a store before applying (`c4m.DecodeResolved`, `c4m.ResolveBase`),
+or build it from a description that lists every folder's children.
+(Measured with a program calling the library on v1.0.27 and v1.0.28.)
+
 ### ⚠ A store path in the config file: `~/` is the home folder, and a relative path is refused
 
 Measured on v1.0.27, with a fresh home and the command run in another
