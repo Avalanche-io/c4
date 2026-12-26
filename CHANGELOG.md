@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.0.29
+
+### Copying an empty folder makes the folder
+
+Through 1.0.28, `c4 patch EMPTY/ new/` and `c4 patch empty.c4m new/` printed
+"Reconciled new/:", exit 0, and made no `new/`. The destination was made only
+as the parent of something written into it. `reconcile.Apply` and
+`reconcile.Distribute` did the same, and so did `c4sh cp EMPTY/ x.c4m: new/`,
+which calls Distribute.
+
+Now the destination folder exists after the run, with any missing parents,
+whatever the description holds. It is made as it always was for a folder with
+contents: at the platform's default mode, with the time of the run, since a
+c4m describes what is in a folder and not the folder itself. A destination
+that already exists is left as it is, and a dry run makes nothing.
+
+If you call `reconcile.Distribute`: a folder target that can't be made now
+carries that one error in its `TargetResult.Errors`, and nothing is copied
+to it. It used to carry the same failure once for every file and folder in
+the source. Your other targets are copied as before.
+
 ## v1.0.28
 
 ### ⚠ `c4 diff -s` and `c4 patch -s` with no store refuse; `c4 patch` says when nothing was stored

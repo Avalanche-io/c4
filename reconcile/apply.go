@@ -18,8 +18,17 @@ import (
 	"github.com/Avalanche-io/c4/store"
 )
 
+// makeRoot makes the folder a run writes into, with any missing parents, at
+// the platform's default mode; one that is already there is left alone. The
+// root is not a line of the description, so it takes no mode or time from
+// one: a root made here has the time of the run. Through 1.0.28 the root
+// was made only as the parent of something written into it, so a
+// description of an empty folder made nothing, without a word.
+func makeRoot(dir string) error { return os.MkdirAll(dir, 0755) }
+
 // Apply executes the plan against the filesystem.
 // Each operation checks if already done before executing (idempotent).
+// dirPath exists afterwards, even when the plan has no operations.
 func (r *Reconciler) Apply(plan *Plan, dirPath string) (*Result, error) {
 	dirPath, err := filepath.Abs(dirPath)
 	if err != nil {
@@ -37,6 +46,12 @@ func (r *Reconciler) Apply(plan *Plan, dirPath string) (*Result, error) {
 	if !r.dryRun && r.storeRemovals == nil && !r.withoutKeeping {
 		if lost := r.unkept(plan); len(lost) > 0 {
 			return nil, unkeptError(lost)
+		}
+	}
+
+	if !r.dryRun {
+		if err := makeRoot(dirPath); err != nil {
+			return nil, err
 		}
 	}
 

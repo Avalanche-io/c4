@@ -86,6 +86,10 @@ type TargetResult struct {
 // file refuses the whole copy, naming each, with no target written. A
 // caller that wants such files replaced keeps their bytes and clears those
 // paths first. Through 1.0.27 they were written over with no copy kept.
+//
+// Every folder target exists afterwards, even for an empty source
+// (makeRoot). One that can't be made is that target's error, and nothing
+// is copied to it.
 func Distribute(srcPath string, targets ...Target) (*DistributeResult, error) {
 	srcPath, err := filepath.Abs(srcPath)
 	if err != nil {
@@ -132,6 +136,16 @@ func Distribute(srcPath string, targets ...Target) (*DistributeResult, error) {
 	dirPath := func(i int, rel string) string {
 		return filepath.Join(targets[i].(DirTarget).Path, filepath.FromSlash(rel))
 	}
+
+	made := dirTargets[:0]
+	for _, i := range dirTargets {
+		if err := makeRoot(targets[i].(DirTarget).Path); err != nil {
+			fail(i, err)
+			continue
+		}
+		made = append(made, i)
+	}
+	dirTargets = made
 
 	var dirs []string
 	dirEntries := map[string]*c4m.Entry{}
