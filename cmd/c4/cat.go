@@ -141,13 +141,13 @@ func catFromStore(s store.Store, id c4.ID, ergonomic, recursive bool) {
 	}
 }
 
-// fatalOpen ends cat for an object the store could not open. "Not found"
+// fatalOpen ends cat for an object the store could not open. "Not local"
 // is said only when the store reports the object absent; any other failure
 // (a shard it can't read, say) is printed as the store gave it. Through
 // 1.0.26 every failure read "content not found".
 func fatalOpen(id c4.ID, err error) {
 	if errors.Is(err, fs.ErrNotExist) {
-		fatalf("Error: content not found for %s", id)
+		fatalf("Error: not local: %s", id)
 	}
 	fatalf("Error: can't read %s from the store: %v", id, err)
 }
@@ -237,7 +237,7 @@ func expandIfRecord(m *c4m.Manifest, s store.Store) (*c4m.Manifest, []listings.M
 // 1.0.23); callers that need the whole tree exit 1.
 func reportPartialTree(missing []listings.Missing) bool {
 	for _, mr := range missing {
-		fmt.Fprintf(os.Stderr, "partial: %s listing %s %s\n", mr.Path, mr.ID, mr.Why)
+		fmt.Fprintf(os.Stderr, "partial: %s\n", listingLine(mr))
 	}
 	return len(missing) > 0
 }
@@ -245,10 +245,10 @@ func reportPartialTree(missing []listings.Missing) bool {
 // requireCompleteTree exits 1 when a tree the verb must have in full has
 // missing listings, naming each of them.
 func requireCompleteTree(what string, missing []listings.Missing) {
-	if !reportPartialTree(missing) {
+	if len(missing) == 0 {
 		return
 	}
-	fatalf("Error: %s is incomplete in the store: %d listing(s) missing (see partial: lines above)", what, len(missing))
+	refuseIncomplete(what, missing)
 }
 
 // parseShown parses data as cat -e and -r show it, or returns nil when it

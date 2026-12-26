@@ -67,6 +67,13 @@ func runIntersectID(args []string) {
 	aManifest := resolveManifestOrDir(fs.args[0], mode)
 	bManifest := resolveManifestOrDir(fs.args[1], mode)
 
+	// A file anywhere in one side can match a file anywhere in the other,
+	// so both are needed whole. Through 1.0.28 the files of a folder
+	// carried by reference matched nothing, exit 0, with nothing said.
+	src := &lazyStore{}
+	aManifest = wholeForIntersect(fs.args[0], aManifest, src)
+	bManifest = wholeForIntersect(fs.args[1], bManifest, src)
+
 	// Build set of C4 IDs from manifest A.
 	idSet := make(map[c4.ID]bool)
 	for _, e := range aManifest.Entries {
@@ -107,9 +114,67 @@ func runIntersectPath(args []string) {
 	aManifest := resolveManifestOrDir(fs.args[0], mode)
 	bManifest := resolveManifestOrDir(fs.args[1], mode)
 
-	if err := c4m.NewEncoder(os.Stdout).Encode(intersection(aManifest, bManifest, namedPaths(aManifest))); err != nil {
+	// What a folder the first argument carries by reference holds is what
+	// it names there, so its listing is needed; the second's is needed
+	// where the first names something in it. Through 1.0.28 the first's
+	// came out as an empty folder, and what was named in the second's was
+	// not found, both exit 0, with nothing said.
+	aManifest, bManifest = readListings(aManifest, bManifest, func(sd side) bool {
+		return !sd.second || carriedByReference(sd.otherM, sd.other) || len(sd.otherM.Children(sd.other)) > 0
+	})
+
+	if err := c4m.NewEncoder(os.Stdout).Encode(intersection(aManifest, bManifest, namedIn(aManifest, bManifest))); err != nil {
 		fatalf("Error writing output: %v", err)
 	}
+}
+
+// wholeForIntersect returns m, read from arg, with every folder it carries
+// by reference built from its listing in the store, or refuses, naming each
+// one that couldn't be read, with nothing on stdout.
+func wholeForIntersect(arg string, m *c4m.Manifest, src *lazyStore) *c4m.Manifest {
+	if byReferenceCount(m) == 0 {
+		return m
+	}
+	whole, missing, err := listings.Expand(m, src, nil)
+	if err != nil {
+		fatalf("Error: %s: %v", arg, err)
+	}
+	if len(missing) > 0 {
+		what := arg
+		if arg == "-" {
+			what = "the c4m on stdin"
+		}
+		refuseIncomplete(what, missing)
+	}
+	return whole
+}
+
+// namedIn is the set of b's paths a names (namedPaths), and every path of
+// b at or under a folder the two have by one C4 ID, the empty folder's
+// aside: an intersection by path keeps such a folder as b states it,
+// whichever side carries it by reference, and reads nothing for it.
+func namedIn(a, b *c4m.Manifest) map[string]bool {
+	named := namedPaths(a)
+	aPaths, bPaths := c4m.EntryPaths(a.Entries), c4m.EntryPaths(b.Entries)
+	same := make(map[string]bool)
+	for p, e := range bPaths {
+		o := aPaths[p]
+		if o != nil && e.IsDir() && o.IsDir() && !e.C4ID.IsNil() && e.C4ID != emptyListing && e.C4ID == o.C4ID {
+			same[p] = true
+		}
+	}
+	if len(same) == 0 {
+		return named
+	}
+	for p := range bPaths {
+		for q := p; q != ""; q = parentPath(q) {
+			if same[q] {
+				named[p] = true
+				break
+			}
+		}
+	}
+	return named
 }
 
 // namedPaths is the set of paths a names: each file, link or range it
@@ -144,6 +209,9 @@ func namedPaths(a *c4m.Manifest) map[string]bool {
 // is an empty folder, size 0 with the empty listing's C4 ID. A path b
 // lacks is not in the result, a folded range is kept only when named
 // whole, with its ID list, and keeping nothing gives the empty c4m.
+//
+// A kept folder that b carries by reference, and that is one folder with
+// a's by C4 ID, is b's line, whole.
 func intersection(a, b *c4m.Manifest, keep map[string]bool) *c4m.Manifest {
 	present := make(map[string]bool)
 	for p := range c4m.EntryPaths(b.Entries) {
@@ -187,8 +255,8 @@ func intersection(a, b *c4m.Manifest, keep map[string]bool) *c4m.Manifest {
 	}
 	// Every folder, empty ones included, is derived from what the result
 	// holds, deepest first, so each listing is read with its children's
-	// final lines. In an intersection every folder lists all it holds
-	// (none is carried by reference), so its C4 ID is that of its listing,
+	// final lines. In an intersection every folder lists all it holds (but
+	// one kept as b's line, by reference), so its C4 ID is that of its listing,
 	// stated before Rederive derives the size: a folder left with nothing
 	// is size 0 with the empty listing's C4 ID. Rederive alone keeps a
 	// childless folder's stated size, as it must for a folder carried by
@@ -196,6 +264,9 @@ func intersection(a, b *c4m.Manifest, keep map[string]bool) *c4m.Manifest {
 	// known; it does not enter its own ID or size, only its parent's.
 	for _, sp := range listings.Spans(result, func(int, listings.Span) bool { return true }) {
 		dir := result.Entries[sp.Start]
+		if in := from[dir]; carriedByReference(b, in[0]) && in[1] != nil && in[1].C4ID == in[0].C4ID {
+			continue // one folder with a's, kept as b's line
+		}
 		_, dir.C4ID = listings.Record(result, dir)
 		listings.Rederive(result, sp)
 		in := from[dir]

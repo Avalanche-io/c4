@@ -2,6 +2,57 @@
 
 ## v1.0.29
 
+### ⚠ `c4 intersect` missed the files of a folder given as one line
+
+**Local work needs nothing new.** `c4 id -s` stores every folder's listing,
+and these commands now read the ones they need and say nothing.
+
+A c4m can hold a folder as one line, with its C4 ID and nothing listed under
+it, as `c4 cat ID` prints a stored description. In every release through
+1.0.28, exit 0 and with nothing said:
+
+- `c4 intersect id` matched none of the files in such a folder;
+- `c4 intersect path` didn't find a file named inside one, and gave one in
+  its first argument as an empty folder;
+- `c4 explain diff` of two trees that differed only inside such a folder
+  said "No differences.";
+- `c4 explain` and `c4 log` left its files out of their counts, so
+  `c4 explain patch` could say 1 file where `c4 patch` made 5.
+
+Each now gives what it gives for the whole description. `c4 explain patch`
+also names the store in use; it always printed `~/.c4/store`. `c4 explain
+diff` lists files by path; their order used to change from run to run.
+
+### What isn't local yet is said in the same words everywhere
+
+A c4m that came from elsewhere can arrive ahead of what it names, in two
+ways that used to read alike. If a folder's **listing** isn't here, the
+description is not complete here. If only file **content** isn't here, the
+description is complete, and only making the files needs the bytes: `c4 id`,
+`diff`, `merge` and `intersect` never do. A store that can't be read is a
+third thing, an error. `c4 explain` of a c4m now begins by saying which:
+
+```
+tree.c4m is complete here: 5 files in 2 folders. All content is local.
+tree.c4m is complete here: 5 files in 2 folders. The content of 5 files is not local.
+tree.c4m is not complete here: 1 of 2 folder listings is not local. 4 files listed so far; the content of 3 is not local.
+```
+
+**If a script matches these messages, change it.** They are on stderr, and
+exit codes are as they were.
+
+| Command                      | 1.0.28                                                                         | now                                             |
+| ---------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------- |
+| `c4 patch`, a listing        | `Missing content for 1 entries:` and `the listing of sub/ (c4…): not in store` | `sub/: listing not local: c4…`                  |
+| `c4 patch`, content          | `Missing content for 1 entries:` and `c4…`                                     | `sub/b: content not local: c4…`                 |
+| `c4 patch`, a range's frames | `Missing content for 1 entries:` and `the ID list of f.[1-3].exr (c4…)`        | `f.[1-3].exr: listing not local: c4…`           |
+| `c4 cat ID`                  | `Error: content not found for c4…`                                             | `Error: not local: c4…`                         |
+| `c4 cat -r`                  | `partial: sub/ listing c4… not in store`                                       | `partial: sub/: listing not local: c4…`         |
+| `c4 patch -r`, `c4 diff -r`  | `Error: … manifest c4… not found in store`                                     | `Error: … is not local: c4…`                    |
+| `c4 explain patch` (stdout)  | `Store: … (all content available)`, `Missing: 1 file …`                        | the first line above, and `Not local: 1 file …` |
+
+"Not local" is said only of something the store reports it doesn't have.
+
 ### ⚠ `c4 merge` left out the files of a folder given as one line
 
 **Local work needs nothing new.** `c4 id -s` stores every folder's listing,

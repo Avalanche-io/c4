@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 
 	"github.com/Avalanche-io/c4"
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/listings"
 	"github.com/Avalanche-io/c4/reconcile"
 	"github.com/Avalanche-io/c4/scan"
 	"github.com/Avalanche-io/c4/store"
@@ -84,6 +86,15 @@ func runExplainID(args []string) {
 		}
 	}
 
+	if !info.IsDir() {
+		// A c4m says what it describes; whether that is all here comes
+		// first. A folder's own files are.
+		s := openConfiguredStoreOrExit()
+		var missing []listings.Missing
+		m, missing = expandListings(m, s, nil)
+		fmt.Println(stateOf(label, m, missing, func(id c4.ID) bool { return s != nil && s.Has(id) }))
+	}
+
 	files, dirs, totalSize := manifestStats(m)
 	fmt.Printf("Scanning %s: %s in %s (%s)\n", label,
 		pluralize(files, "file"), pluralize(dirs, "directory", "directories"),
@@ -115,12 +126,30 @@ func runExplainDiff(args []string) {
 	oldArg, newArg := fs.args[0], fs.args[1]
 	oldManifest, newManifest := smartResolve(oldArg, newArg, mode)
 
+	// The listings the comparison needs are read, or explain stops, as
+	// c4 diff does. The rest (a folder alike on both sides, or on one side
+	// only) are read to be counted. Through 1.0.28 the files of a folder
+	// given as one line were left out, and two trees that differed only
+	// inside one had "No differences".
+	oldManifest, newManifest = readComparedListings(oldManifest, newManifest)
+	var unlisted []listings.Missing
+	for _, m := range []**c4m.Manifest{&oldManifest, &newManifest} {
+		if byReferenceCount(*m) == 0 {
+			continue
+		}
+		whole, missing := expandListings(*m, storeOrUnopened(), nil)
+		*m, unlisted = whole, append(unlisted, missing...)
+	}
+
 	oldFiles, _, _ := manifestStats(oldManifest)
 	newFiles, _, _ := manifestStats(newManifest)
 
 	fmt.Printf("Comparing %s (%s) against %s (%s):\n",
 		oldArg, pluralize(oldFiles, "file"),
 		newArg, pluralize(newFiles, "file"))
+	for _, m := range unlisted {
+		fmt.Printf("  not counted: %s\n", listingLine(m))
+	}
 
 	// Build path-keyed maps for detailed comparison.
 	oldMap := make(map[string]*c4m.Entry)
@@ -167,6 +196,12 @@ func runExplainDiff(args []string) {
 			removed = append(removed, simpleEntry{path, oe.Size})
 		}
 	}
+
+	// By path, so one comparison reads the same every time. Through 1.0.28
+	// the files came in a different order on each run.
+	sort.Slice(modified, func(i, j int) bool { return modified[i].path < modified[j].path })
+	sort.Slice(added, func(i, j int) bool { return added[i].path < added[j].path })
+	sort.Slice(removed, func(i, j int) bool { return removed[i].path < removed[j].path })
 
 	fmt.Println()
 
@@ -222,10 +257,16 @@ func runExplainPatch(args []string) {
 
 	targetArg := fs.args[0]
 	targetManifest := resolveManifestOrDir(targetArg, mode)
-	targetFiles, _, targetSize := manifestStats(targetManifest)
+	isC4m := !isDirectory(targetArg)
 
 	// Single arg: describe the manifest without reconciliation.
 	if len(fs.args) == 1 {
+		if isC4m {
+			var missing []listings.Missing
+			targetManifest, missing = expandListings(targetManifest, s, nil)
+			fmt.Println(stateOf(targetArg, targetManifest, missing, func(id c4.ID) bool { return s != nil && s.Has(id) }))
+		}
+		targetFiles, _, targetSize := manifestStats(targetManifest)
 		fmt.Printf("Target: %s (%s, %s)\n", targetArg,
 			pluralize(targetFiles, "file"), formatBytes(targetSize))
 		fmt.Println()
@@ -242,6 +283,46 @@ func runExplainPatch(args []string) {
 		destManifest = scanDest(destArg, "") // every file hashed; the target is never an implicit guide
 	} else {
 		destManifest = c4m.NewManifest()
+	}
+
+	// A folder given as one line is counted by what it holds, as c4 patch
+	// builds it. A listing neither the destination nor the store has stops
+	// explain as it stops patch, after saying how far the c4m is here.
+	// Through 1.0.28 the folder's files were left out of every count.
+	whole, unlisted := expandListings(targetManifest, s, destBy(destManifest))
+	if len(unlisted) > 0 {
+		fmt.Println(stateOf(targetArg, whole, unlisted, func(id c4.ID) bool { return s != nil && s.Has(id) }))
+		refuseIncomplete("this description", unlisted)
+	}
+	targetManifest = whole
+
+	// What the plan patch would make lacks, from the same sources, so
+	// explain never refuses what patch accepts. Content the destination
+	// already holds under another name counts as local (patch moves it), as
+	// does the store and any --source path.
+	opts := []reconcile.Option{
+		reconcile.WithTrustedMetadata(true),
+		reconcile.WithSource(reconcile.NewDirSource(destManifest, destArg)),
+	}
+	if s != nil {
+		opts = append(opts, reconcile.WithSource(s))
+	}
+	for _, src := range *sources {
+		if isDirectory(src) {
+			srcManifest := resolveManifestOrDir(src, scan.ModeFull)
+			opts = append(opts, reconcile.WithSource(reconcile.NewDirSource(srcManifest, src)))
+		}
+	}
+	plan, err := reconcile.New(opts...).Plan(targetManifest, destArg)
+	if err != nil {
+		fatalf("Error planning reconciliation: %v", err)
+	}
+	missing := make(map[c4.ID]bool, len(plan.Missing))
+	for _, id := range plan.Missing {
+		missing[id] = true
+	}
+	if isC4m {
+		fmt.Println(stateOf(targetArg, targetManifest, nil, func(id c4.ID) bool { return !missing[id] }))
 	}
 
 	fmt.Printf("Reconciling %s to match %s:\n", destArg, targetArg)
@@ -306,31 +387,6 @@ func runExplainPatch(args []string) {
 		fmt.Println("  Already up to date — nothing to do.")
 	}
 
-	// Content check: the plan patch itself would make, from the same
-	// sources, so explain never refuses what patch accepts. Content the
-	// destination already holds under another name counts (patch moves
-	// it), as does the store and any --source path.
-	opts := []reconcile.Option{
-		reconcile.WithTrustedMetadata(true),
-		reconcile.WithSource(reconcile.NewDirSource(destManifest, destArg)),
-	}
-	if s != nil {
-		opts = append(opts, reconcile.WithSource(s))
-	}
-	for _, src := range *sources {
-		if isDirectory(src) {
-			srcManifest := resolveManifestOrDir(src, scan.ModeFull)
-			opts = append(opts, reconcile.WithSource(reconcile.NewDirSource(srcManifest, src)))
-		}
-	}
-	plan, err := reconcile.New(opts...).Plan(targetManifest, destArg)
-	if err != nil {
-		fatalf("Error planning reconciliation: %v", err)
-	}
-	missing := make(map[c4.ID]bool, len(plan.Missing))
-	for _, id := range plan.Missing {
-		missing[id] = true
-	}
 	var missingCount int
 	var missingSize int64
 	for _, te := range targetMap {
@@ -344,18 +400,13 @@ func runExplainPatch(args []string) {
 	}
 
 	fmt.Println()
-	switch {
-	case s == nil && missingCount == 0:
-		fmt.Println("Store: not configured (all content available)")
-	case s == nil:
+	if s == nil {
 		fmt.Println("Store: not configured")
-	case missingCount == 0:
-		fmt.Printf("Store: %s (all content available)\n", store.DefaultStorePath())
-	default:
-		fmt.Printf("Store: %s\n", store.DefaultStorePath())
+	} else {
+		fmt.Printf("Store: %s\n", storeName(s))
 	}
 	if missingCount > 0 {
-		fmt.Printf("Missing: %s (%s) — not in store, in %s, or in a --source\n",
+		fmt.Printf("Not local: %s (%s), looked for in the store, in %s and in any --source\n",
 			pluralize(missingCount, "file"), formatBytes(missingSize), destArg)
 	}
 
@@ -363,6 +414,30 @@ func runExplainPatch(args []string) {
 		fmt.Println()
 		fmt.Println("Run without 'explain' to apply.")
 	}
+}
+
+// storeName names the store s for a person: a local store by its folder,
+// any other by the setting that configured it. Through 1.0.28 explain
+// printed the default store's path whichever store was configured.
+func storeName(s store.Store) string {
+	if t, ok := s.(interface{ Root() string }); ok {
+		return t.Root()
+	}
+	if v := os.Getenv("C4_STORE"); v != "" {
+		return v
+	}
+	return "the stores in ~/.c4/config"
+}
+
+// byReferenceCount is how many folders m carries by reference.
+func byReferenceCount(m *c4m.Manifest) int {
+	n := 0
+	for _, e := range m.Entries {
+		if carriedByReference(m, e) {
+			n++
+		}
+	}
+	return n
 }
 
 // manifestStats returns file count, directory count, and total file size.

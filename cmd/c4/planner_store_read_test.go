@@ -15,11 +15,11 @@ import (
 
 // c4 patch tells content a store lacks from content it can't read. Each
 // state is a real run of c4 patch on a target needing new.txt, on a folder
-// store and on a local fake S3 (loopback only): absent is "Missing content",
+// store and on a local fake S3 (loopback only): absent is "content not local",
 // present is written, and a store that can't be read refuses the run
 // before anything changes, naming the C4 ID and the store's own error.
 // Through 1.0.26, an unreadable store was
-// reported as "Missing content", and an object whose read the store
+// reported as missing content, and an object whose read the store
 // refused after saying it held it failed in Apply as "file does not exist".
 
 // readFakeS3 stores PUTs and serves HEAD and GET; an object whose key ends
@@ -169,8 +169,8 @@ func expectRead(t *testing.T, state, id, dst string, stderr string, code int, re
 	written := statErr == nil
 	switch state {
 	case "absent":
-		if code != 1 || !strings.Contains(stderr, "Missing content for 1 entries") || !strings.Contains(stderr, id) {
-			t.Errorf("absent: rc %d, want 1 with \"Missing content for 1 entries\" naming %s:\n%s", code, id, stderr)
+		if code != 1 || !strings.Contains(stderr, ": content not local: "+id+"\n") {
+			t.Errorf("absent: rc %d, want 1 with \"content not local\" naming %s:\n%s", code, id, stderr)
 		}
 		if strings.Contains(stderr, "can't read") {
 			t.Errorf("absent: content no store holds reported as unreadable:\n%s", stderr)
@@ -184,7 +184,7 @@ func expectRead(t *testing.T, state, id, dst string, stderr string, code int, re
 		if code != 1 || !strings.Contains(stderr, id) || !strings.Contains(stderr, realErr) {
 			t.Errorf("unreadable: rc %d, want 1 naming %s and %q:\n%s", code, id, realErr, stderr)
 		}
-		if strings.Contains(stderr, "Missing content") {
+		if strings.Contains(stderr, "not local") {
 			t.Errorf("unreadable: a store that couldn't be read reported as lacking the content:\n%s", stderr)
 		}
 	}

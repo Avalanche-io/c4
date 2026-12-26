@@ -116,7 +116,7 @@ func runDiffReverse(changesetPath, dirPath string, mode scan.ScanMode, ergonomic
 		data, err = readVerified(s, oldID)
 	}
 	if s == nil || errors.Is(err, fs.ErrNotExist) {
-		fatalf("Error: pre-patch manifest %s not found in store\n"+
+		fatalf("Error: the description from before the patch is not local: %s\n"+
 			"Was the original patch run with -s?", oldID)
 	}
 	if err != nil {
@@ -152,6 +152,21 @@ func runDiffReverse(changesetPath, dirPath string, mode scan.ScanMode, ergonomic
 // side's folder as added or removed, and through 1.0.28 by merge, whose result
 // lacked every file in it, both exit 0.
 func readComparedListings(oldM, newM *c4m.Manifest) (*c4m.Manifest, *c4m.Manifest) {
+	return readListings(oldM, newM, func(side) bool { return true })
+}
+
+// side is one of the two lines readListings meets for a folder: e in m,
+// with other in otherM. second is set for the second argument's line.
+type side struct {
+	m, otherM *c4m.Manifest
+	e, other  *c4m.Entry
+	second    bool
+}
+
+// readListings is readComparedListings for a verb that needs only some of
+// those listings: needed is asked for each folder carried by reference
+// whose C4 ID differs on the two sides.
+func readListings(oldM, newM *c4m.Manifest, needed func(side) bool) (*c4m.Manifest, *c4m.Manifest) {
 	var src store.Source
 	opened := false
 	for {
@@ -163,12 +178,8 @@ func readComparedListings(oldM, newM *c4m.Manifest) (*c4m.Manifest, *c4m.Manifes
 			if !ok || !o.IsDir() || !n.IsDir() || (!o.C4ID.IsNil() && o.C4ID == n.C4ID) {
 				continue
 			}
-			for _, side := range []struct {
-				m    *c4m.Manifest
-				e    *c4m.Entry
-				read map[*c4m.Entry]*c4m.Manifest
-			}{{oldM, o, oldRead}, {newM, n, newRead}} {
-				if !carriedByReference(side.m, side.e) {
+			for _, sd := range []side{{oldM, newM, o, n, false}, {newM, oldM, n, o, true}} {
+				if !carriedByReference(sd.m, sd.e) || !needed(sd) {
 					continue
 				}
 				if !opened {
@@ -177,7 +188,7 @@ func readComparedListings(oldM, newM *c4m.Manifest) (*c4m.Manifest, *c4m.Manifes
 					}
 					opened = true
 				}
-				sub, miss, err := listings.Read(src, side.e.C4ID, p)
+				sub, miss, err := listings.Read(src, sd.e.C4ID, p)
 				if err != nil {
 					fatalf("Error: %v", err)
 				}
@@ -185,7 +196,11 @@ func readComparedListings(oldM, newM *c4m.Manifest) (*c4m.Manifest, *c4m.Manifes
 					missing = append(missing, miss)
 					continue
 				}
-				side.read[side.e] = sub
+				if sd.second {
+					newRead[sd.e] = sub
+				} else {
+					oldRead[sd.e] = sub
+				}
 			}
 		}
 		if len(missing) > 0 {

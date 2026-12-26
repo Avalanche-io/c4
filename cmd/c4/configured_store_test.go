@@ -281,7 +281,7 @@ func TestNoStoreUsesABrokenStoreOnlyWhenItNeedsIt(t *testing.T) {
 		if !strings.Contains(stderr, storeOpenText) || !strings.Contains(stderr, "not-a-store") {
 			t.Errorf("the refusal doesn't name the store's open error:\n%s", stderr)
 		}
-		if strings.Contains(stderr, "Missing content") || strings.Contains(stderr, "missing content") {
+		if strings.Contains(stderr, "not local") {
 			t.Errorf("the refusal calls the content missing; the store couldn't be opened:\n%s", stderr)
 		}
 		if after := treeState(t, w); after != before {

@@ -63,7 +63,7 @@ func wantStoreReadError(t *testing.T, code int, stderr string) {
 	if code == 0 {
 		t.Fatalf("exit 0:\n%s", stderr)
 	}
-	if strings.Contains(stderr, "not found") {
+	if strings.Contains(stderr, "not local") {
 		t.Fatalf("said \"not found\" for a store it could not read:\n%s", stderr)
 	}
 	if !strings.Contains(stderr, "permission denied") {
@@ -87,8 +87,8 @@ func TestCatSaysNotFoundOnlyWhenTheObjectIsAbsent(t *testing.T) {
 		name := strings.Join(form, " ")
 		t.Run(name+"/absent", func(t *testing.T) {
 			_, stderr, code := runC4WithEnv(t, bin, env, append(form, absent)...)
-			if code == 0 || !strings.Contains(stderr, "content not found for "+absent) {
-				t.Fatalf("exit %d, want \"content not found\":\n%s", code, stderr)
+			if code == 0 || !strings.Contains(stderr, "Error: not local: "+absent) {
+				t.Fatalf("exit %d, want \"not local\":\n%s", code, stderr)
 			}
 		})
 	}
@@ -119,8 +119,8 @@ func TestPatchRevertSaysNotFoundOnlyWhenTheStateIsAbsent(t *testing.T) {
 	t.Run("absent", func(t *testing.T) {
 		absent := c4.Identify(strings.NewReader("never stored\n")).String()
 		_, stderr, code := runC4WithEnv(t, bin, env, "patch", "-r", absent, dest)
-		if code == 0 || !strings.Contains(stderr, "not found in store") {
-			t.Fatalf("exit %d, want \"not found in store\":\n%s", code, stderr)
+		if code == 0 || !strings.Contains(stderr, "is not local: ") {
+			t.Fatalf("exit %d, want \"is not local\":\n%s", code, stderr)
 		}
 	})
 	t.Run("unreadable", func(t *testing.T) {
@@ -150,8 +150,8 @@ func TestDiffReverseSaysNotFoundOnlyWhenTheStateIsAbsent(t *testing.T) {
 
 	t.Run("absent", func(t *testing.T) {
 		_, stderr, code := runC4WithEnv(t, bin, env, "diff", "-r", changeset, t1)
-		if code == 0 || !strings.Contains(stderr, "not found in store") {
-			t.Fatalf("exit %d, want \"not found in store\":\n%s", code, stderr)
+		if code == 0 || !strings.Contains(stderr, "is not local: ") {
+			t.Fatalf("exit %d, want \"is not local\":\n%s", code, stderr)
 		}
 	})
 	t.Run("unreadable", func(t *testing.T) {
@@ -167,7 +167,7 @@ func TestDiffReverseSaysNotFoundOnlyWhenTheStateIsAbsent(t *testing.T) {
 
 // With several stores (C4_STORE=A,B), one that holds the object but can't
 // serve it is an error too: c4 cat prints B's error, where it said "content
-// not found" (through 1.0.26). Absent from both stays "content not found";
+// not found" (through 1.0.26). Absent from both is "not local";
 // held in A stays found.
 func TestCatWithTwoStoresSaysNotFoundOnlyWhenTheObjectIsAbsent(t *testing.T) {
 	skipUnlessModesRefuseReads(t)
@@ -190,8 +190,8 @@ func TestCatWithTwoStoresSaysNotFoundOnlyWhenTheObjectIsAbsent(t *testing.T) {
 	t.Run("absent from both", func(t *testing.T) {
 		absent := c4.Identify(strings.NewReader("never stored\n")).String()
 		_, stderr, code := runC4WithEnv(t, bin, env, "cat", absent)
-		if code == 0 || !strings.Contains(stderr, "content not found for "+absent) {
-			t.Fatalf("exit %d, want \"content not found\":\n%s", code, stderr)
+		if code == 0 || !strings.Contains(stderr, "Error: not local: "+absent) {
+			t.Fatalf("exit %d, want \"not local\":\n%s", code, stderr)
 		}
 	})
 	lockShard(t, b, inB)

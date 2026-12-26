@@ -361,8 +361,10 @@ When patching a directory, `c4 patch` computes the diff between the
 directory's current state and the target, then applies operations
 (create, move, remove, chmod, chtimes) to make the directory match.
 
-If content needed by the target is missing, the command reports the
-missing C4 IDs and exits non-zero. Use `--source` to provide additional
+If content the target needs isn't local, the command names each file and its
+C4 ID (`sub/b: content not local: c4…`), exits 1, and changes nothing. If a
+folder's listing isn't local, it says that instead (`sub/: listing not
+local: c4…`): the description itself isn't complete here yet. Use `--source` to provide additional
 directories where content can be found, or ensure the content store has
 the needed files.
 
@@ -450,6 +452,11 @@ c4 diff common.c4m <(c4 id ./dev/) >> dev.c4m
 A read-only command that describes what another command would do, in plain
 language. Never modifies any files.
 
+For a c4m file, the first line says whether it is complete here: whether the
+store has every folder listing it needs, and how much of the files' content.
+A c4m made here is complete. One that came from elsewhere may be waiting for
+its listings, its content, or both.
+
 ### Subcommands
 
 | Subcommand                           | What it describes                                                              |
@@ -524,6 +531,10 @@ instant for the whole output; a folder left unchanged keeps its time.
 - A folded range is matched by its own name, and kept with its ID list.
 - A name the second argument lacks is not in the output; matching nothing
   gives the empty c4m.
+- A folder given as one line (its C4 ID, with nothing listed under it, as
+  `c4 cat ID` prints a stored description) has its listing read from the
+  store where it is needed. A listing that isn't local stops the command,
+  exit 1, naming it. No file's content is needed.
 
 ### Subcommands
 

@@ -307,7 +307,7 @@ func runPatchC4mToDir(target, dirPath string, mode scan.ScanMode, dryRun, noStor
 		fatalf("Error planning reconciliation: %v", err)
 	}
 
-	exitIfIncomplete(plan)
+	exitIfIncomplete(plan, targetManifest, s == nil)
 
 	refused := reportRefused(plan.Refused)
 	reportCollisionCandidates(plan)
@@ -424,7 +424,7 @@ func runPatchDirToDir(srcDir, destDir string, mode scan.ScanMode, dryRun, noStor
 		fatalf("Error planning reconciliation: %v", err)
 	}
 
-	exitIfIncomplete(plan)
+	exitIfIncomplete(plan, targetManifest, s == nil)
 
 	refused := reportRefused(plan.Refused)
 	reportCollisionCandidates(plan)
@@ -674,7 +674,7 @@ func runPatchReverse(source, dirPath string, storeRemovals, noStore bool, dryRun
 		fatalf("Error planning reconciliation: %v", err)
 	}
 
-	exitIfIncomplete(plan)
+	exitIfIncomplete(plan, targetManifest, s == nil)
 
 	refused := reportRefused(plan.Refused)
 	reportCollisionCandidates(plan)
@@ -1011,7 +1011,7 @@ func manifestFromStore(s store.Store, id c4.ID) *c4m.Manifest {
 	// can't be read (Has answers false there too) prints its error below.
 	data, err := readVerified(s, id)
 	if errors.Is(err, fs.ErrNotExist) {
-		fatalf("Error: prior state manifest %s not found in store\n"+
+		fatalf("Error: the prior state is not local: %s\n"+
 			"Was the prior state stored? (default unless --no-store)", id)
 	}
 	if err != nil {
@@ -1211,18 +1211,14 @@ func reportCollisionCandidates(plan *reconcile.Plan) {
 // exitIfIncomplete reports what a plan is missing and exits 1, before
 // anything is applied: content no source holds, by C4 ID, and the folded
 // ranges it cannot write, each named with its reason.
-func exitIfIncomplete(plan *reconcile.Plan) {
+func exitIfIncomplete(plan *reconcile.Plan, target *c4m.Manifest, noStore bool) {
 	if plan.IsComplete() {
 		return
 	}
 	if len(plan.Ranges) > 0 {
 		refuseRanges(plan.Ranges)
 	}
-	fmt.Fprintf(os.Stderr, "Missing content for %d entries:\n", len(plan.Missing))
-	for _, id := range plan.Missing {
-		fmt.Fprintf(os.Stderr, "  %s\n", id)
-	}
-	os.Exit(1)
+	refuseWithoutContent(target, plan.Missing, noStore)
 }
 
 // destBy observes the destination for listings.Expand from patch's own
@@ -1258,16 +1254,11 @@ func destBy(current *c4m.Manifest) listings.Dest {
 // expandFolders returns target with every folder carried by reference
 // built from its listing (expandListings): the destination's own folder
 // when it already derives to that C4 ID (destBy), else the store. When a
-// listing is in neither, it reports each such folder, as missing content,
-// and exits 1 before anything is written.
+// listing is in neither, it names each such folder and exits 1 before anything is written.
 func expandFolders(target, current *c4m.Manifest, s store.Store) *c4m.Manifest {
 	expanded, missing := expandListings(target, s, destBy(current))
 	if len(missing) > 0 {
-		fmt.Fprintf(os.Stderr, "Missing content for %d entries:\n", len(missing))
-		for _, mr := range missing {
-			fmt.Fprintf(os.Stderr, "  the listing of %s (%s): %s\n", mr.Path, mr.ID, mr.Why)
-		}
-		os.Exit(1)
+		refuseIncomplete("this description", missing)
 	}
 	return expanded
 }
@@ -1282,19 +1273,21 @@ func refuseRanges(ranges []reconcile.RangeProblem) {
 	if len(ranges) == 0 {
 		return
 	}
-	var noList, other []reconcile.RangeProblem
+	// A range's ID list is a listing, and is named as a folder's is.
+	var noList []listings.Missing
+	var other []reconcile.RangeProblem
 	for _, p := range ranges {
 		if p.Reason == reconcile.RangeNoList {
-			noList = append(noList, p)
+			noList = append(noList, listings.Missing{Path: p.Path, ID: p.ID})
 		} else {
 			other = append(other, p)
 		}
 	}
-	if len(noList) > 0 {
-		fmt.Fprintf(os.Stderr, "Missing content for %d entries:\n", len(noList))
-		for _, p := range noList {
-			fmt.Fprintf(os.Stderr, "  %s\n", p)
-		}
+	if len(other) == 0 {
+		refuseIncomplete("this description", noList)
+	}
+	for _, m := range noList {
+		fmt.Fprintln(os.Stderr, listingLine(m))
 	}
 	if len(other) > 0 {
 		fmt.Fprintf(os.Stderr, "Cannot write %d folded ranges; nothing written:\n", len(other))

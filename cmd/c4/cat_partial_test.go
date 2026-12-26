@@ -88,7 +88,7 @@ func TestCatRecursivePartialTreeExits2(t *testing.T) {
 	dir := t.TempDir()
 	env := map[string]string{"C4_STORE": filepath.Join(dir, "store"), "HOME": filepath.Join(dir, "home")}
 	recID, recPath, subID, project := partialRecord(t, bin, env, dir)
-	want := "partial: sub/ listing " + subID.String() + " not in store"
+	want := "partial: sub/: listing not local: " + subID.String()
 
 	for _, target := range []string{recID.String(), recPath} {
 		out, stderr, code := runC4WithEnv(t, bin, env, "cat", "-r", target)
@@ -114,7 +114,7 @@ func TestCatRecursivePartialTreeExits2(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("patch of a partial tree must exit 1, got %d: %s", code, stderr)
 	}
-	if !strings.Contains(stderr, want) || !strings.Contains(stderr, "incomplete in the store") {
+	if !strings.Contains(stderr, strings.TrimPrefix(want, "partial: ")) || !strings.Contains(stderr, "is not complete here: 1 folder listing is not local. Nothing was done.") {
 		t.Fatalf("patch must name the missing listing and refuse:\n%s", stderr)
 	}
 }
@@ -134,7 +134,7 @@ func TestCatRecursiveNoStoreNamesCollapsed(t *testing.T) {
 	if code != 2 {
 		t.Fatalf("cat -r without a store must exit 2, got %d: %s", code, stderr)
 	}
-	if !strings.Contains(stderr, "partial: sub/ listing ") || !strings.Contains(stderr, "no store configured") {
+	if !strings.Contains(stderr, "partial: sub/: listing not local (no store configured): ") {
 		t.Fatalf("stderr must name sub/ and the reason: %s", stderr)
 	}
 	if strings.Contains(stderr, "empty/") {

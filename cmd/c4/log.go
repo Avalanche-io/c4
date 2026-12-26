@@ -90,7 +90,18 @@ func runLog(args []string) {
 				label = "(external base)"
 			}
 			files, dirs := countEntriesBy(sec.Entries)
-			fmt.Printf("%d  %s  %s  %d files, %d dirs\n", i+first, id, label, files, dirs)
+			// A folder given as one line is counted by what it holds: its
+			// listing is read from the store, and only one that can't be is
+			// noted. Through 1.0.28 none was counted, and nothing said so.
+			note := ""
+			if byReferenceCount(current) > 0 {
+				whole, missing := expandListings(current, storeOrUnopened(), nil)
+				files, dirs = countEntriesBy(whole.Entries)
+				if n := len(missing); n > 0 {
+					note = fmt.Sprintf(" (not counting what %s, not local, would add)", pluralize(n, "folder listing"))
+				}
+			}
+			fmt.Printf("%d  %s  %s  %d files, %d dirs%s\n", i+first, id, label, files, dirs, note)
 		} else {
 			// Patch: show add/remove/modify counts.
 			added, removed, modified := layerStats(prev, current, src)

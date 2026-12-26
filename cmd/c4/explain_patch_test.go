@@ -59,7 +59,7 @@ func TestExplainPatchCountsContentTheFolderHolds(t *testing.T) {
 	if strings.Contains(stdout, "Missing:") {
 		t.Errorf("explain reports missing content the folder holds:\n%s", stdout)
 	}
-	if !strings.Contains(stdout, "all content available") {
+	if !strings.Contains(stdout, "All content is local.") {
 		t.Errorf("explain should say all content is available:\n%s", stdout)
 	}
 
@@ -83,11 +83,11 @@ func TestExplainPatchCountsContentTheFolderHolds(t *testing.T) {
 	writeTree(t, changed, a)
 	os.WriteFile(filepath.Join(changed, "notes.txt"), []byte("the notes, edited"), 0o644)
 	stdout, _, code = runC4WithEnv(t, bin, env2, "explain", "patch", viewB, changed)
-	if code != 0 || !strings.Contains(stdout, "Missing: 1 file") {
+	if code != 0 || !strings.Contains(stdout, "The content of 1 file is not local.") {
 		t.Errorf("changed bytes: exit %d:\n%s", code, stdout)
 	}
 	_, stderr, code = runC4WithEnv(t, bin, env2, "patch", viewB, changed)
-	if code == 0 || !strings.Contains(stderr, "Missing content for 1 entries") {
+	if code == 0 || !strings.Contains(stderr, ": content not local: ") {
 		t.Errorf("patch should refuse the changed file too: exit %d: %s", code, stderr)
 	}
 }

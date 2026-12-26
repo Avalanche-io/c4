@@ -55,7 +55,7 @@ func loadDescription(data []byte) (*c4m.Manifest, error) {
 	if len(missing) > 0 {
 		var parts []string
 		for _, mr := range missing {
-			parts = append(parts, fmt.Sprintf("the folder %s (C4 ID %s): %s", mr.Path, mr.ID, mr.Why))
+			parts = append(parts, listingLine(mr))
 		}
 		return nil, fmt.Errorf("a fragment whose tree couldn't be made whole: %s", strings.Join(parts, "; "))
 	}

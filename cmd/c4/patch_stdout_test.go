@@ -260,7 +260,7 @@ func TestPatchRefusalPrintsNothing(t *testing.T) {
 			}
 			out, stderr, code := c.run(t, args...)
 			expectNoChangeset(t, out, stderr, code, 1)
-			if !strings.Contains(stderr, "Missing content for 1 entries") {
+			if !strings.Contains(stderr, ": content not local: ") {
 				t.Errorf("%s: stderr doesn't name the missing content:\n%s", flag, stderr)
 			}
 			if c.scan(t, c.path("d")) != start {

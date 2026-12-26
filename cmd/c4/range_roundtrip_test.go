@@ -172,7 +172,7 @@ func TestPatchNamesAMissingRangeList(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("patch with no list anywhere: exit %d, want 1: %s", code, stderr)
 	}
-	if !strings.Contains(stderr, "the ID list of f.[0001-0003].exr ("+rangeID+")") {
+	if !strings.Contains(stderr, "f.[0001-0003].exr: listing not local: "+rangeID+"\n") {
 		t.Errorf("the message should name the missing list:\n%s", stderr)
 	}
 	if out != "" {
