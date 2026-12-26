@@ -20,20 +20,25 @@ directories, then natural sort within each group.
 
 ## Files
 
-| File               | Made by                                                                                        |
-| ------------------ | ---------------------------------------------------------------------------------------------- |
-| `base.c4m`         | this line's scanner on a tree on disk: `top.txt`, `sub/` holding two files and `deep/leaf.txt` |
-| `v2.c4m`           | the same tree with `sub/deep/leaf.txt` changed, `sub/gone.txt` removed and `sub/new.txt` added |
-| `changeset.c4m`    | `PatchDiff(base, v2)` written as `c4 diff` writes it: the old state's ID, then the patch       |
-| `chain.c4m`        | `base.c4m` then `changeset.c4m`, byte for byte (`c4 diff >>`)                                  |
-| `v3.c4m`           | `v2.c4m` with the directory `sub/deep/`, and the file in it, removed                           |
-| `changeset-v3.c4m` | `PatchDiff(v2, v3)` written as `c4 diff` writes it                                             |
-| `chain-v3.c4m`     | `v2.c4m` then `changeset-v3.c4m`, byte for byte                                                |
+| File                 | Made by                                                                                        |
+| -------------------- | ---------------------------------------------------------------------------------------------- |
+| `base.c4m`           | this line's scanner on a tree on disk: `top.txt`, `sub/` holding two files and `deep/leaf.txt` |
+| `v2.c4m`             | the same tree with `sub/deep/leaf.txt` changed, `sub/gone.txt` removed and `sub/new.txt` added |
+| `changeset.c4m`      | `PatchDiff(base, v2)` written as `c4 diff` writes it: the old state's ID, then the patch       |
+| `chain.c4m`          | `base.c4m` then `changeset.c4m`, byte for byte (`c4 diff >>`)                                  |
+| `v3.c4m`             | `v2.c4m` with the directory `sub/deep/`, and the file in it, removed                           |
+| `changeset-v3.c4m`   | `PatchDiff(v2, v3)` written as `c4 diff` writes it                                             |
+| `chain-v3.c4m`       | `v2.c4m` then `changeset-v3.c4m`, byte for byte                                                |
+| `meta.c4m`           | a tree with no C4 IDs, as `c4 id -m m` writes one: `aa/x`, `sub/y` and `sub/deep/z`            |
+| `meta-v2.c4m`        | the same with `aa/w` added and new times on `sub/y` and `sub/deep/z`                           |
+| `changeset-meta.c4m` | `PatchDiff(meta, meta-v2)` written as `c4 diff` writes it                                      |
+| `chain-meta.c4m`     | `meta.c4m` then `changeset-meta.c4m`, byte for byte                                            |
 
 No line is composed by hand. `C4M_UPDATE_VECTORS=1 go test ./scan -run
 TestChangesetVectorStates` rewrites `base.c4m`, `v2.c4m` and `v3.c4m`
 from the scanner, and `C4M_UPDATE_VECTORS=1 go test ./c4m -run
-TestChangesetVector` rewrites the changesets and chains; each test then
+TestChangesetVector` rewrites the changesets, the chains, `meta.c4m` and
+`meta-v2.c4m`, which the library writes; each test then
 fails if the files differ from what this line writes. The files are byte-identical to what
 core's CLI writes for the same tree on disk (`c4 id` on each state and
 `c4 diff base.c4m v2.c4m`, release/1.0.27 eb33848).
@@ -48,6 +53,9 @@ core's CLI writes for the same tree on disk (`c4 id` on each state and
 | every patch writer, given `v2.c4m` and `v3.c4m`   | `changeset-v3.c4m`, byte for byte |
 | decode `chain-v3.c4m` and encode canonically      | `v3.c4m`, byte for byte           |
 | apply `changeset-v3.c4m`'s patch to `v2.c4m`      | `v3.c4m`, byte for byte           |
+
+The same three hold for `meta.c4m`, `meta-v2.c4m`, `changeset-meta.c4m` and
+`chain-meta.c4m`.
 
 In particular:
 
@@ -65,6 +73,11 @@ In particular:
   that restates the removed directory's children too writes a patch that
   removes only the children and keeps `deep/`. Added 2026-11-16: c4ts's
   `patchDiff` wrote that shape.
+- A folder's line comes before what changed under it, even when the line is
+  the same in both states: `changeset-meta.c4m` holds `sub/` and `deep/`,
+  whose lines did not change. Left out, `y` would be listed under `aa/`, the
+  folder before it, and applied there. Added 2026-12-26: c4py's `patch_diff`
+  and c4ts's `patchDiff` left them out through 1.0.28.
 
 A port with no patch writer has no such operation for the first row; it
 still runs the other two. Go runs every row in `TestChangesetVector`.
@@ -88,12 +101,16 @@ dropped it (measured 2026-11-16 on core release/1.0.27 9175b56 and on c4ts
 release/1.0.27: `changeset.c4m` decoded and encoded started with `sub/`'s
 line), and the section read back as a whole c4m.
 
-| File               | Re-encodes to                |
-| ------------------ | ---------------------------- |
-| `base.c4m`         | itself                       |
-| `v2.c4m`           | itself                       |
-| `changeset.c4m`    | itself                       |
-| `chain.c4m`        | `v2.c4m`                     |
-| `v3.c4m`           | itself                       |
-| `changeset-v3.c4m` | itself                       |
-| `chain-v3.c4m`     | `v3.c4m`                     |
+| File                 | Re-encodes to |
+| -------------------- | ------------- |
+| `base.c4m`           | itself        |
+| `v2.c4m`             | itself        |
+| `changeset.c4m`      | itself        |
+| `chain.c4m`          | `v2.c4m`      |
+| `v3.c4m`             | itself        |
+| `changeset-v3.c4m`   | itself        |
+| `chain-v3.c4m`       | `v3.c4m`      |
+| `meta.c4m`           | itself        |
+| `meta-v2.c4m`        | itself        |
+| `changeset-meta.c4m` | itself        |
+| `chain-meta.c4m`     | `meta-v2.c4m` |

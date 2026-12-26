@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Avalanche-io/c4"
 )
 
 // On the 1.0.x line the library derives a directory's C4 ID only by
@@ -33,6 +35,9 @@ func changesetVectorFiles(t *testing.T, dir string) map[string][]byte {
 		}
 		return m
 	}
+	files["meta.c4m"], files["meta-v2.c4m"] = metadataStates(t)
+	files["changeset-meta.c4m"] = patchText(t, PatchDiff(read("meta.c4m"), read("meta-v2.c4m")))
+	files["chain-meta.c4m"] = append(append([]byte{}, files["meta.c4m"]...), files["changeset-meta.c4m"]...)
 	files["changeset.c4m"] = patchText(t, PatchDiff(read("base.c4m"), read("v2.c4m")))
 	files["changeset-v3.c4m"] = patchText(t, PatchDiff(read("v2.c4m"), read("v3.c4m")))
 	files["chain.c4m"] = append(append([]byte{}, files["base.c4m"]...), files["changeset.c4m"]...)
@@ -40,11 +45,36 @@ func changesetVectorFiles(t *testing.T, dir string) map[string][]byte {
 	return files
 }
 
-// changesetSteps are the vector's two changes: each names its old and new
+// metadataStates are two states as a metadata scan (c4 id -m m) describes
+// them: no C4 IDs. aa/ gains a file, and y in sub/ and z in sub/deep/ get
+// another time, which leaves the lines of sub/ and sub/deep/ as they were.
+func metadataStates(t *testing.T) (before, after []byte) {
+	t.Helper()
+	text := func(entries ...*Entry) []byte {
+		m := NewManifest()
+		for _, e := range entries {
+			e.C4ID = c4.ID{}
+			m.AddEntry(e)
+		}
+		m.Canonicalize() // gives each folder the size of what it holds
+		return encodeRD(t, m)
+	}
+	return text(
+			mfDir("aa/", 0, mfL), mfFile("x", 1, mfL, "x"),
+			mfDir("sub/", 0, mfL), mfFile("y", 1, mfL, "y"),
+			mfDir("deep/", 1, mfL), mfFile("z", 2, mfL, "z")),
+		text(
+			mfDir("aa/", 0, mfL), mfFile("w", 1, mfR, "w"), mfFile("x", 1, mfL, "x"),
+			mfDir("sub/", 0, mfL), mfFile("y", 1, mfR, "y"),
+			mfDir("deep/", 1, mfL), mfFile("z", 2, mfR, "z"))
+}
+
+// changesetSteps are the vector's changes: each names its old and new
 // states, the changeset between them and the chain that appends it.
 var changesetSteps = []struct{ old, new, changeset, chain string }{
 	{"base.c4m", "v2.c4m", "changeset.c4m", "chain.c4m"},
 	{"v2.c4m", "v3.c4m", "changeset-v3.c4m", "chain-v3.c4m"},
+	{"meta.c4m", "meta-v2.c4m", "changeset-meta.c4m", "chain-meta.c4m"},
 }
 
 // TestChangesetVector pins testdata/changeset-vector: every patch writer,
@@ -56,7 +86,8 @@ func TestChangesetVector(t *testing.T) {
 	dir := filepath.Join("testdata", "changeset-vector")
 	files := changesetVectorFiles(t, dir)
 	if os.Getenv("C4M_UPDATE_VECTORS") != "" {
-		for _, name := range []string{"changeset.c4m", "chain.c4m", "changeset-v3.c4m", "chain-v3.c4m"} {
+		for _, name := range []string{"changeset.c4m", "chain.c4m", "changeset-v3.c4m", "chain-v3.c4m",
+			"meta.c4m", "meta-v2.c4m", "changeset-meta.c4m", "chain-meta.c4m"} {
 			if err := os.WriteFile(filepath.Join(dir, name), files[name], 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -117,6 +148,11 @@ func TestChangesetVector(t *testing.T) {
 		"changeset-v3.c4m": files["changeset-v3.c4m"],
 		"chain.c4m":        files["v2.c4m"],
 		"chain-v3.c4m":     files["v3.c4m"],
+
+		"meta.c4m":           files["meta.c4m"],
+		"meta-v2.c4m":        files["meta-v2.c4m"],
+		"changeset-meta.c4m": files["changeset-meta.c4m"],
+		"chain-meta.c4m":     files["meta-v2.c4m"],
 	}
 	for name, want := range roundTrip {
 		if got := encodeRD(t, read(name)); !bytes.Equal(got, want) {
