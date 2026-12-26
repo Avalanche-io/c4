@@ -21,6 +21,13 @@ carries that one error in its `TargetResult.Errors`, and nothing is copied
 to it. It used to carry the same failure once for every file and folder in
 the source. Your other targets are copied as before.
 
+### `c4 merge` of three or more inputs gives every changed folder one time
+
+A folder a merge changes takes the time of the merge. Through 1.0.28,
+`c4 merge A B C` read the clock once for A with B and again for C, so its
+result could hold two times a second apart. It now reads the clock once for
+the run.
+
 ## v1.0.28
 
 ### ⚠ `c4 diff -s` and `c4 patch -s` with no store refuse; `c4 patch` says when nothing was stored

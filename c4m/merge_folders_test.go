@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Avalanche-io/c4"
+	"github.com/Avalanche-io/c4/internal/opclock"
 )
 
 // Merge gives every folder it changes the size and C4 ID of what the result
@@ -52,9 +53,9 @@ func mfTree(entries ...*Entry) *Manifest {
 
 func mfPin(t *testing.T) {
 	t.Helper()
-	saved := mergeNow
-	mergeNow = func() time.Time { return mfClock.Add(400 * time.Millisecond) }
-	t.Cleanup(func() { mergeNow = saved })
+	saved := opclock.Now
+	opclock.Now = func() time.Time { return mfClock.Add(400 * time.Millisecond) }
+	t.Cleanup(func() { opclock.Now = saved })
 }
 
 func mfEntry(t *testing.T, m *Manifest, path string) *Entry {
@@ -193,9 +194,9 @@ func TestMergeKeepsAFolderCarriedByReference(t *testing.T) {
 // changes has the same time, even from a clock that moves on every read.
 func TestMergeReadsTheClockOnce(t *testing.T) {
 	tick := mfClock
-	saved := mergeNow
-	mergeNow = func() time.Time { tick = tick.Add(time.Second); return tick }
-	t.Cleanup(func() { mergeNow = saved })
+	saved := opclock.Now
+	opclock.Now = func() time.Time { tick = tick.Add(time.Second); return tick }
+	t.Cleanup(func() { opclock.Now = saved })
 	l := mfTree(mfDir("deep/", 0, mfL), mfDir("x/", 1, mfL), mfFile("a.txt", 2, mfL, "a\n"))
 	r := mfTree(mfDir("deep/", 0, mfR), mfDir("x/", 1, mfR), mfFile("b.txt", 2, mfR, "b\n"))
 	m, _ := mfMerge(t, l, r)

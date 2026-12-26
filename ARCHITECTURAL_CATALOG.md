@@ -17,6 +17,7 @@ github.com/Avalanche-io/c4
   internal/racy/   Racy-timestamp rule shared by scan and `c4 id <file>`
   internal/listings/ The one listing expander, and the one folder derivation
   internal/identify/ The one identify that returns a failed read's error (c4.Identify gives the nil ID)
+  internal/opclock/  The clock an operation reads for the time of folders it changes; Hold gives a many-step command one time
 ```
 
 ## Root Package (`c4`)

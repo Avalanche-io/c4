@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Avalanche-io/c4"
+	"github.com/Avalanche-io/c4/internal/opclock"
 )
 
 // Conflict describes a single entry where both local and remote made
@@ -244,10 +245,6 @@ func reportKindClashes(merged map[string]*Entry, conflicts *[]Conflict, localMap
 	}
 }
 
-// mergeNow is the clock Merge reads, once per call, for the time of the
-// folders it changes. Tests set it.
-var mergeNow = time.Now
-
 // deriveMergedDirs gives every folder in the merged result that holds
 // listed children the size and C4 ID of what the result holds under it,
 // through the filters' derivation (deriveDirs): a folder whose derived C4
@@ -267,7 +264,7 @@ func deriveMergedDirs(m *Manifest) {
 	if len(dirs) == 0 {
 		return
 	}
-	now := mergeNow().UTC().Truncate(time.Second)
+	now := opclock.Now().UTC().Truncate(time.Second)
 	m.deriveDirs(dirs, func(dir *Entry) c4.ID { return dir.C4ID }, &now)
 }
 

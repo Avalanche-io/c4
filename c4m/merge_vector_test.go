@@ -9,11 +9,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Avalanche-io/c4/internal/opclock"
 )
 
 // mergeVectorClock is the time of the merge in c4m/testdata/merge-vector:
 // every folder the merge changes carries it. An implementation runs the
-// vector with its merge clock set to it, as these tests set mergeNow.
+// vector with its merge clock set to it, as these tests set opclock.Now.
 var mergeVectorClock = time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC)
 
 // mergeVectorConflicts writes conflicts one per line, sorted: the path, and
@@ -42,9 +44,9 @@ func mergeVectorConflicts(conflicts []Conflict) []byte {
 // `C4M_UPDATE_VECTORS=1 go test ./c4m -run TestMergeVector` rewrites them;
 // the inputs are pinned by ./scan's TestMergeVectorInputs.
 func TestMergeVector(t *testing.T) {
-	saved := mergeNow
-	mergeNow = func() time.Time { return mergeVectorClock }
-	t.Cleanup(func() { mergeNow = saved })
+	saved := opclock.Now
+	opclock.Now = func() time.Time { return mergeVectorClock }
+	t.Cleanup(func() { opclock.Now = saved })
 
 	dirs, err := filepath.Glob(filepath.Join("testdata", "merge-vector", "*", "local.c4m"))
 	if err != nil || len(dirs) < 7 {

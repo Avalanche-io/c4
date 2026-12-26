@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/Avalanche-io/c4/c4m"
+	"github.com/Avalanche-io/c4/internal/opclock"
 	"github.com/Avalanche-io/c4/scan"
 )
 
@@ -34,23 +35,37 @@ func runMerge(args []string) {
 		manifests = append(manifests, m)
 	}
 
-	// Merge all manifests. Use three-way merge with nil base (union).
-	result := manifests[0]
-	for i := 1; i < len(manifests); i++ {
-		merged, conflicts, err := c4m.Merge(nil, result, manifests[i])
-		if err != nil {
-			fatalf("Error merging: %v", err)
+	result, conflicts, err := mergeAll(manifests)
+	if err != nil {
+		fatalf("Error merging: %v", err)
+	}
+	if len(conflicts) > 0 {
+		for _, c := range conflicts {
+			fmt.Fprintf(os.Stderr, "conflict: %s\n", c.Path)
 		}
-		if len(conflicts) > 0 {
-			for _, c := range conflicts {
-				fmt.Fprintf(os.Stderr, "conflict: %s\n", c.Path)
-			}
-			fatalf("Error: %d conflicts", len(conflicts))
-		}
-		result = merged
+		fatalf("Error: %d conflicts", len(conflicts))
 	}
 
 	outputManifest(result, *ergonomic)
+}
+
+// mergeAll merges the manifests in order, each a union with the result so
+// far (a three-way merge with no base), stopping at the first conflict.
+//
+// It is one operation, so the clock is read once for all of it: every
+// folder it changes has one time. Through 1.0.28 each step read the clock,
+// and a merge of three inputs could hold two times a second apart.
+func mergeAll(manifests []*c4m.Manifest) (*c4m.Manifest, []c4m.Conflict, error) {
+	defer opclock.Hold()()
+	result := manifests[0]
+	for _, m := range manifests[1:] {
+		merged, conflicts, err := c4m.Merge(nil, result, m)
+		if err != nil || len(conflicts) > 0 {
+			return nil, conflicts, err
+		}
+		result = merged
+	}
+	return result, nil, nil
 }
 
 // resolveManifestOrDir loads a c4m file, reads stdin, or scans a directory.
