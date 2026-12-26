@@ -50,7 +50,8 @@ func runMerge(args []string) {
 }
 
 // mergeAll merges the manifests in order, each a union with the result so
-// far (a three-way merge with no base), stopping at the first conflict.
+// far (a three-way merge with no base), stopping at the first conflict. A
+// folder carried by reference is read from the store where the two differ.
 //
 // It is one operation, so the clock is read once for all of it: every
 // folder it changes has one time. Through 1.0.28 each step read the clock,
@@ -59,6 +60,7 @@ func mergeAll(manifests []*c4m.Manifest) (*c4m.Manifest, []c4m.Conflict, error) 
 	defer opclock.Hold()()
 	result := manifests[0]
 	for _, m := range manifests[1:] {
+		result, m = readComparedListings(result, m)
 		merged, conflicts, err := c4m.Merge(nil, result, m)
 		if err != nil || len(conflicts) > 0 {
 			return nil, conflicts, err

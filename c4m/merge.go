@@ -1,6 +1,7 @@
 package c4m
 
 import (
+	"fmt"
 	"os"
 	"sort"
 	"strings"
@@ -36,6 +37,13 @@ type Conflict struct {
 // folder can hold, so a caller must resolve every conflict before using
 // it. c4 merge prints the conflicts and writes nothing.
 //
+// A folder carried by reference (its line and C4 ID, nothing listed under
+// it) is merged as it stands where the answer doesn't depend on what it
+// holds. Where it does, Merge refuses with an error wrapping
+// ErrUnresolvedBase that names the folder: Merge reads no store. Give it
+// descriptions that list the folder (c4 cat -r). Through 1.0.28 such a
+// folder was taken for an empty one and its files were left out.
+//
 // If base is nil, local is used as the base (first sync).
 func Merge(base, local, remote *Manifest) (*Manifest, []Conflict, error) {
 	for _, m := range []*Manifest{base, local, remote} {
@@ -50,6 +58,10 @@ func Merge(base, local, remote *Manifest) (*Manifest, []Conflict, error) {
 	baseMap := EntryPaths(base.Entries)
 	localMap := EntryPaths(local.Entries)
 	remoteMap := EntryPaths(remote.Entries)
+
+	if err := unseenInMerge(base, local, remote, baseMap, localMap, remoteMap); err != nil {
+		return nil, nil, err
+	}
 
 	// Collect all unique paths.
 	allSet := make(map[string]struct{})
@@ -151,6 +163,65 @@ func Merge(base, local, remote *Manifest) (*Manifest, []Conflict, error) {
 	// 2026-11-13 the lists were dropped here.
 	keepRangeData(result, base.RangeData, local.RangeData, remote.RangeData)
 	return result, conflicts, nil
+}
+
+// unseenInMerge returns the refusal of a merge whose answer depends on what
+// a folder carried by reference holds, naming the first such folder, or nil.
+func unseenInMerge(base, local, remote *Manifest, baseMap, localMap, remoteMap map[string]*Entry) error {
+	var unseen []string
+	for _, m := range []map[string]*Entry{baseMap, localMap, remoteMap} {
+		for p, e := range m {
+			if e.IsDir() && needsListing(base, local, remote, baseMap[p], localMap[p], remoteMap[p]) {
+				unseen = append(unseen, p)
+			}
+		}
+	}
+	if len(unseen) == 0 {
+		return nil
+	}
+	sort.Strings(unseen)
+	return fmt.Errorf("%w: the folder %s is carried by reference: what it holds is needed to merge it; describe it in full (c4 cat -r), or let c4 merge read it from the store",
+		ErrUnresolvedBase, unseen[0])
+}
+
+// needsListing reports whether merging one folder, given its line in each
+// input (nil where an input lacks it), needs the listing of one that is
+// carried by reference. It does not where:
+//   - only one side has the folder and the base doesn't: its line is kept;
+//   - every input that has it has the same folder, by C4 ID, and either both
+//     sides have it, or each that has it carries it by reference;
+//   - the base and one side carry the same folder by reference and the
+//     other side lists it: that side's folder is the result, whole.
+func needsListing(base, local, remote *Manifest, b, l, r *Entry) bool {
+	refs, listed, same := 0, 0, true
+	var id c4.ID
+	for _, in := range []struct {
+		m *Manifest
+		e *Entry
+	}{{base, b}, {local, l}, {remote, r}} {
+		if in.e == nil {
+			continue
+		}
+		if refs+listed > 0 && in.e.C4ID != id {
+			same = false
+		}
+		id = in.e.C4ID
+		if carriedByRef(in.m, in.e) {
+			refs++
+		} else {
+			listed++
+		}
+	}
+	switch {
+	case refs == 0, refs+listed == 1 && b == nil:
+		return false
+	case same:
+		return (l == nil || r == nil) && listed > 0
+	case b != nil && l != nil && r != nil && carriedByRef(base, b):
+		return !(b.C4ID == l.C4ID && carriedByRef(local, l) && !carriedByRef(remote, r) ||
+			b.C4ID == r.C4ID && carriedByRef(remote, r) && !carriedByRef(local, l))
+	}
+	return true
 }
 
 // addConflict adds both versions to the merged map and records the conflict.

@@ -144,7 +144,7 @@ func TestDiffWithAOneLevelDescriptionRefusesWithoutTheListing(t *testing.T) {
 	// The store lacking sub/'s listing.
 	f.removeObject(t, sub)
 	out, stderr, code = f.diff(t, f.env, "A1.c4m", "B/")
-	if code == 0 || out != "" || !strings.Contains(stderr, "sub/") || !strings.Contains(stderr, sub) || !strings.Contains(stderr, "not in store") {
+	if code == 0 || out != "" || !strings.Contains(stderr, "sub/") || !strings.Contains(stderr, sub) || !strings.Contains(stderr, "sub/: listing not local: ") {
 		t.Errorf("c4 diff A1.c4m B/ without sub/'s listing: exit %d, stdout\n%s\nstderr\n%s", code, out, stderr)
 	}
 }

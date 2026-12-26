@@ -404,8 +404,16 @@ reported to stderr and cause a non-zero exit. Two identical lines with a
 null C4 ID are taken as the same.
 
 A folder the merge changes states the size and C4 ID of what the merged
-tree holds under it, and the time of the merge; a folder it doesn't change,
-and one carried by reference, keep their lines as stated.
+tree holds under it, and the time of the merge. A folder that holds
+exactly what one input's does keeps that input's time.
+
+An input can hold a folder as one line, its C4 ID with nothing listed under
+it, as `c4 cat ID` prints a stored description. Where the inputs' folders
+differ, its listing is read from the store; no file's content is needed. A
+listing that isn't in the store stops the merge, exit 1: `sub/: listing not
+local: c4…`. That happens when a c4m has arrived from elsewhere before its
+listings; a description stored here has them all. A folder both inputs have
+by one C4 ID stays as it is.
 
 ## `c4 log` — List Patches
 

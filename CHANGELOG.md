@@ -2,6 +2,41 @@
 
 ## v1.0.29
 
+### ⚠ `c4 merge` left out the files of a folder given as one line
+
+**Local work needs nothing new.** `c4 id -s` stores every folder's listing,
+and `c4 merge` now reads the ones it needs and says nothing.
+
+A c4m can hold a folder as one line, with its C4 ID and nothing listed under
+it. `c4 cat ID` prints a stored description that way, one object at a time.
+In every release through 1.0.28, `c4 merge` took such a folder for an empty
+one: every file in it was missing from the merged c4m, exit 0, with nothing
+said, and `c4 patch` of the result onto a folder removed those files. **If
+you have merged a c4m that `c4 cat ID` printed, check the result.** A
+description from `c4 id`, or from `c4 cat` of the ID that `c4 id -s` reports
+as `stored:`, lists every folder and was merged correctly.
+
+Now the listing is read from the store wherever the two sides' folders
+differ. A folder both sides have by one C4 ID stays as it is. No file's
+content is needed.
+
+A c4m that came from elsewhere may be ahead of its listings. `c4 merge` then
+stops, exit 1, with nothing on stdout, and says which are not here yet.
+`c4 diff`, which already stopped there, says it in the same words:
+
+|                            | 1.0.28 (`c4 diff`)                                                                                                   | now (`c4 diff`, `c4 merge`)                                                                                                                                    |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| not in the store           | `c4 diff: the folder sub/ (C4 ID c4…) is carried by reference and its listing is needed to compare it: not in store` | `sub/: listing not local: c4…`                                                                                                                                 |
+| no store                   | `…: no store configured`                                                                                             | `sub/: listing not local (no store configured): c4…`                                                                                                           |
+| a store that can't be read | `…: can't read it from the store: …`                                                                                 | `sub/: can't read its listing from the store: c4…: …`                                                                                                          |
+| last line                  | `Error: 1 folder listing(s) needed for the diff couldn't be read; …`                                                 | `Error: a description given is not complete here: 1 folder listing is not local. Nothing was done.`, or `Error: the store couldn't be read. Nothing was done.` |
+
+With an older `c4`, make such a c4m whole before merging it: `c4 cat -r ID`.
+
+If you call `c4m.Merge`: it reads no store, so where its answer depends on
+what such a folder holds it returns an error wrapping `ErrUnresolvedBase`,
+naming the folder, where it used to return a result without those files.
+
 ### Copying an empty folder makes the folder
 
 Through 1.0.28, `c4 patch EMPTY/ new/` and `c4 patch empty.c4m new/` printed

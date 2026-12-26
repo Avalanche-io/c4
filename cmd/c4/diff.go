@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"sort"
 	"time"
 
 	"github.com/Avalanche-io/c4"
@@ -139,17 +138,19 @@ func runDiffReverse(changesetPath, dirPath string, mode scan.ScanMode, ergonomic
 	}
 }
 
-// readComparedListings makes whole every folder the diff must look inside:
+// readComparedListings makes whole every folder c4 diff or c4 merge
+// must look inside, given its two sides:
 // one both sides hold with two C4 IDs, carried by reference (its line, no
 // children listed, as `c4 cat ID` writes a stored description) on one side
 // or both. Its listing is read from the store by its C4 ID and checked
 // against it (internal/listings.Read), and then the same for the folders in
 // it, as deep as the two sides differ. A folder both sides carry with one
 // C4 ID is the same folder, and nothing is read for it. A listing absent,
-// unreadable, or with no store to read it from refuses the diff, naming each
+// unreadable, or with no store to read it from refuses the run, naming each
 // folder and its C4 ID, with nothing on stdout. Through 1.0.27 such a folder
-// was taken for empty, and the patch named every file of the other side's
-// folder as added or removed, exit 0.
+// was taken for empty by diff, whose patch named every file of the other
+// side's folder as added or removed, and through 1.0.28 by merge, whose result
+// lacked every file in it, both exit 0.
 func readComparedListings(oldM, newM *c4m.Manifest) (*c4m.Manifest, *c4m.Manifest) {
 	var src store.Source
 	opened := false
@@ -188,11 +189,7 @@ func readComparedListings(oldM, newM *c4m.Manifest) (*c4m.Manifest, *c4m.Manifes
 			}
 		}
 		if len(missing) > 0 {
-			sort.Slice(missing, func(i, j int) bool { return missing[i].Path < missing[j].Path })
-			for _, m := range missing {
-				fmt.Fprintf(os.Stderr, "c4 diff: the folder %s (C4 ID %s) is carried by reference and its listing is needed to compare it: %s\n", m.Path, m.ID, m.Why)
-			}
-			fatalf("Error: %d folder listing(s) needed for the diff couldn't be read; describe both sides in full (c4 cat -r) or store the listings", len(missing))
+			refuseIncomplete("a description given", missing)
 		}
 		if len(oldRead) == 0 && len(newRead) == 0 {
 			return oldM, newM

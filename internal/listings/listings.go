@@ -48,6 +48,9 @@ type Missing struct {
 	Err  error
 }
 
+// NoStore is a Missing's Why when there was no store to read it from.
+const NoStore = "no store configured"
+
 // mismatchError is a source's answer to a C4 ID whose bytes do not hash to
 // it: the object is damaged or altered, and it is never used.
 type mismatchError struct{ ID c4.ID }
@@ -205,7 +208,7 @@ func Read(src store.Source, id c4.ID, path string) (*c4m.Manifest, Missing, erro
 // fragment was built from the fragment's own entries.
 func fetch(src store.Source, id c4.ID, path string) (*c4m.Manifest, Missing, error) {
 	if src == nil {
-		return nil, Missing{Why: "no store configured"}, nil
+		return nil, Missing{Why: NoStore}, nil
 	}
 	data, err := read(src, id)
 	if err != nil {
