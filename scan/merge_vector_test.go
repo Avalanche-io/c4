@@ -65,6 +65,20 @@ func TestMergeVectorInputs(t *testing.T) {
 				{"same/", "", tl}, {"same/s.txt", "s\n", tl},
 			},
 		},
+		// Folders the remote side holds more of, so the result's are the
+		// remote's, unchanged: one empty on the local side, one with a
+		// file fewer, and one with a file fewer a folder down.
+		"remote-holds-more": {
+			local: []changesetTreeEntry{
+				{"empty/", "", tl}, {"more/", "", tl}, {"more/a.txt", "a\n", tl},
+				{"deep/", "", tl}, {"deep/x/", "", tl}, {"deep/x/a.txt", "a\n", tl},
+			},
+			remote: []changesetTreeEntry{
+				{"empty/", "", tr}, {"empty/r.txt", "r\n", tr},
+				{"more/", "", tr}, {"more/a.txt", "a\n", tl}, {"more/b.txt", "b\n", tr},
+				{"deep/", "", tr}, {"deep/x/", "", tr}, {"deep/x/a.txt", "a\n", tl}, {"deep/x/b.txt", "b\n", tr},
+			},
+		},
 		// A file and a folder of one name, one from each side, both orders.
 		"kind-file-dir": {
 			local:  []changesetTreeEntry{{"name", "f\n", tl}, {"keep.txt", "k\n", tl}},

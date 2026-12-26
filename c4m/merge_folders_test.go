@@ -205,3 +205,51 @@ func TestMergeReadsTheClockOnce(t *testing.T) {
 		t.Errorf("two folders changed by one merge have two times: %v, %v", deep.Timestamp, x.Timestamp)
 	}
 }
+
+// A folder unchanged from an input is that input's folder, whichever side
+// it came from, and keeps its stated time, a null one included. Through
+// 1.0.28 only the line the merge had kept was asked, the local side's
+// wherever both sides had the folder.
+func TestMergeKeepsTheTimeOfAFolderUnchangedFromEitherSide(t *testing.T) {
+	null := time.Unix(0, 0).UTC()
+	for _, theirs := range []time.Time{mfR, null} {
+		less := mfTree(mfDir("deep/", 0, mfL), mfDir("x/", 1, mfL), mfFile("a.txt", 2, mfL, "a\n"))
+		more := mfTree(mfDir("deep/", 0, theirs), mfDir("x/", 1, theirs), mfFile("a.txt", 2, mfL, "a\n"), mfFile("b.txt", 2, mfR, "b\n"))
+		want := mfText(t, more)
+		for name, m := range map[string]*Manifest{
+			"the fuller side second": mfFirst(mfMerge(t, less, more)),
+			"the fuller side first":  mfFirst(mfMerge(t, more, less)),
+		} {
+			if got := mfText(t, m); got != want {
+				t.Errorf("%s, dated %v:\n%swant that side unchanged:\n%s", name, theirs, got, want)
+			}
+		}
+	}
+}
+
+// With a base, a folder only the local side changed is the local side's.
+func TestMergeWithABaseKeepsTheTimeOfTheSideThatChanged(t *testing.T) {
+	old := mfL.Add(-time.Hour)
+	base := mfTree(mfDir("d/", 0, old), mfFile("a.txt", 1, old, "a\n"))
+	changed := mfTree(mfDir("d/", 0, mfL), mfFile("a.txt", 1, old, "a\n"), mfFile("b.txt", 1, mfL, "b\n"))
+	for name, sides := range map[string][2]*Manifest{"local": {changed, base}, "remote": {base, changed}} {
+		m, conflicts, err := Merge(base, sides[0], sides[1])
+		if err != nil || len(conflicts) > 0 {
+			t.Fatalf("%s: %v, conflicts %v", name, err, conflicts)
+		}
+		if got, want := mfText(t, m), mfText(t, changed); got != want {
+			t.Errorf("only the %s side changed:\n%swant\n%s", name, got, want)
+		}
+	}
+}
+
+func mfFirst(m *Manifest, _ []Conflict) *Manifest { return m }
+
+func mfText(t *testing.T, m *Manifest) string {
+	t.Helper()
+	b, err := Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}

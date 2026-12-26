@@ -145,7 +145,7 @@ func Merge(base, local, remote *Manifest) (*Manifest, []Conflict, error) {
 	ensureDirs(merged)
 
 	result := rebuildManifest(merged)
-	deriveMergedDirs(result)
+	deriveMergedDirs(result, merged, localMap, remoteMap, baseMap)
 	// The ID lists of the ranges the result holds, from whichever input
 	// carried them. rebuildManifest works from entries only; through
 	// 2026-11-13 the lists were dropped here.
@@ -247,14 +247,18 @@ func reportKindClashes(merged map[string]*Entry, conflicts *[]Conflict, localMap
 
 // deriveMergedDirs gives every folder in the merged result that holds
 // listed children the size and C4 ID of what the result holds under it,
-// through the filters' derivation (deriveDirs): a folder whose derived C4
-// ID equals its line's is unchanged and keeps its stated time; any other
-// takes the time of the merge. A folder with no children listed (carried
+// through the filters' derivation (deriveDirs). A folder whose derived C4
+// ID equals the same folder's in an input is that folder, unchanged, and
+// keeps that input's stated time, a null one included: the line it was
+// merged from first, then the inputs in the order given. Any other takes
+// the time of the merge. This is c4 intersect's rule. Through 1.0.28 only
+// the first was asked, so a folder unchanged from the remote side, with
+// anything local lacked under it, took the time of the merge. A folder with no children listed (carried
 // by reference) keeps its line as stated: there is nothing under it to
 // derive from. Through 1.0.26 a merged folder kept one input's line, so
 // with sub/a.txt on one side and sub/b.txt on the other the result's sub/
 // stated the size and C4 ID of a folder holding a.txt alone.
-func deriveMergedDirs(m *Manifest) {
+func deriveMergedDirs(m *Manifest, merged map[string]*Entry, inputs ...map[string]*Entry) {
 	var dirs []*Entry
 	for _, e := range m.Entries {
 		if e.IsDir() && len(m.Children(e)) > 0 {
@@ -265,7 +269,20 @@ func deriveMergedDirs(m *Manifest) {
 		return
 	}
 	now := opclock.Now().UTC().Truncate(time.Second)
-	m.deriveDirs(dirs, func(dir *Entry) c4.ID { return dir.C4ID }, &now)
+	pathOf := make(map[*Entry]string, len(dirs))
+	for p, e := range merged {
+		if e.IsDir() {
+			pathOf[e] = p
+		}
+	}
+	m.deriveDirs(dirs, func(dir *Entry) c4.ID { return dir.C4ID }, func(dir *Entry) time.Time {
+		for _, in := range inputs {
+			if e := in[pathOf[dir]]; e != nil && e.C4ID == dir.C4ID {
+				return e.Timestamp
+			}
+		}
+		return now
+	})
 }
 
 // conflictName appends ".conflict" to a path, preserving directory trailing slash.

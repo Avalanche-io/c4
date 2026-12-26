@@ -856,7 +856,7 @@ func (m *Manifest) keepWithAncestors(keep func(path string, e *Entry) bool) *Man
 		}
 	}
 	keepRangeData(result, m.RangeData)
-	result.deriveDirs(dirs, func(dir *Entry) c4.ID { return stated[dir].C4ID }, &now)
+	result.deriveDirs(dirs, func(dir *Entry) c4.ID { return stated[dir].C4ID }, func(*Entry) time.Time { return now })
 	return result
 }
 
@@ -864,14 +864,15 @@ func (m *Manifest) keepWithAncestors(keep func(path string, e *Entry) bool) *Man
 // ID derived from what m holds under it: its C4 ID is that of its one-level
 // listing, its size PropagateMetadata's. A directory whose derived C4 ID
 // equals statedID(dir), its C4 ID before this, is unchanged and keeps its
-// stated time, a null one included; any other takes *now. With now nil
-// every directory keeps its stated time: a fold lists a directory's own
+// stated time, a null one included; any other takes changedTime(dir), which
+// is asked once dir has its derived C4 ID. With changedTime nil every
+// directory keeps its stated time: a fold lists a directory's own
 // contents differently, and its time is its own, as a scan with sequence
 // detection reads it. No time is derived from contents. It is the one
 // derivation the filters (keepWithAncestors), Merge and DetectSequences
 // share.
-func (m *Manifest) deriveDirs(dirs []*Entry, statedID func(*Entry) c4.ID, now *time.Time) {
-	m.deriveDirsKeeping(dirs, statedID, now, nil)
+func (m *Manifest) deriveDirs(dirs []*Entry, statedID func(*Entry) c4.ID, changedTime func(*Entry) time.Time) {
+	m.deriveDirsKeeping(dirs, statedID, changedTime, nil)
 }
 
 // keptFields names the fields of a folder's line its maker stated, which
@@ -884,7 +885,7 @@ type keptFields struct{ size, id bool }
 // as it was, a stated null size included, so a null size under a folder
 // makes that folder's size null rather than being filled. With keep nil it
 // is deriveDirs.
-func (m *Manifest) deriveDirsKeeping(dirs []*Entry, statedID func(*Entry) c4.ID, now *time.Time, keep map[*Entry]keptFields) {
+func (m *Manifest) deriveDirsKeeping(dirs []*Entry, statedID func(*Entry) c4.ID, changedTime func(*Entry) time.Time, keep map[*Entry]keptFields) {
 	stated := make(map[*Entry]c4.ID, len(dirs))
 	for _, dir := range dirs {
 		stated[dir] = statedID(dir)
@@ -940,8 +941,8 @@ func (m *Manifest) deriveDirsKeeping(dirs []*Entry, statedID func(*Entry) c4.ID,
 				}
 			}
 		}
-		if now != nil && stated[dir] != dir.C4ID {
-			dir.Timestamp = *now
+		if changedTime != nil && stated[dir] != dir.C4ID {
+			dir.Timestamp = changedTime(dir)
 		}
 	}
 }

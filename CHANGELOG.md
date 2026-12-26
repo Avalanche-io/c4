@@ -21,6 +21,17 @@ carries that one error in its `TargetResult.Errors`, and nothing is copied
 to it. It used to carry the same failure once for every file and folder in
 the source. Your other targets are copied as before.
 
+### `c4 merge` keeps the time of a folder unchanged from any input
+
+A folder that comes through a merge exactly as one input has it is
+unchanged, and keeps that input's time. Through 1.0.28 that held only for
+the first input. Where both inputs had a folder and the second held more in
+it, the result was the second's folder with the time of the merge in place
+of its own, so `c4 merge A B` and `c4 merge B A` gave two C4 IDs, and so did
+the same merge run twice. No file was affected. Now, when B holds everything
+A does, `c4 merge A B` and `c4 merge B A` both give B's description. A folder
+that matches neither input still takes the time of the merge.
+
 ### `c4 merge` of three or more inputs gives every changed folder one time
 
 A folder a merge changes takes the time of the merge. Through 1.0.28,
