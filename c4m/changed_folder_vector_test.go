@@ -109,3 +109,22 @@ func TestChangedFolderVector(t *testing.T) {
 		})
 	}
 }
+
+// With two wrong lines the refusal names the first in the tree, on every
+// run. In 1.0.28 it named either.
+func TestChangedFolderRefusalNamesTheFirst(t *testing.T) {
+	base := mfTree(mfFile("top.txt", 0, mfL, "top"))
+	patch := mfTree(
+		mfDir("a/", 0, mfL), mfFile("f", 1, mfL, "f"),
+		mfDir("b/", 0, mfL), mfFile("g", 1, mfL, "g"),
+		mfDir("c/", 0, mfL), mfFile("h", 1, mfL, "h"),
+	)
+	for _, d := range []string{"a/", "b/", "c/"} {
+		mfEntry(t, patch, d).Size++
+	}
+	for i := 0; i < 50; i++ {
+		if _, err := applyPatchChecked(base, patch); err == nil || !strings.Contains(err.Error(), "the folder a/ ") {
+			t.Fatalf("run %d: %v; want a refusal naming a/", i, err)
+		}
+	}
+}

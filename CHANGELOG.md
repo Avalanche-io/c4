@@ -2,6 +2,12 @@
 
 ## v1.0.29
 
+### A refused patch names the same folder on every run
+
+A patch with more than one wrong folder line was refused naming any one of
+them, a different one from run to run (1.0.28, the first release to refuse
+it). It now names the first in the tree.
+
 ### `c4 id -S FILE.c4m` folds sequences
 
 Through 1.0.28 it took `-S`, ignored it and printed every frame, exit 0. It

@@ -338,16 +338,15 @@ func (m *Manifest) checkRestated(dirs []*Entry) error {
 	if len(dirs) == 0 {
 		return nil
 	}
-	at := make(map[*Entry]int, len(dirs))
+	check := make(map[*Entry]bool, len(dirs))
 	for _, d := range dirs {
-		at[d] = -1
+		check[d] = true
 	}
-	for i, e := range m.Entries {
-		if _, ok := at[e]; ok {
-			at[e] = i
+	// In the tree's order, so the folder named is the same on every run.
+	for i, dir := range m.Entries {
+		if !check[dir] {
+			continue
 		}
-	}
-	for _, dir := range dirs {
 		listing := NewManifest()
 		for _, child := range m.Children(dir) {
 			c := *child
@@ -356,8 +355,8 @@ func (m *Manifest) checkRestated(dirs []*Entry) error {
 		}
 		id := listing.ComputeC4ID()
 		size := dir.Size
-		if size >= 0 && at[dir] >= 0 {
-			sub := m.subtreeAt(at[dir])
+		if size >= 0 {
+			sub := m.subtreeAt(i)
 			cp := make([]*Entry, len(sub))
 			for i, e := range sub {
 				c := *e
