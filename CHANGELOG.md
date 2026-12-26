@@ -2,6 +2,18 @@
 
 ## v1.0.29
 
+### ⚠ `c4 id` left out paths given with a folder
+
+In every release through 1.0.28, `c4 id notes.txt project/` printed
+`project/` alone, exit 0, with nothing said about `notes.txt`; so did
+`c4 id *` where one of the names was a folder or a c4m file, and
+`c4 id a/ b/`. With `-s`, a path named after the folder wasn't stored. It now
+names the folder or c4m file and exits 1, with nothing read or stored:
+describe it on its own.
+
+Files can still be given together (`c4 id *.exr`). Two with one name
+(`c4 id a/x b/x`) are refused too; one of them used to be left out.
+
 ### A refused patch names the same folder on every run
 
 A patch with more than one wrong folder line was refused naming any one of

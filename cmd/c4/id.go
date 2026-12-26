@@ -47,6 +47,8 @@ func runID(args []string) {
 		os.Exit(1)
 	}
 
+	refuseMixedPaths(paths)
+
 	mode, err := scan.ParseScanMode(*modeFlag)
 	if err != nil {
 		fatalf("Error: %v", err)
@@ -174,6 +176,36 @@ func runID(args []string) {
 
 	if !*quiet {
 		outputManifest(combined, *ergonomic)
+	}
+}
+
+// refuseMixedPaths exits 1, before anything is read or stored, when paths
+// can't be one description. A folder or a c4m file is described on its own:
+// through 1.0.28 the first one was, and every other path was left out, exit
+// 0, with nothing said. Files are listed together, by name, so two of one
+// name can't be: through 1.0.28 one of them was left out, with nothing said.
+func refuseMixedPaths(paths []string) {
+	if len(paths) < 2 {
+		return
+	}
+	named := make(map[string]string)
+	for _, p := range paths {
+		info, err := os.Lstat(p)
+		if err != nil {
+			continue // named by the read that needs it
+		}
+		if info.IsDir() || strings.HasSuffix(p, ".c4m") {
+			what := "folder"
+			if !info.IsDir() {
+				what = "c4m file"
+			}
+			fatalf("Error: %s is a %s, and c4 id describes one on its own. Run c4 id on it alone; files can be listed together. Nothing was done.", p, what)
+		}
+		name := filepath.Base(p)
+		if other, ok := named[name]; ok {
+			fatalf("Error: %s and %s have one name, and c4 id lists files by name. Run c4 id on each. Nothing was done.", other, p)
+		}
+		named[name] = p
 	}
 }
 

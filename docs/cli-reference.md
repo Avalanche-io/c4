@@ -132,6 +132,13 @@ c4 id project.c4m | diff project.c4m -     # what would change
 The output is the canonical form, so a file written in the pretty (`-e`)
 form differs from it.
 
+### More than one path
+
+Files can be given together (`c4 id *.exr`): they are listed in one c4m, by
+name. A folder or a c4m file is described on its own. Given with any other
+path, or with two files of one name, `c4 id` says so and exits 1, with
+nothing read or stored.
+
 ### Flags
 
 | Flag | Long             | Description                                    |
