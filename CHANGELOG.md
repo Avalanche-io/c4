@@ -34,6 +34,27 @@ the folder. `FilterByPath` matches bare names, which can be in any folder, so
 it refuses any c4m with a one-line folder. Make the c4m whole first:
 `c4 cat -r ID`. No `c4` command uses these functions.
 
+### `MoveEntry` didn't move an entry from one folder to another
+
+If you call these from Go (no `c4` command does):
+
+- **`Manifest.MoveEntry`** changed an entry's depth and left it where it was
+  in the c4m. An entry moved from one folder to another stayed in the first,
+  or went into whichever folder came before it, with nothing said. It now
+  goes where it is sent, with everything under it. Moved onto a name the
+  folder already has, it used to vanish; that now panics and changes nothing.
+  To replace what is there, remove it first, then move.
+- **`Manifest.RemoveEntry`** of a folder removed its line alone, and what it
+  held was read as another folder's. It now removes that too.
+- **A folder either one empties** is stated as an empty folder. It kept its
+  C4 ID with nothing listed, which reads as the whole folder on one line.
+- **A folder given as one line** can't be added to or read from: `MoveEntry`
+  into one panics, and `ExtractSubtree` of one returns an error, both wrapping
+  `ErrUnresolvedBase` and naming it.
+
+All of it through 1.0.28. The sizes and C4 IDs of folders these functions
+change are still yours to derive again, as the docs now say.
+
 ### `c4m.Merge` with a base left an emptied folder looking full
 
 If you call `c4m.Merge` with a base: where the two sides between them removed

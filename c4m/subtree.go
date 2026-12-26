@@ -14,7 +14,10 @@ import (
 // root-level directory, or "project/src/shared/" for a nested one. Each
 // component includes the trailing "/" for directories.
 //
-// Returns an error if the entry is not found or is not a directory.
+// Returns an error if the entry is not found or is not a directory, and one
+// wrapping ErrUnresolvedBase if m carries the directory by reference (its
+// line, no children listed): what it holds is not in m. Through 1.0.28 that
+// gave an empty manifest.
 func (m *Manifest) ExtractSubtree(entryPath string) (*Manifest, error) {
 	if err := fragmentOf(m); err != nil {
 		return nil, err
@@ -25,6 +28,10 @@ func (m *Manifest) ExtractSubtree(entryPath string) (*Manifest, error) {
 	}
 	if !entry.IsDir() {
 		return nil, fmt.Errorf("entry is not a directory: %s", entryPath)
+	}
+	if carriedByRef(m, entry) {
+		return nil, fmt.Errorf("%w: the folder %s is carried by reference (C4 ID %s): what it holds is not in this manifest; describe it in full (c4 cat -r)",
+			ErrUnresolvedBase, entryPath, entry.C4ID)
 	}
 
 	var entries []*Entry
@@ -39,7 +46,9 @@ func (m *Manifest) ExtractSubtree(entryPath string) (*Manifest, error) {
 // InjectSubtree returns a new Manifest with the children of the target
 // directory replaced by the entries from sub. The target entry itself is
 // preserved (including its flow link metadata). Entries outside the
-// target subtree are untouched.
+// target subtree are untouched. With an empty sub the target is stated as an
+// empty directory; otherwise its size and C4 ID, and those above it, are as
+// they were: derive them again before using them.
 //
 // The path parameter uses the same tree-path format as ExtractSubtree.
 // Returns an error if the entry is not found or is not a directory.
@@ -108,6 +117,7 @@ func (m *Manifest) InjectSubtree(entryPath string, sub *Manifest) (*Manifest, er
 	result := NewManifest()
 	result.Entries = newEntries
 	keepRangeData(result, m.RangeData, sub.RangeData)
+	result.stateIfEmptied(newEntries[targetIdx])
 	return result, nil
 }
 

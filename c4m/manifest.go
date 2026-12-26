@@ -70,15 +70,56 @@ func isPathName(name string) bool {
 	return false
 }
 
-// RemoveEntry removes an entry from the manifest by pointer identity.
+// RemoveEntry removes an entry, found by pointer identity, and everything
+// under it. A folder left with nothing in it is stated as an empty folder.
+// The size and C4 ID of any other folder above it are as they were: derive
+// them again before using them. An entry that is not in m is ignored.
+//
+// Through 1.0.28 it removed a folder's line alone, so what the folder held
+// was read as another folder's; and a folder it emptied kept its C4 ID, which
+// with nothing listed is how a c4m gives a whole folder as one line.
 func (m *Manifest) RemoveEntry(e *Entry) {
-	for i, existing := range m.Entries {
-		if existing == e {
-			m.Entries = append(m.Entries[:i], m.Entries[i+1:]...)
-			break
+	at := m.indexOf(e)
+	if at < 0 {
+		return
+	}
+	parent := m.Parent(e)
+	m.takeBlock(at)
+	m.stateIfEmptied(parent)
+}
+
+// indexOf is where e is in m.Entries, or -1.
+func (m *Manifest) indexOf(e *Entry) int {
+	for i, x := range m.Entries {
+		if x == e {
+			return i
 		}
 	}
+	return -1
+}
+
+// takeBlock removes the entry at m.Entries[at] and everything under it, and
+// returns them in order.
+func (m *Manifest) takeBlock(at int) []*Entry {
+	end := at + 1
+	for end < len(m.Entries) && m.Entries[end].Depth > m.Entries[at].Depth {
+		end++
+	}
+	block := append([]*Entry(nil), m.Entries[at:end]...)
+	m.Entries = append(m.Entries[:at:at], m.Entries[end:]...)
 	m.invalidateIndex()
+	return block
+}
+
+// stateIfEmptied gives dir, a folder of m something was taken out of, an
+// empty folder's size and C4 ID when nothing is left in it. One whose C4 ID
+// is null keeps its line: it stated nothing to begin with. So does one in a
+// patch over a base, which lists only what it changes.
+func (m *Manifest) stateIfEmptied(dir *Entry) {
+	if dir == nil || !m.Base.IsNil() || dir.C4ID.IsNil() || len(m.Children(dir)) > 0 {
+		return
+	}
+	dir.Size, dir.C4ID = 0, emptyListingID
 }
 
 // InvalidateIndex forces the tree index to be rebuilt on next access.
@@ -884,37 +925,68 @@ func (m *Manifest) Root() []*Entry {
 	return idx.root
 }
 
-// MoveEntry moves an entry to a new parent with a new name. If newParent is
-// nil the entry is moved to the root level (depth 0). The entry's Name,
-// Depth, and all descendant Depths are updated, the index is invalidated,
-// and entries are re-sorted to maintain correct c4m ordering.
+// MoveEntry moves an entry, and everything under it, to a new parent with a
+// new name. If newParent is nil the entry is moved to the root level (depth
+// 0). A folder left with nothing in it is stated as an empty folder. The
+// size and C4 ID of every other folder it leaves or enters, and of those
+// above them, are as they were: derive them again before using them.
 //
 // For directory entries, newName should include the trailing "/" — this is
 // NOT added automatically so callers retain full control.
+//
+// It panics, with an error wrapping ErrUnresolvedBase that names the folder,
+// when newParent is carried by reference (its line, no children listed): with
+// this entry alone under it, it would read as holding nothing else. (In a
+// patch over a base that is how a change in the folder is written, and it
+// goes ahead.) It panics when newParent is the entry or is under it, and when
+// newParent already holds something else by that name, a file or a folder:
+// remove that first to replace it. An entry or a newParent that is not in m
+// leaves m as it was.
+//
+// Through 1.0.28 it changed the entry's depth and left it where it was in
+// the manifest, so an entry moved from one folder to another stayed in the
+// first, or went into whichever folder came before it.
 func (m *Manifest) MoveEntry(e *Entry, newParent *Entry, newName string) {
-	// Compute the target depth.
-	var targetDepth int
+	at := m.indexOf(e)
+	if at < 0 || newParent != nil && m.indexOf(newParent) < 0 {
+		return
+	}
+	depth := 0
 	if newParent != nil {
-		targetDepth = newParent.Depth + 1
+		depth = newParent.Depth + 1
+		if m.Base.IsNil() && carriedByRef(m, newParent) {
+			panic(fmt.Errorf("%w: the folder %s is carried by reference (C4 ID %s): what it holds is needed to add to it; describe it in full first (c4 cat -r)",
+				ErrUnresolvedBase, m.EntryPath(newParent), newParent.C4ID))
+		}
+		for p := newParent; p != nil; p = m.Parent(p) {
+			if p == e {
+				panic(fmt.Errorf("c4m: %s can't be moved into itself", m.EntryPath(e)))
+			}
+		}
 	}
-	depthDelta := targetDepth - e.Depth
-
-	// Collect descendants BEFORE updating depths, since Descendants
-	// uses the tree index which relies on current entry ordering.
-	var descendants []*Entry
-	if e.IsDir() {
-		descendants = m.Descendants(e)
+	oldParent := m.Parent(e)
+	for _, x := range m.Entries {
+		if x != e && x.Depth == depth && m.Parent(x) == newParent && strings.TrimSuffix(x.Name, "/") == strings.TrimSuffix(newName, "/") {
+			panic(fmt.Errorf("c4m: %s can't be moved to %s: that name is taken; remove what is there first", m.EntryPath(e), m.EntryPath(x)))
+		}
 	}
-
-	// Update the entry.
+	block := m.takeBlock(at)
+	delta := depth - e.Depth
+	for _, x := range block {
+		x.Depth += delta
+	}
 	e.Name = newName
-	e.Depth = targetDepth
 
-	// Update all descendants' depths.
-	for _, d := range descendants {
-		d.Depth += depthDelta
+	// Directly under its new parent's line; the sort puts it in order.
+	to := 0
+	if newParent != nil {
+		to = m.indexOf(newParent) + 1
 	}
-
+	entries := make([]*Entry, 0, len(m.Entries)+len(block))
+	entries = append(entries, m.Entries[:to]...)
+	entries = append(entries, block...)
+	m.Entries = append(entries, m.Entries[to:]...)
 	m.invalidateIndex()
 	m.SortEntries()
+	m.stateIfEmptied(oldParent)
 }
