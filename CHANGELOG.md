@@ -33,7 +33,10 @@ on stderr now says so; the output and exit code are as before.
 ### ⚠ `c4 intersect` missed the files of a folder given as one line
 
 **Local work needs nothing new.** `c4 id -s` stores every folder's listing,
-and these commands now read the ones they need and say nothing.
+and these commands now read the ones they need and say nothing. The exception
+is a store filled by 1.0.9 or earlier: run `c4 id -s` on the folder again,
+and use the c4m it prints. Before 1.0.9 a store kept no listings, and 1.0.10
+changed how a folder's size is counted, and so its C4 ID.
 
 A c4m can hold a folder as one line, with its C4 ID and nothing listed under
 it, as `c4 cat ID` prints a stored description. In every release through
@@ -124,7 +127,8 @@ exit codes are as they were.
 ### ⚠ `c4 merge` left out the files of a folder given as one line
 
 **Local work needs nothing new.** `c4 id -s` stores every folder's listing,
-and `c4 merge` now reads the ones it needs and says nothing.
+and `c4 merge` now reads the ones it needs and says nothing. A store filled
+by 1.0.9 or earlier is the exception, as said under `c4 intersect` above.
 
 A c4m can hold a folder as one line, with its C4 ID and nothing listed under
 it. `c4 cat ID` prints a stored description that way, one object at a time.
@@ -150,7 +154,9 @@ stops, exit 1, with nothing on stdout, and says which are not here yet.
 | a store that can't be read | `…: can't read it from the store: …`                                                                                 | `sub/: can't read its listing from the store: c4…: …`                                                                                                          |
 | last line                  | `Error: 1 folder listing(s) needed for the diff couldn't be read; …`                                                 | `Error: a description given is not complete here: 1 folder listing is not local. Nothing was done.`, or `Error: the store couldn't be read. Nothing was done.` |
 
-With an older `c4`, make such a c4m whole before merging it: `c4 cat -r ID`.
+With an older `c4`, merge what `c4 cat -r ID` prints in place of what
+`c4 cat ID` prints: it lists everything in the folder. It does so from 1.0.9
+for a folder's C4 ID, and from 1.0.14 for the C4 ID of the whole stored tree.
 
 If you call `c4m.Merge`: it reads no store, so where its answer depends on
 what such a folder holds it returns an error wrapping `ErrUnresolvedBase`,
