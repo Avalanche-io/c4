@@ -772,12 +772,17 @@ func (m *Manifest) PathList() []string {
 // Through 1.0.26 it kept only the matching entries, at their depths, with
 // none of the directories above them, so the written c4m read back at
 // other paths: under a file, under no directory, or under another one.
+//
+// A name can be in any directory, so it panics, with an error wrapping
+// ErrUnresolvedBase that names one, when m carries a directory by reference
+// (its line, no children listed): describe it in full first (c4 cat -r).
+// Through 1.0.28 what such a directory holds was left out, silently.
 func (m *Manifest) FilterByPath(pattern string) *Manifest {
 	mustBeWhole(m)
 	return m.keepWithAncestors(func(_ string, e *Entry) bool {
 		matched, _ := path.Match(pattern, e.Name)
 		return matched
-	})
+	}, func(string) bool { return false })
 }
 
 // FilterByPrefix returns the c4m of the filesystem holding exactly the
@@ -787,11 +792,16 @@ func (m *Manifest) FilterByPath(pattern string) *Manifest {
 //
 // Through 1.0.26 it matched the bare name, not the path ("shots/" gave the
 // folder line alone), and kept no directory above a match.
+//
+// A directory m carries by reference (its line, no children listed) is kept
+// as that line when prefix selects all of it. When prefix names something in
+// it, FilterByPrefix panics as FilterByPath does, naming it. Through 1.0.28
+// the first came out as an empty directory, and the second gave nothing.
 func (m *Manifest) FilterByPrefix(prefix string) *Manifest {
 	mustBeWhole(m)
 	return m.keepWithAncestors(func(p string, _ *Entry) bool {
 		return strings.HasPrefix(p, prefix)
-	})
+	}, func(p string) bool { return strings.HasPrefix(p, prefix) || !strings.HasPrefix(prefix, p) })
 }
 
 // filterNow is the clock a filter reads, once per call, for the time of the
@@ -806,8 +816,8 @@ var filterNow = time.Now
 //     kept folded range its ID list;
 //   - a directory's mode is m's; its size and C4 ID are derived from what
 //     the result holds, never copied from m. Its C4 ID is that of its
-//     listing (no directory in the result is carried by reference), so a
-//     directory left with nothing is size 0 with the empty listing's C4 ID;
+//     listing, so a directory left with nothing is size 0 with the empty
+//     listing's C4 ID. One m carries by reference is kept as m's line, whole;
 //   - a directory whose derived C4 ID equals m's for it is unchanged and
 //     keeps m's stated time, a null one included; any other takes the time
 //     of the call, read once, UTC, whole seconds. No time is derived from
@@ -817,7 +827,11 @@ var filterNow = time.Now
 // written here a second time because c4m can't call it: tests hold the two
 // to the same output, and to core's one folder derivation. An exported
 // c4m function that both call would remove this copy.
-func (m *Manifest) keepWithAncestors(keep func(path string, e *Entry) bool) *Manifest {
+//
+// settled reports, for a directory carried by reference, that keep selects
+// all of what it holds or none of it, so its line answers for it. One that
+// isn't settled is refused, by a panic that names it.
+func (m *Manifest) keepWithAncestors(keep func(path string, e *Entry) bool, settled func(path string) bool) *Manifest {
 	paths := make([]string, len(m.Entries))
 	present := make(map[string]bool)
 	var stack []string
@@ -829,6 +843,10 @@ func (m *Manifest) keepWithAncestors(keep func(path string, e *Entry) bool) *Man
 		paths[i] = p
 		if e.IsDir() {
 			stack = append(stack, e.Name)
+			if carriedByRef(m, e) && !settled(p) {
+				panic(fmt.Errorf("%w: the folder %s is carried by reference (C4 ID %s): what it holds is needed to filter it; describe it in full (c4 cat -r)",
+					ErrUnresolvedBase, p, e.C4ID))
+			}
 		}
 		if !keep(p, e) {
 			continue
@@ -850,7 +868,7 @@ func (m *Manifest) keepWithAncestors(keep func(path string, e *Entry) bool) *Man
 		}
 		clone := *e
 		result.AddEntry(&clone)
-		if clone.IsDir() {
+		if clone.IsDir() && !carriedByRef(m, e) {
 			dirs = append(dirs, &clone)
 			stated[&clone] = e
 		}

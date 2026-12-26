@@ -23,6 +23,25 @@ Each now gives what it gives for the whole description. `c4 explain patch`
 also names the store in use; it always printed `~/.c4/store`. `c4 explain
 diff` lists files by path; their order used to change from run to run.
 
+### ⚠ `FilterByPath` and `FilterByPrefix` answered for a folder they couldn't see into
+
+If you call these from Go with a c4m that holds a folder as one line:
+through 1.0.28 `FilterByPrefix("sub/")` gave `sub/` as an empty folder, and a
+match inside such a folder was left out, with nothing said. Now a one-line
+folder that is wholly selected keeps its line, and one that may hold a match
+makes the call panic with an error wrapping `ErrUnresolvedBase` that names
+the folder. `FilterByPath` matches bare names, which can be in any folder, so
+it refuses any c4m with a one-line folder. Make the c4m whole first:
+`c4 cat -r ID`. No `c4` command uses these functions.
+
+### `c4m.Merge` with a base left an emptied folder looking full
+
+If you call `c4m.Merge` with a base: where the two sides between them removed
+everything in a folder, the result had the folder's old size and C4 ID with
+nothing listed under it. That is how a c4m gives a folder as one line, so the
+files both sides had removed were in it again. It is now an empty folder.
+Through 1.0.28; `c4 merge` uses no base and never did this.
+
 ### What isn't local yet is said in the same words everywhere
 
 A c4m that came from elsewhere can arrive ahead of what it names, in two

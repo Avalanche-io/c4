@@ -40,7 +40,8 @@ type Conflict struct {
 // A folder carried by reference (its line and C4 ID, nothing listed under
 // it) is merged as it stands where the answer doesn't depend on what it
 // holds. Where it does, Merge refuses with an error wrapping
-// ErrUnresolvedBase that names the folder: Merge reads no store. Give it
+// ErrUnresolvedBase that names the folder: Merge reads no store. (A listing
+// one input has answers for the same folder in another.) Give it
 // descriptions that list the folder (c4 cat -r). Through 1.0.28 such a
 // folder was taken for an empty one and its files were left out.
 //
@@ -54,6 +55,8 @@ func Merge(base, local, remote *Manifest) (*Manifest, []Conflict, error) {
 	if base == nil {
 		base = NewManifest()
 	}
+
+	base, local, remote = shareListings(base, local, remote)
 
 	baseMap := EntryPaths(base.Entries)
 	localMap := EntryPaths(local.Entries)
@@ -157,7 +160,7 @@ func Merge(base, local, remote *Manifest) (*Manifest, []Conflict, error) {
 	ensureDirs(merged)
 
 	result := rebuildManifest(merged)
-	deriveMergedDirs(result, merged, localMap, remoteMap, baseMap)
+	deriveMergedDirs(result, merged, mergeInput{local, localMap}, mergeInput{remote, remoteMap}, mergeInput{base, baseMap})
 	// The ID lists of the ranges the result holds, from whichever input
 	// carried them. rebuildManifest works from entries only; through
 	// 2026-11-13 the lists were dropped here.
@@ -186,42 +189,137 @@ func unseenInMerge(base, local, remote *Manifest, baseMap, localMap, remoteMap m
 
 // needsListing reports whether merging one folder, given its line in each
 // input (nil where an input lacks it), needs the listing of one that is
-// carried by reference. It does not where:
+// carried by reference. shareListings has run, so no input lists a folder
+// that another carries by the same C4 ID. It does not where:
 //   - only one side has the folder and the base doesn't: its line is kept;
-//   - every input that has it has the same folder, by C4 ID, and either both
-//     sides have it, or each that has it carries it by reference;
-//   - the base and one side carry the same folder by reference and the
-//     other side lists it: that side's folder is the result, whole.
+//   - the base doesn't have it, and both sides have the same folder by C4
+//     ID, which one of them lists: what it lists is the result;
+//   - every input that has it carries the same folder, by C4 ID: its line is
+//     kept, or it is gone where one side removed it;
+//   - the base and one side carry the same folder and the other side's is
+//     listed: that side's folder is the result, whole.
 func needsListing(base, local, remote *Manifest, b, l, r *Entry) bool {
-	refs, listed, same := 0, 0, true
-	var id c4.ID
-	for _, in := range []struct {
-		m *Manifest
-		e *Entry
-	}{{base, b}, {local, l}, {remote, r}} {
-		if in.e == nil {
-			continue
-		}
-		if refs+listed > 0 && in.e.C4ID != id {
-			same = false
-		}
-		id = in.e.C4ID
-		if carriedByRef(in.m, in.e) {
-			refs++
-		} else {
-			listed++
-		}
-	}
+	bRef := b != nil && carriedByRef(base, b)
+	lRef := l != nil && carriedByRef(local, l)
+	rRef := r != nil && carriedByRef(remote, r)
 	switch {
-	case refs == 0, refs+listed == 1 && b == nil:
+	case !bRef && !lRef && !rRef:
 		return false
-	case same:
-		return (l == nil || r == nil) && listed > 0
-	case b != nil && l != nil && r != nil && carriedByRef(base, b):
-		return !(b.C4ID == l.C4ID && carriedByRef(local, l) && !carriedByRef(remote, r) ||
-			b.C4ID == r.C4ID && carriedByRef(remote, r) && !carriedByRef(local, l))
+	case b == nil && (l == nil || r == nil):
+		return false
+	case (b == nil || bRef) && (l == nil || lRef) && (r == nil || rRef):
+		var id c4.ID
+		for _, e := range []*Entry{b, l, r} {
+			if e == nil {
+				continue
+			}
+			if !id.IsNil() && e.C4ID != id {
+				return true
+			}
+			id = e.C4ID
+		}
+		return false
+	case b == nil && lRef:
+		return l.C4ID != r.C4ID || !areListingOf(remote.Children(r), r.C4ID)
+	case b == nil && rRef:
+		return l.C4ID != r.C4ID || !areListingOf(local.Children(l), l.C4ID)
+	case bRef && lRef && r != nil && !rRef:
+		return b.C4ID != l.C4ID
+	case bRef && rRef && l != nil && !lRef:
+		return b.C4ID != r.C4ID
 	}
 	return true
+}
+
+// shareListings returns ms with every folder one of them carries by
+// reference listed from another that lists the folder at the same path
+// with the same C4 ID: one C4 ID is one listing. The children are checked
+// against it before they are used. ms are not changed.
+func shareListings(ms ...*Manifest) (base, local, remote *Manifest) {
+	ms = append([]*Manifest(nil), ms...)
+	any := false
+	for _, m := range ms {
+		for _, e := range m.Entries {
+			any = any || carriedByRef(m, e)
+		}
+	}
+	for shared := any; shared; {
+		shared = false
+		listed := map[string][][]*Entry{} // path -> each input's children there
+		for _, m := range ms {
+			for p, e := range EntryPaths(m.Entries) {
+				if !e.IsDir() || e.C4ID.IsNil() {
+					continue
+				}
+				if kids := m.Children(e); len(kids) > 0 {
+					listed[p] = append(listed[p], kids)
+				}
+			}
+		}
+		for i, m := range ms {
+			out := NewManifest()
+			out.Version, out.RangeData = m.Version, m.RangeData
+			grew := false
+			paths := pathsByEntry(m)
+			for _, e := range m.Entries {
+				out.AddEntry(e)
+				if !carriedByRef(m, e) {
+					continue
+				}
+				for _, kids := range listed[paths[e]] {
+					if !statesAll(kids) || !areListingOf(kids, e.C4ID) {
+						continue // another folder, or this one listed in part
+					}
+					for _, k := range kids {
+						cp := *k
+						out.AddEntry(&cp)
+					}
+					grew = true
+					break
+				}
+			}
+			if grew {
+				ms[i], shared = out, true
+			}
+		}
+	}
+	return ms[0], ms[1], ms[2]
+}
+
+// statesAll reports whether entries, one folder's children, name every
+// folder among them by a C4 ID. Where one is null, what that folder holds was
+// never stated, so two inputs with this listing can still differ in it.
+func statesAll(entries []*Entry) bool {
+	for _, e := range entries {
+		if e.IsDir() && e.C4ID.IsNil() {
+			return false
+		}
+	}
+	return true
+}
+
+// areListingOf reports whether entries, one folder's children, are the
+// listing that has C4 ID id.
+func areListingOf(entries []*Entry, id c4.ID) bool {
+	if len(entries) == 0 {
+		return false
+	}
+	listing := NewManifest()
+	for _, e := range entries {
+		cp := *e
+		cp.Depth = 0
+		listing.AddEntry(&cp)
+	}
+	return listing.ComputeC4ID() == id
+}
+
+// pathsByEntry is EntryPaths the other way round.
+func pathsByEntry(m *Manifest) map[*Entry]string {
+	out := make(map[*Entry]string, len(m.Entries))
+	for p, e := range EntryPaths(m.Entries) {
+		out[e] = p
+	}
+	return out
 }
 
 // addConflict adds both versions to the merged map and records the conflict.
@@ -316,23 +414,33 @@ func reportKindClashes(merged map[string]*Entry, conflicts *[]Conflict, localMap
 	}
 }
 
-// deriveMergedDirs gives every folder in the merged result that holds
-// listed children the size and C4 ID of what the result holds under it,
+// deriveMergedDirs gives every folder in the merged result that lists
+// children, or that the merge emptied, the size and C4 ID of what the result holds under it,
 // through the filters' derivation (deriveDirs). A folder whose derived C4
 // ID equals the same folder's in an input is that folder, unchanged, and
 // keeps that input's stated time, a null one included: the line it was
 // merged from first, then the inputs in the order given. Any other takes
 // the time of the merge. This is c4 intersect's rule. Through 1.0.28 only
 // the first was asked, so a folder unchanged from the remote side, with
-// anything local lacked under it, took the time of the merge. A folder with no children listed (carried
-// by reference) keeps its line as stated: there is nothing under it to
-// derive from. Through 1.0.26 a merged folder kept one input's line, so
+// anything local lacked under it, took the time of the merge.
+//
+// A folder with no children listed keeps its line as stated where every
+// input that has it gives it that way (carriedWhole): there is nothing
+// under it to derive from. Otherwise the merge emptied it, and it is an
+// empty folder; through 1.0.28 it kept its line, C4 ID included, and so
+// read as the folder it had been, given as one line. Through 1.0.26 a merged folder kept one input's line, so
 // with sub/a.txt on one side and sub/b.txt on the other the result's sub/
 // stated the size and C4 ID of a folder holding a.txt alone.
-func deriveMergedDirs(m *Manifest, merged map[string]*Entry, inputs ...map[string]*Entry) {
+func deriveMergedDirs(m *Manifest, merged map[string]*Entry, inputs ...mergeInput) {
+	pathOf := make(map[*Entry]string)
+	for p, e := range merged {
+		if e.IsDir() {
+			pathOf[e] = p
+		}
+	}
 	var dirs []*Entry
 	for _, e := range m.Entries {
-		if e.IsDir() && len(m.Children(e)) > 0 {
+		if e.IsDir() && (len(m.Children(e)) > 0 || !carriedWhole(pathOf[e], inputs)) {
 			dirs = append(dirs, e)
 		}
 	}
@@ -340,20 +448,44 @@ func deriveMergedDirs(m *Manifest, merged map[string]*Entry, inputs ...map[strin
 		return
 	}
 	now := opclock.Now().UTC().Truncate(time.Second)
-	pathOf := make(map[*Entry]string, len(dirs))
-	for p, e := range merged {
-		if e.IsDir() {
-			pathOf[e] = p
-		}
-	}
 	m.deriveDirs(dirs, func(dir *Entry) c4.ID { return dir.C4ID }, func(dir *Entry) time.Time {
 		for _, in := range inputs {
-			if e := in[pathOf[dir]]; e != nil && e.C4ID == dir.C4ID {
+			if e := in.paths[pathOf[dir]]; e != nil && e.C4ID == dir.C4ID {
 				return e.Timestamp
 			}
 		}
 		return now
 	})
+}
+
+// mergeInput is one of Merge's three inputs, with its entries by full path.
+type mergeInput struct {
+	m     *Manifest
+	paths map[string]*Entry
+}
+
+// carriedWhole reports whether the folder at p, which the merge result lists
+// nothing under, is what each input that has it says: nothing listed under
+// it there either, and one C4 ID throughout. (Where one of them is null,
+// what the folder holds was never stated, and its line is kept.)
+func carriedWhole(p string, inputs []mergeInput) bool {
+	var first *Entry
+	same, null := true, false
+	for _, in := range inputs {
+		e := in.paths[p]
+		if e == nil {
+			continue
+		}
+		if len(in.m.Children(e)) > 0 {
+			return false
+		}
+		if first == nil {
+			first = e
+		}
+		same = same && e.C4ID == first.C4ID
+		null = null || e.C4ID.IsNil()
+	}
+	return same || null
 }
 
 // conflictName appends ".conflict" to a path, preserving directory trailing slash.

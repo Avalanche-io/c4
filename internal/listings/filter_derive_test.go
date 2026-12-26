@@ -32,6 +32,15 @@ func TestFiltersDeriveFoldersAsCoreDoes(t *testing.T) {
 		if err != nil || !m.Base.IsNil() {
 			continue
 		}
+		// A folder given as one line is refused or kept as its line, not
+		// derived (c4m's TestFiltersOfAFolderCarriedByReference).
+		oneLine := false
+		for i := range m.Entries {
+			oneLine = oneLine || carriedByReference(m, i)
+		}
+		if oneLine {
+			continue
+		}
 		selections := map[string]*c4m.Manifest{
 			`FilterByPath("*")`:     m.FilterByPath("*"),
 			`FilterByPath("*.txt")`: m.FilterByPath("*.txt"),
