@@ -151,6 +151,11 @@ first run of digits in a name is taken as the frame number:
 `sh001_comp.1001.exr` has frame `001`, so frames named after their shot
 don't fold. Frames never fold across folders.
 
+`c4 id -S FILE.c4m` folds the c4m, and prints what `c4 id -S` prints for the
+folder it describes. A folder it gives as one line is read from the store,
+and listed; if its listing isn't there, the command names it and exits 1.
+Files named one by one are listed as given, and a line on stderr says so.
+
 ### Excluding Files
 
 C4 scans everything by default — unlike git, nothing is ignored implicitly.

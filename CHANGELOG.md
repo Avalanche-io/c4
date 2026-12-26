@@ -2,6 +2,16 @@
 
 ## v1.0.29
 
+### `c4 id -S FILE.c4m` folds sequences
+
+Through 1.0.28 it took `-S`, ignored it and printed every frame, exit 0. It
+now prints what `c4 id -S` prints for the folder the c4m describes. A folder
+the c4m gives as one line is read from the store; if its listing isn't
+local, the command says so and exits 1.
+
+Files named one by one (`c4 id -S f.*.exr`) are still listed as given. A line
+on stderr now says so; the output and exit code are as before.
+
 ### ⚠ `c4 intersect` missed the files of a folder given as one line
 
 **Local work needs nothing new.** `c4 id -s` stores every folder's listing,

@@ -132,6 +132,12 @@ func runID(args []string) {
 				fatalf("Error loading %s: %v", p, err)
 			}
 			reportNormalized(p, normaliseManifest(m))
+			// Fold, as a scan with -S does. A folder given as one line may
+			// hold frames, so its listing is read first. Through 1.0.28 -S
+			// was ignored here, with nothing said.
+			if *seqFlag {
+				m = c4m.DetectSequences(wholeOrRefuse(p, m, &lazyStore{}))
+			}
 			// Store canonical c4m content if -s is set.
 			if shouldStore {
 				s := getOrSetupStore()
@@ -150,6 +156,12 @@ func runID(args []string) {
 		// Regular file → single-entry c4m
 		entry := identifyFile(p, info, mode, shouldStore, start)
 		combined.AddEntry(entry)
+	}
+
+	// Loose files are not one folder: two of them can share a name, so
+	// they are not folded. Through 1.0.28 nothing said so.
+	if *seqFlag {
+		fmt.Fprintln(os.Stderr, "c4 id: -S folds the frames of a folder or a c4m file; loose files are listed as given")
 	}
 
 	if shouldStore {

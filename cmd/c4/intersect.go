@@ -71,8 +71,8 @@ func runIntersectID(args []string) {
 	// so both are needed whole. Through 1.0.28 the files of a folder
 	// carried by reference matched nothing, exit 0, with nothing said.
 	src := &lazyStore{}
-	aManifest = wholeForIntersect(fs.args[0], aManifest, src)
-	bManifest = wholeForIntersect(fs.args[1], bManifest, src)
+	aManifest = wholeOrRefuse(fs.args[0], aManifest, src)
+	bManifest = wholeOrRefuse(fs.args[1], bManifest, src)
 
 	// Build set of C4 IDs from manifest A.
 	idSet := make(map[c4.ID]bool)
@@ -128,10 +128,10 @@ func runIntersectPath(args []string) {
 	}
 }
 
-// wholeForIntersect returns m, read from arg, with every folder it carries
+// wholeOrRefuse returns m, read from arg, with every folder it carries
 // by reference built from its listing in the store, or refuses, naming each
 // one that couldn't be read, with nothing on stdout.
-func wholeForIntersect(arg string, m *c4m.Manifest, src *lazyStore) *c4m.Manifest {
+func wholeOrRefuse(arg string, m *c4m.Manifest, src *lazyStore) *c4m.Manifest {
 	if byReferenceCount(m) == 0 {
 		return m
 	}
